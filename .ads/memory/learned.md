@@ -1,0 +1,1 @@
+- An external restart-current-app looks like a plain stop inside the app; only ReachySettings.restart marks a restart. [ads:CDR-0001 2026-12-07]

@@ -4,7 +4,7 @@ Facts from the daemon (routes verified against reachy_mini 1.12.0): FastAPI on p
 under ``/api`` except ``/wifi/status``, which exists only on the Wireless daemon. The daemon runs
 RoboEmot as its current app: ``stop-current-app`` sends SIGINT and kills the process after
 ``STOP_TIMEOUT_S``; ``restart-current-app`` does that and starts the app again. Diagnostics, the
-web UI's Restart action and the installer all go through ``DaemonClient``; nothing else in this
+web UI's Restart action, the sleep after a stop and the installer all go through ``DaemonClient``; nothing else in this
 package opens a connection to the daemon.
 """
 
@@ -33,6 +33,9 @@ APP_START_TIMEOUT_S = 60.0
 API_PREFIX = "/api"
 WIFI_STATUS_PATH = "/wifi/status"
 RUNNING = "running"
+MOTORS_ENABLED, MOTORS_DISABLED = "enabled", "disabled"
+SLEEP_POLL_S = 0.25  # between two motor status reads while the robot goes to sleep
+MIN_TIMEOUT_S = 0.3  # floor of a request's timeout when the time to sleep is nearly spent
 STATE_QUERY = {
     "with_head_joints": "true",
     "with_passive_joints": "true",
@@ -172,6 +175,44 @@ class DaemonClient:
     def wake_up(self) -> None:
         """``POST /api/move/play/wake_up``."""
         self._send("POST", "/move/play/wake_up")
+
+    def goto_sleep(self, timeout_s: float | None = None) -> None:
+        """``POST /api/move/play/goto_sleep``. The daemon answers at once; it turns the motors
+        off when the move is over."""
+        self._send("POST", "/move/play/goto_sleep", timeout_s=timeout_s)
+
+    def _motor_mode(self, timeout_s: float) -> str | None:
+        """The ``mode`` of ``GET /api/motors/status``; ``None`` for an answer of another shape."""
+        answer = self._send("GET", "/motors/status", timeout_s=timeout_s)
+        return answer.get("mode") if isinstance(answer, dict) else None
+
+    def sleep_until_motors_off(
+        self,
+        wait_s: float,
+        poll_s: float = SLEEP_POLL_S,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> bool:
+        """When the motors are enabled, ask for ``goto_sleep`` once and poll until they are off.
+        False when they are still on after ``wait_s``; True otherwise, also when they were not
+        enabled and nothing was asked. A failed status read while waiting is retried; a failed
+        first read or sleep request raises ``DaemonError``."""
+        deadline = clock() + wait_s
+
+        def timeout_s() -> float:
+            return max(MIN_TIMEOUT_S, min(self._timeout_s, deadline - clock()))
+
+        if self._motor_mode(timeout_s()) != MOTORS_ENABLED:
+            return True
+        self.goto_sleep(timeout_s())
+        while clock() < deadline:
+            try:
+                if self._motor_mode(timeout_s()) == MOTORS_DISABLED:
+                    return True
+            except DaemonError as exc:
+                log.info("motor status while going to sleep: %s", exc)
+            sleep(poll_s)
+        return False
 
     def start_app(self, name: str) -> dict[str, Any]:
         """``POST /api/apps/start-app/<name>``."""
