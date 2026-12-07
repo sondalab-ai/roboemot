@@ -153,8 +153,8 @@ class ReachySettings:
         try:
             self._daemon.restart_current_app()
         except DaemonError as exc:
-            if exc.status is not None or exc.not_connected:
-                self._restart_until = None  # refused or never received: no restart is coming
+            if exc.status is not None:
+                self._restart_until = None  # refused: no restart is coming
             cause = type(exc.__cause__ or exc).__name__
             log.info(
                 "restart request ended (%s%s)",
