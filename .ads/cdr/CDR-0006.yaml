@@ -1,0 +1,33 @@
+id: CDR-0006
+type: bug
+title: 'Remove the httpx import from settings.py: DaemonError reports a connection that was never made'
+intent: |-
+  `ReachySettings.restart` in `packages/roboemot-reachymini/src/roboemot_reachymini/settings.py` imports `httpx` to test `isinstance(exc.__cause__, httpx.ConnectError)`. This fails `test_only_daemon_py_opens_http_to_the_daemon` in `packages/roboemot-reachymini/tests/test_daemon.py`, which permits HTTP library imports only in `daemon.py`.
+
+  Make `DaemonError` in `packages/roboemot-reachymini/src/roboemot_reachymini/daemon.py` (raised by `DaemonClient._send`) expose, by an attribute or a helper, whether the connection to the daemon was never made. It is true exactly when the cause is `httpx.ConnectError`. `ReachySettings.restart` uses that, and `settings.py` no longer imports `httpx`.
+rationale: All HTTP to the daemon is meant to stay in `daemon.py`. Commit 3294073 broke that rule, so main now fails its own test.
+scope:
+  - packages/roboemot-reachymini/src/roboemot_reachymini/daemon.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/settings.py
+constraints:
+  - Restart and sleep behaviour stays the same.
+  - Do not change the existing test `test_only_daemon_py_opens_http_to_the_daemon` or weaken its rule.
+  - Change no other code.
+  - The condition stays limited to `httpx.ConnectError`. Do not widen it to other errors such as `httpx.ConnectTimeout`.
+  - The messages of `DaemonError`, its `status`, and the restart log line stay the same.
+acceptance_criteria:
+  - '`packages/roboemot-reachymini/tests/test_daemon.py::test_only_daemon_py_opens_http_to_the_daemon` passes without any change to the test.'
+  - After `ReachySettings.restart` when the restart request fails with `httpx.ConnectError`, `restart_pending()` is False.
+  - After `ReachySettings.restart` when the daemon answers with an HTTP error status (for example 400 or 500), `restart_pending()` is False.
+  - After `ReachySettings.restart` when the request ends with `httpx.ReadError` or `httpx.ReadTimeout`, or succeeds, `restart_pending()` is True within `RESTART_TIMEOUT_S`.
+  - The existing tests of `packages/roboemot-reachymini` for settings and app sleep behaviour still pass.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - text:ef93a183f211
+side_effects:
+  - none
+rollback_plan: Revert the commit that changes daemon.py and settings.py.
+author: assessor
+created_at: "2026-12-07T13:21:53.796Z"
