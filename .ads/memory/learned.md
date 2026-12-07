@@ -1,1 +1,2 @@
 - An external restart-current-app looks like a plain stop inside the app; only ReachySettings.restart marks a restart. [ads:CDR-0001 2026-12-07]
+- In roboemot-reachymini only daemon.py may import an HTTP library; test_daemon.py enforces it, so expose HTTP facts through DaemonError. [ads:CDR-0006 2026-12-07]
