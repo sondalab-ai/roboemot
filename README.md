@@ -218,8 +218,11 @@ currently running". `/api/daemon/restart` does not clear it, only a reboot of th
 (`python scripts/robot_ssh.py`, then `sudo reboot`). `run_on_robot.py` waits out a normal stop and
 says so when the state is stuck.
 
-While RoboEmot runs, the robot stays awake: idle motion keeps the motors powered, and the
-daemon only puts the robot to sleep once the app stops. RoboEmot never wakes the robot itself,
+While RoboEmot runs, the robot stays awake: idle motion keeps the motors powered. When
+the app is stopped, RoboEmot asks the daemon to put the robot to sleep and waits a few seconds for
+the motors to turn off before it exits. Restart in the web UI does not put the robot to sleep; the
+daemon's `restart-current-app` called from outside does, because RoboEmot cannot tell it from a
+stop. RoboEmot never wakes the robot itself,
 and if the motors are turned off from outside it follows the pose without moving. When the
 owner puts the robot to sleep from the app, RoboEmot notices that the robot stopped following its
 commands, stops writing until it has been still for `motion.platform_move_grace_s`, and while the

@@ -25,6 +25,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import httpx
 from roboemot.cloud_voice import ROUTES_KEY, cloud_voice_config
 from roboemot.config.catalogue import FieldDescriptor, descriptor
 from roboemot.config.schema import RoboEmotConfig
@@ -35,7 +36,7 @@ from roboemot.webui.settings import StackPort
 from roboemot.webui.strings import DEFAULT_LANGUAGE, language_for
 
 from .cloud_voice import CLOUD_VOICE
-from .daemon import STOP_TIMEOUT_S, DaemonClient, DaemonError
+from .daemon import RESTART_TIMEOUT_S, STOP_TIMEOUT_S, DaemonClient, DaemonError
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +125,7 @@ class ReachySettings:
         self._clock = clock
         self._lock = threading.Lock()
         self._seen: tuple[float, bool] | None = None
+        self._restart_until: float | None = None
 
     def restart_available(self) -> bool:
         """Whether the daemon reports RoboEmot as the running app. In the simulator or a dev run
@@ -148,15 +150,25 @@ class ReachySettings:
     def restart(self) -> None:
         """Ask the daemon to restart the app. The daemon stops this very process (SIGINT) before
         it answers, so a dropped connection is the normal outcome and nothing is read from it."""
+        self._restart_until = self._clock() + RESTART_TIMEOUT_S
         try:
             self._daemon.restart_current_app()
         except DaemonError as exc:
+            if exc.status is not None or isinstance(exc.__cause__, httpx.ConnectError):
+                self._restart_until = None  # refused or never received: no restart is coming
             cause = type(exc.__cause__ or exc).__name__
             log.info(
                 "restart request ended (%s%s)",
                 cause,
                 "" if exc.status is None else f", HTTP {exc.status}",
             )
+
+    def restart_pending(self) -> bool:
+        """Whether a stop now is part of a restart asked through :meth:`restart`: the request
+        was not refused and is younger than ``RESTART_TIMEOUT_S``, so one that never happened
+        does not mark a later stop."""
+        until = self._restart_until
+        return until is not None and self._clock() < until
 
     def voice_profile(self, cfg: RoboEmotConfig, language: str) -> VoiceProfile:
         """The cloud-voice choice of the Settings voice switch: the keys the installer's
