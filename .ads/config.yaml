@@ -1,13 +1,15 @@
 version: 1
 trunk: main
 checks:
-  test_runner: "python -m pytest {paths}"
+  setup: 'python3 -m venv .venv && .venv/bin/pip install -e packages/roboemot-core[dev] -e packages/roboemot-reachymini pytest-xdist'
+  timeout_seconds: 1800
+  test_runner: ".venv/bin/python -m pytest {paths}"
   test_paths: ["**/test_*.py", "**/*_test.py"]
   test_support_paths: ["**/conftest.py", "**/tests/fixtures/**"]
   by_risk:
     trivial: [test]
   commands:
-    test: "python -m pytest"
+    test: ".venv/bin/python -m pytest -n 4"
 risk_rules:
   - paths: [
       "**/go.mod", "**/go.sum", "vendor/**", "**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock",
