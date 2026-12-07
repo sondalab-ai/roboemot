@@ -52,6 +52,11 @@ class DaemonError(Exception):
         super().__init__(message)
         self.status = status
 
+    @property
+    def never_connected(self) -> bool:
+        """Whether the connection to the daemon was never made, so it did not get the request."""
+        return isinstance(self.__cause__, httpx.ConnectError)
+
 
 class DaemonClient:
     """Calls to the daemon of ``target`` (``host=None``: this machine). ``transport`` replaces
