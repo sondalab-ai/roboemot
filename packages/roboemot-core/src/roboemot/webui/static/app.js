@@ -1507,11 +1507,13 @@ const TABS = {
 
 // While a tab waits for its first answer: #view is busy (aria-busy, what assistive technology
 // reads) and a line says so on screen, busy too (what the kit's thinking matrix follows). Only the
-// line's span is written: its other children stay.
+// span of index.html is written, taken here before anything joins it: the line's other children
+// stay, spans too.
+const loadingText = document.querySelector("#view-loading > span");
 function viewLoading(on) {
   const line = document.getElementById("view-loading");
   if (line.hidden === !on) return;
-  line.querySelector(":scope > span").textContent = on ? t("loading") : "";
+  loadingText.textContent =on ? t("loading") : "";
   line.hidden = !on;
   for (const node of [line, document.getElementById("view")]) {
     if (on) node.setAttribute("aria-busy", "true");
