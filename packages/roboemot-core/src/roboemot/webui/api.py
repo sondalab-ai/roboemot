@@ -275,6 +275,10 @@ class LivePort(Protocol):
         """``{"video_viewers_active", "count", "poll_ms"}``: is a page watching (the banner)."""
         ...
 
+    def joint_faults(self, language: str) -> list[dict[str, str | None]]:
+        """``[{"name", "part"}]``: the joints that do not respond, in plain words (SPEC 12A)."""
+        ...
+
     def surroundings_jpeg(self, client: str) -> tuple[bytes | None, str | None]:
         """The last surroundings snapshot sent for ``client``, or ``(None, code)``."""
         ...
@@ -1011,7 +1015,8 @@ class WebApi:
         return Response(HTTPStatus.OK, jpeg, content_type="image/jpeg")
 
     def _live_viewers(self, req: Request) -> Response:
-        """The banner poll every open page makes: is anyone watching the video. Cheap; answers
+        """The banner poll every open page makes: is anyone watching the video, and (only while
+        a joint does not respond, SPEC 12A) ``joint_warning``, the text to show. Cheap; answers
         ``video_viewers_active: false`` when there is no live source."""
         if self.live is None:
             return Response(
@@ -1022,7 +1027,18 @@ class WebApi:
                     "poll_ms": self.web.live.banner_poll_ms,
                 },
             )
-        return Response(HTTPStatus.OK, self.live.video_viewers())
+        data = dict(self.live.video_viewers())
+        lang = self._language()
+        words = STRINGS[lang]
+        warnings = [
+            words["joint_fault"].format(
+                name=fault["name"], part=fault["part"] or words["joint_fault_part"]
+            )
+            for fault in self.live.joint_faults(lang)
+        ]
+        if warnings:
+            data["joint_warning"] = " ".join(warnings)
+        return Response(HTTPStatus.OK, data)
 
     def _live_transcript_clear(self, req: Request) -> Response:
         """The Clear button: forget the live transcript (PIN session and CSRF were checked)."""

@@ -9,7 +9,8 @@
 // while the tab is open and visible and the card is not paused. Each JPEG becomes an object URL on
 // the <img>; the previous URL is revoked at once, and every URL is revoked when polling stops.
 // Banner: while logged in, every page polls GET /api/live/viewers and shows the kit callout
-// #live-video-banner while someone is watching the video (any tab, any browser).
+// #live-video-banner while someone is watching the video (any tab, any browser). The same poll
+// carries `joint_warning` while a joint does not respond: #joint-fault-banner shows it.
 //
 // "What's happening" (#live-activity, above the cards): the state's `activity` block (null while
 // webui.live.activity is off) gives a status code, the conditions that hold and the last decision
@@ -783,6 +784,16 @@ function liveBannerStop() {
   liveBanner.serial += 1;
   const box = document.getElementById("live-video-banner");
   if (box) box.hidden = true;
+  jointBanner("");
+}
+
+// The joint warning as the server worded it, or "" to hide the banner.
+function jointBanner(text) {
+  const box = document.getElementById("joint-fault-banner");
+  if (!box) return;
+  const body = box.querySelector(".sl-callout__body");
+  if (body.textContent !== text) body.textContent = text;
+  box.hidden = text === "";
 }
 
 function liveBannerActive(serial) {
@@ -799,6 +810,7 @@ async function liveBannerPoll(serial) {
     if (!liveBannerActive(serial)) return;
     const box = document.getElementById("live-video-banner");
     box.hidden = !data.video_viewers_active;
+    jointBanner(data.joint_warning || ""); // a failed poll leaves the last warning as it is
     delay = data.poll_ms || LIVE_RETRY_MS;
   } catch (err) {
     if (!liveBannerActive(serial)) return;

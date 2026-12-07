@@ -18,6 +18,7 @@ BEHAVIOUR_MODULES = [
     "affect/speaking.py",
     "affect/dance.py",
     "motion/beat.py",
+    "motion/fault.py",
     "circadian/model.py",
     "circadian/nap.py",
     "circadian/light.py",

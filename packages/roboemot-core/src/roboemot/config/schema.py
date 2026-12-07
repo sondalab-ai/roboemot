@@ -1432,6 +1432,50 @@ class ExternalControlConfig(Strict):
     )  # fmt: skip
 
 
+class JointFaultConfig(Strict):
+    """A joint that stays still while its targets move (SPEC 12A): a warning in the web UI only."""
+
+    attempts: int = param(
+        3,
+        "A joint that stays still through this many targets in a row, each further than "
+        "motion.external.tolerance_* from where it stands, is reported as not responding",
+        unit="attempts", ge=2, le=20,
+    )  # fmt: skip
+    min_s: float = param(
+        20.0,
+        "The failed attempts of a joint must spread over at least this long before it is "
+        "reported, so a hand that holds it for a while raises no warning",
+        unit="s", ge=1.0, le=600.0,
+    )  # fmt: skip
+    still_rad: float = param(
+        0.03,
+        "An angular joint that moves further than this from where it stands is not stuck "
+        "(wider than encoder jitter and the play of a blocked joint)",
+        unit="rad", ge=0.005, le=0.1,
+    )  # fmt: skip
+    still_m: float = param(
+        0.004,
+        "The same for translations",
+        unit="m", ge=0.0005, le=0.02,
+    )  # fmt: skip
+    follow_rad: float = param(
+        0.1,
+        "A reported angular joint must move further than this toward a changed target to count "
+        "as following it",
+        unit="rad", ge=0.03, le=0.5,
+    )  # fmt: skip
+    follow_m: float = param(
+        0.01,
+        "The same for translations",
+        unit="m", ge=0.004, le=0.05,
+    )  # fmt: skip
+    follow_moves: int = param(
+        2,
+        "A reported joint must follow this many changed targets before its warning clears",
+        unit="moves", ge=1, le=20,
+    )  # fmt: skip
+
+
 class MotionConfig(Strict):
     arbiter: ArbiterConfig = param({}, "Arbiter parameters", advanced=True)
     idle: IdleConfig = param({}, "Idle motion parameters")
@@ -1463,6 +1507,9 @@ class MotionConfig(Strict):
     )  # fmt: skip
     external: ExternalControlConfig = param(
         {}, "Detection of external control of the robot", advanced=True
+    )
+    joint_fault: JointFaultConfig = param(
+        {}, "Warning for a joint that does not respond", advanced=True
     )
 
 

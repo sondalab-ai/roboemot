@@ -39,7 +39,11 @@ def pipeline():
         selector=SimpleNamespace(target=None),
         world=SimpleNamespace(entries=[], get=lambda _id: None),
         loop=SimpleNamespace(
-            motors_off=False, external=False, unreachable_held=False, clock=lambda: NOW
+            motors_off=False,
+            external=False,
+            unreachable_held=False,
+            unresponsive_joints=(),
+            clock=lambda: NOW,
         ),
     )
 
