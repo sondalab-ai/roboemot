@@ -1,0 +1,48 @@
+id: CDR-0003
+type: feature
+title: Vendor @sondalab/ui-kit 0.46.0 with motion.js and show the product mark in the header
+intent: |-
+  Move the web UI's vendored kit from 0.45.0 to 0.46.0 (SPEC 12).
+
+  - `scripts/sync_ui_kit.py`: set `UI_KIT_VERSION = "0.46.0"` and `UI_KIT_INTEGRITY = sha512-fI20j7IE8BsemLY4fz1Ixih33QmyZ/W7P6IqElyhcv/KVmx25GgkRHjt4cm7HqTGGbHBACrg8sOd11yhTJHbxA==`, add `motion.js` to `FILES`, then run the script to regenerate `static/vendor/sondalab-ui-kit/` and `VENDORED.json`.
+  - Move the 0.45.0 assert in `test_pin_is_the_released_kit_version` (`packages/roboemot-core/tests/test_webui_vendor.py`) to 0.46.0.
+  - `packages/roboemot-core/src/roboemot/webui/static/fx.js`: in the same idle step as `loadEffects`, import `./vendor/sondalab-ui-kit/motion.js` and expose the module as `window.roboemotMotion`. It is `null` until loaded or if loading fails. Neither load failure stops the other.
+  - `static/index.html`: the `h1` holds `<span class="sl-header__mark"><span id="title">RoboEmot</span><span class="sl-header__dot" aria-hidden="true"></span></span>`. `id="title"` moves off the `h1`, so the `textContent` write in `app.js` keeps the dot.
+  - `static/style.css`: in `.top h1`, replace the `font` declaration with `font: inherit; line-height: 1`, keeping `flex: 1` and `margin: 0`.
+rationale: The pin, manifest and vendored files are at 0.45.0 and `motion.js` is not vendored. `fx.js` loads only `effects.js`. The header is a plain `<h1 id="title">` with its own font rule. Later changes will use the motion helpers. Without a font rule the browser's default `h1` size would make the header taller.
+scope:
+  - scripts/sync_ui_kit.py
+  - packages/roboemot-core/src/roboemot/webui/static/vendor/sondalab-ui-kit/**
+  - packages/roboemot-core/src/roboemot/webui/static/fx.js
+  - packages/roboemot-core/src/roboemot/webui/static/index.html
+  - packages/roboemot-core/src/roboemot/webui/static/style.css
+  - packages/roboemot-core/tests/test_webui_vendor.py
+  - packages/roboemot-core/tests/test_webui_page.py
+  - packages/roboemot-core/tests/webui_js/*.mjs
+constraints:
+  - Never edit vendored files or VENDORED.json by hand. Produce them with `python scripts/sync_ui_kit.py`.
+  - The script downloads from registry.npmjs.org and checks the integrity. If there is no network, stop and report it. A `--from` copy has null integrity and fails the check.
+  - The CSP does not change and no new font file is vendored.
+  - fx.js keeps no static import and still loads only when the browser is idle, or after `load` where requestIdleCallback does not exist.
+  - Do not use any motion helper. The wider dashboard design review (#316) and new art are out of scope.
+acceptance_criteria:
+  - The script pin, VENDORED.json and the vendored package.json all say 0.46.0, the manifest integrity equals the pinned value, and `scripts/sync_ui_kit.py --check` passes.
+  - '`motion.js` is in `FILES` and the manifest, and the server serves it with status 200, a JavaScript content type and its manifest ETag.'
+  - Every relative import in the vendored JavaScript resolves to a vendored file.
+  - '`window.roboemotMotion` is `null` after fx.js runs and before the idle step.'
+  - After the idle step with both imports succeeding, `window.roboemotMotion` is the motion module and the effects are mounted.
+  - If the motion import fails, `window.roboemotMotion` stays `null` and the effects still mount. If the effects import or mount fails, `window.roboemotMotion` still holds the motion module.
+  - The `h1` contains `.sl-header__mark`, which holds `#title` and a sibling `.sl-header__dot` with `aria-hidden="true"`.
+  - After the page strings load, `#title` shows the translated title and `.sl-header__dot` is still in the header.
+  - 'The `.top h1` rule has `flex: 1`, `margin: 0`, `font: inherit` and `line-height: 1`.'
+  - Existing tests pass and `scripts/audit_webui.sh` reports no violation.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#327
+side_effects:
+  - none
+rollback_plan: Revert the commit. This restores the 0.45.0 pin, the vendored files, the manifest and the previous header and fx.js. There is no data or config to migrate.
+author: assessor
+created_at: "2026-12-07T13:00:47.200Z"
