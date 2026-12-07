@@ -1,0 +1,57 @@
+id: CDR-0002
+type: feature
+title: Warn in the web UI when a robot joint does not respond
+intent: |-
+  Add a persistent banner on every web UI page that names a joint which repeatedly fails to follow its targets while the motors are enabled. The text is in English and Italian.
+
+  Current code: `ExternalControl` in `packages/roboemot-core/src/roboemot/motion/external.py` detects divergence in `judge` and yields. It holds only when `_repeat` sees the same stop with the target on the same side (`_same_stop`). A dead joint whose targets alternate sides of its stopped position therefore never counts as repeating. No per-joint fault state exists, and no warning reaches the web UI.
+
+  Change:
+  - Add per-joint fault detection and recovery next to `ExternalControl`, driven by `MotionLoop.step_once` and `MotionLoop._watch_external` in `motion/loop.py`.
+  - Add plain joint names per language to the manifest (`ManifestModel` in `manifest/__init__.py`) and fill them in for the Reachy Mini antennas.
+  - Expose the state to the web UI (`Api._live_viewers` in `webui/api.py`, `liveBannerPoll` in `webui/static/live.js`, `webui/static/index.html`, `webui/strings.py`).
+  - Add the new config fields next to `ExternalControlConfig` in `config/schema.py`.
+  - Document the behaviour in `docs/specs/kickoff.md`.
+rationale: On 2026-12-07 the right antenna of a Reachy Mini ignored every target while the daemon reported no error and the motors enabled. A power cycle restored it, and RoboEmot gave the owner no clear warning.
+scope:
+  - packages/roboemot-core/src/roboemot/motion/**
+  - packages/roboemot-core/src/roboemot/manifest/**
+  - packages/roboemot-core/src/roboemot/config/**
+  - packages/roboemot-core/src/roboemot/runtime/**
+  - packages/roboemot-core/src/roboemot/webui/**
+  - packages/roboemot-core/tests/**
+  - packages/roboemot-reachymini/src/roboemot_reachymini/data/reachy-mini-wireless.yaml
+  - packages/roboemot-reachymini/tests/**
+  - configs/manifests/reachy-mini-wireless.yaml
+  - docs/specs/kickoff.md
+  - docs/guides/configuration.md
+constraints:
+  - 'Warning only: motion, yield, hold, resume, motor and safety behaviour stay unchanged. No motor restart, no antenna range limit, no spoken warning.'
+  - Core code names no antennas and no Reachy. Joint names come from the manifest or the robot plugin (SPEC 4A, 11, 12A).
+  - Every new behavioural constant is a config field with default, unit and range (SPEC 11A).
+  - Do not poll the daemon for this (SPEC 4A). Use only the state samples and motor status the loop already reads.
+  - Build on the existing detection in motion/external.py where it fits.
+acceptance_criteria:
+  - With motors enabled, a joint that stays still while its targets repeatedly move beyond the tolerance is reported as not responding, and the report names that joint only. Other joints that follow their targets, including those that yielded with it, are not reported.
+  - A joint stopped at one position, with targets alternating above and below that position, is reported as not responding.
+  - One short push or hold of a joint by a hand, after which it follows again, raises no warning.
+  - A platform move such as wake or sleep, including one that moves several joints away from their commands, raises no warning.
+  - Normal tracking lag, including a slow servo, an old state cache and late loop ticks, raises no warning.
+  - No warning is shown while the motors are off, while the robot is asleep or while the robot link is down, and none is raised from samples taken in those states.
+  - A reported warning stays while the targets do not change, during pauses and while the unit yields or holds. It clears only after the joint has measurably followed changed targets again.
+  - For the same scripted samples and targets, the poses the loop writes and its yield, hold and resume decisions are the same as before the change.
+  - Every web UI page shows one persistent banner while a joint is reported, and hides it after recovery.
+  - For the Reachy Mini right antenna the banner reads "Right antenna is not responding. Turn the robot off, free the antenna, then turn the robot on." in English, and the equivalent text in Italian.
+  - A manifest without plain joint names still loads, and a fault on it shows a warning that falls back to the joint's manifest name.
+  - Each new config field has a default, a unit and a range, and is accepted on hot reload.
+  - docs/specs/kickoff.md describes the detection, the recovery rule and the cases that do not warn.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - text:70d2cedfde30
+side_effects:
+  - config
+rollback_plan: Revert the commit. No data is migrated or stored. If a user override sets one of the new config fields or a custom manifest uses the new joint names, remove those keys, because both schemas refuse unknown keys.
+author: assessor
+created_at: "2026-12-07T10:33:50.162Z"
