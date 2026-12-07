@@ -129,8 +129,8 @@ class RobotInfo(_M):
 class JointName(_M):
     """What the owner calls a joint, in one language."""
 
-    name: str = Field(min_length=1)  # starts a sentence: "Right antenna"
-    part: str | None = Field(None, min_length=1)  # ends "free ...": "the antenna"
+    name: str = Field(min_length=1)  # starts a sentence: "Left elbow"
+    part: str | None = Field(None, min_length=1)  # ends "free ...": "the elbow"
 
 
 class ManifestModel(_M):
