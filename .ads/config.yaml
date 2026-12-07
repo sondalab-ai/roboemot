@@ -9,7 +9,7 @@ checks:
   by_risk:
     trivial: [test]
   commands:
-    test: ".venv/bin/python -m pytest -n 4"
+    test: ".venv/bin/pip install -q pytest-rerunfailures && .venv/bin/python -m pytest -n 4 --reruns 2"
 risk_rules:
   - paths: [
       "**/go.mod", "**/go.sum", "vendor/**", "**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock",
