@@ -984,7 +984,7 @@ function livePromptsBuild(box) {
   const body = el("div", { class: "stack", id: "live-prompts-body", hidden: true }, off, none, error, log, clear, el("p", { class: "hint" }, t("live_prompts_note")));
   const toggle = el("button", { type: "button", class: "sl-disclosure", id: "live-prompts-toggle", "aria-expanded": "false", "aria-controls": "live-prompts-body" }, t("live_prompts"));
   const ui = { open: false, toggle, body, log, off, none, error, clear };
-  toggle.addEventListener("click", () => livePromptsOpen(ui, !ui.open));
+  toggle.addEventListener("click", () => livePromptsOpen(ui, toggle.getAttribute("aria-expanded") !== "true"));
   box.replaceChildren(el("section", { class: "sl-card", id: "live-prompts-card" }, el("h2", { class: "sl-card__title" }, toggle), body));
   livePrompts.ui = ui;
   liveStopPrompts(true);
@@ -992,8 +992,7 @@ function livePromptsBuild(box) {
 
 function livePromptsOpen(ui, open) {
   ui.open = open;
-  ui.toggle.setAttribute("aria-expanded", String(open));
-  ui.body.hidden = !open;
+  setDisclosure(ui.toggle, ui.body, open);
   liveStopPrompts(true);
   if (open) livePromptsPoll(liveState.serial);
 }

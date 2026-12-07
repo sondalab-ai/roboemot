@@ -912,14 +912,21 @@ function nestedDisclosure(openKey, title, fill) {
   const body = el("div", { id, class: "stack nested", hidden: true });
   const toggle = el("button", { type: "button", class: "sl-disclosure", "aria-expanded": "false", "aria-controls": id }, title);
   let filled = false;
-  const show = (on) => {
-    toggle.setAttribute("aria-expanded", String(on));
-    body.hidden = !on;
-    if (on && !filled) { filled = true; body.replaceChildren(...fill()); }
-    if (on) settingsState.open.add(openKey); else settingsState.open.delete(openKey);
+  const fillOnce = () => {
+    if (filled) return;
+    filled = true;
+    body.replaceChildren(...fill());
   };
-  toggle.addEventListener("click", () => show(toggle.getAttribute("aria-expanded") !== "true"));
-  if (settingsState.open.has(openKey)) show(true);
+  toggle.addEventListener("click", () => {
+    const on = toggle.getAttribute("aria-expanded") !== "true";
+    if (on) { fillOnce(); settingsState.open.add(openKey); } else settingsState.open.delete(openKey);
+    setDisclosure(toggle, body, on);
+  });
+  if (settingsState.open.has(openKey)) { // restored while the view draws: shown at once
+    fillOnce();
+    toggle.setAttribute("aria-expanded", "true");
+    body.hidden = false;
+  }
   return { toggle, body };
 }
 
@@ -1168,6 +1175,8 @@ function advancedFold(g, count, open, dirty, fill) {
     refreshGroup(g);
     const again = document.getElementById(id + "-toggle");
     if (again) again.focus();
+    const shown = document.getElementById(id); // the redraw built a new body
+    if (!open && shown && !shown.hidden) dissolveBody(shown);
   });
   const body = el("div", { class: "stack nested", id, hidden: !open }, open ? fill() : []);
   return el("div", { class: "stack", "data-advanced": g.id }, el("div", { class: "row" }, el("h4", { class: "setting-entry" }, toggle), edited), body);
@@ -1186,6 +1195,18 @@ function refreshSettings() {
   focusBack();
 }
 
+// The body of a group or Advanced fold that a click just opened, after its redraw.
+function dissolveBody(body) {
+  withMotion((motion) => motion.dissolveIn(body, "disclosure"), () => {});
+}
+
+// Redraws `g` after a click on it: a body that the click opened dissolves in.
+function refreshClicked(g) {
+  const closed = g.body.hidden;
+  refreshGroup(g);
+  if (closed && !g.body.hidden) dissolveBody(g.body);
+}
+
 function settingsGroup(section) {
   const id = "grp-" + section.id;
   const count = el("span", { class: "sl-nav__count" }, "0");
@@ -1200,14 +1221,14 @@ function settingsGroup(section) {
     const on = toggle.getAttribute("aria-expanded") !== "true";
     if (on) { settingsState.open.add(g.id); settingsState.collapsed.delete(g.id); }
     else { settingsState.open.delete(g.id); settingsState.collapsed.add(g.id); }
-    refreshGroup(g);
+    refreshClicked(g);
   });
   navItem.addEventListener("click", () => {
     settingsState.open.add(g.id);
     settingsState.collapsed.delete(g.id);
     for (const other of settingsState.groups) other.navItem.removeAttribute("aria-current");
     navItem.setAttribute("aria-current", "true");
-    refreshGroup(g);
+    refreshClicked(g);
     if (g.section.scrollIntoView) g.section.scrollIntoView();
     toggle.focus();
   });
