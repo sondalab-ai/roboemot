@@ -1,0 +1,35 @@
+id: CDR-0001
+type: bug
+title: Put Reachy Mini to sleep when the RoboEmot app is stopped through the daemon API
+intent: 'After a Reachy Mini upgrade, `POST /api/apps/stop-current-app` stops RoboEmot but the robot stays awake. The current code relies on the platform for this: `RoboEmotApp.run` in `packages/roboemot-reachymini/src/roboemot_reachymini/app.py` returns right after `Runtime.run` and never puts the robot to sleep, and `README.md` says the daemon does it once the app stops. Make the app do it itself: after a requested stop (`stop_event` set) and after the runtime has stopped writing motion, request the daemon''s goto_sleep through `DaemonClient` (`packages/roboemot-reachymini/src/roboemot_reachymini/daemon.py`) and wait, with a bound, until the motors are off. Update the module docstring of `app.py`, `README.md` and the SPEC (`docs/specs/kickoff.md`), which say the app never sleeps the robot.'
+rationale: The daemon source is not in this repository, so the change in the upgraded daemon is not verified. `README.md` records that daemon 1.13.0 can leave an exited app stuck in `stopping`, which may be related. Sleeping from the app does not depend on what the daemon does after the app exits. It does change the current SPEC rule that only the platform sleeps the robot, so a human should approve the design.
+scope:
+  - packages/roboemot-reachymini/src/roboemot_reachymini/app.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/daemon.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/settings.py
+  - packages/roboemot-reachymini/tests/**
+  - README.md
+  - docs/specs/kickoff.md
+constraints:
+  - The app still never wakes the robot.
+  - The sleep request and its wait must fit, together with the runtime shutdown, within the daemon's stop timeout (`STOP_TIMEOUT_S`, 20 s) before the process is killed.
+  - A failed or slow sleep request is logged and does not make the app exit with an error or hang.
+  - Daemon HTTP calls go through `DaemonClient`.
+acceptance_criteria:
+  - When `stop_event` is set and the motors are enabled, `RoboEmotApp.run` requests `POST /api/move/play/goto_sleep` exactly once, after the runtime has stopped, and before it returns.
+  - When the motors are already off at stop time, the app sends no sleep request.
+  - When the daemon is unreachable or answers the sleep request with an error, `run` still returns without raising.
+  - When the motors never turn off, `run` returns within the bounded wait.
+  - A restart requested from the RoboEmot web UI does not put the robot to sleep.
+  - When `run` ends because the runtime raised, no sleep request is sent and the original error propagates.
+  - The app never sends a wake-up request.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#323
+side_effects:
+  - external_call
+rollback_plan: Revert the commit. The app then exits without sleeping the robot, as it does now. No stored data or configuration changes.
+author: assessor
+created_at: "2026-12-07T08:49:21.738Z"
