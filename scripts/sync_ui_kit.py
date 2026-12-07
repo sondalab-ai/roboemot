@@ -25,10 +25,10 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-UI_KIT_VERSION = "0.45.0"
+UI_KIT_VERSION = "0.46.0"
 UI_KIT_INTEGRITY = (
-    "sha512-en3k31D10GlOS3qmJ8WkrdL8a5YSdxhQvGU5j64256cFvKcSFChmNWv6jEgbMGVR"
-    "Nf8hJzMdc3MX/N4hj6t6SA=="
+    "sha512-fI20j7IE8BsemLY4fz1Ixih33QmyZ/W7P6IqElyhcv/KVmx25GgkRHjt4cm"
+    "7HqTGGbHBACrg8sOd11yhTJHbxA=="
 )
 TARBALL_URL = f"https://registry.npmjs.org/@sondalab/ui-kit/-/ui-kit-{UI_KIT_VERSION}.tgz"
 VENDOR_DIR = (
@@ -66,6 +66,7 @@ FILES = (
     "goo-field.js",
     "halftone.js",
     "halftone-core.js",
+    "motion.js",
 )
 
 
