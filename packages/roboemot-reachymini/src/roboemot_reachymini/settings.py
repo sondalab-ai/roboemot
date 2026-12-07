@@ -25,7 +25,6 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-import httpx
 from roboemot.cloud_voice import ROUTES_KEY, cloud_voice_config
 from roboemot.config.catalogue import FieldDescriptor, descriptor
 from roboemot.config.schema import RoboEmotConfig
@@ -154,7 +153,7 @@ class ReachySettings:
         try:
             self._daemon.restart_current_app()
         except DaemonError as exc:
-            if exc.status is not None or isinstance(exc.__cause__, httpx.ConnectError):
+            if exc.status is not None or exc.not_connected:
                 self._restart_until = None  # refused or never received: no restart is coming
             cause = type(exc.__cause__ or exc).__name__
             log.info(

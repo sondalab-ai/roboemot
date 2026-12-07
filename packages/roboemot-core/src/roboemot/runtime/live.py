@@ -38,6 +38,7 @@ import psutil
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.conversation.sources import entry_name
 from roboemot.diag import ROUTE_REASONS, code
+from roboemot.motion.loop import MotionLoop
 
 from .levels import AudioLevels
 from .live_hardware import HardwareReader
@@ -110,11 +111,10 @@ class LiveState:
         """The joints that do not respond (SPEC 12A), none while asleep: ``name`` and ``part`` in
         the manifest's plain words for ``language``, else its joint name and None."""
         loop = self._p.loop
-        joints = getattr(loop, "unresponsive_joints", ())  # a loop without the detection: none
-        if not joints or self._p.sleep.asleep:
+        if not isinstance(loop, MotionLoop) or self._p.sleep.asleep:
             return []
         out: list[dict[str, str | None]] = []
-        for joint in joints:
+        for joint in loop.unresponsive_joints:
             plain = loop.manifest.model.joint_names.get(joint, {}).get(language)
             out.append(
                 {

@@ -4,8 +4,8 @@ Facts from the daemon (routes verified against reachy_mini 1.12.0): FastAPI on p
 under ``/api`` except ``/wifi/status``, which exists only on the Wireless daemon. The daemon runs
 RoboEmot as its current app: ``stop-current-app`` sends SIGINT and kills the process after
 ``STOP_TIMEOUT_S``; ``restart-current-app`` does that and starts the app again. Diagnostics, the
-web UI's Restart action, the sleep after a stop and the installer all go through ``DaemonClient``; nothing else in this
-package opens a connection to the daemon.
+web UI's Restart action, the sleep after a stop and the installer all go through ``DaemonClient``;
+nothing else in this package opens a connection to the daemon.
 """
 
 from __future__ import annotations
@@ -51,6 +51,11 @@ class DaemonError(Exception):
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+
+    @property
+    def not_connected(self) -> bool:
+        """Whether no connection was made, so the daemon never received the call."""
+        return isinstance(self.__cause__, httpx.ConnectError)
 
 
 class DaemonClient:
