@@ -106,6 +106,24 @@ class LiveState:
         """The banner's answer: ``active``, ``count`` and the page's poll interval."""
         return self.video.viewers()
 
+    def joint_faults(self, language: str) -> list[dict[str, str | None]]:
+        """The joints that do not respond (SPEC 12A), none while asleep: ``name`` and ``part`` in
+        the manifest's plain words for ``language``, else its joint name and None."""
+        loop = self._p.loop
+        joints = getattr(loop, "unresponsive_joints", ())  # a loop without the detection: none
+        if not joints or self._p.sleep.asleep:
+            return []
+        out: list[dict[str, str | None]] = []
+        for joint in joints:
+            plain = loop.manifest.model.joint_names.get(joint, {}).get(language)
+            out.append(
+                {
+                    "name": plain.name if plain is not None else joint,
+                    "part": plain.part if plain is not None else None,
+                }
+            )
+        return out
+
     @property
     def enabled(self) -> bool:
         return self._cfg.webui.live.enabled

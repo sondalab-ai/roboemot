@@ -265,6 +265,11 @@ class ExternalControl:
         """A unit holds on an unreachable target (same lock exception as ``yielding``)."""
         return any(u.holding for u in self.units)
 
+    @property
+    def late(self) -> bool:
+        """This tick came late (``late_tick_periods``): its sample is no evidence."""
+        return self._late
+
     @staticmethod
     def _external(unit: Unit) -> bool:
         return unit.yielding and not (unit.holding and unit.settled)

@@ -40,6 +40,9 @@ sleep move, plus one status period); motors off at any point means asleep. A han
 head is the same: the loop yields and resumes after it settles. A target the robot cannot reach
 (the head meets the body) diverges again right after the resume: the unit then holds where it
 stopped until its target changes (``external`` module docstring, Unreachable target).
+
+A joint that stays still while its targets keep moving is reported (``unresponsive_joints``, the
+``fault`` module): a warning for the web UI only, it changes nothing of the above.
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ from ..health import Link, OnChange
 from ..manifest import Manifest
 from .core import Command, Limiter, MotionCore
 from .external import ExternalControl, Unit
+from .fault import JointFaults
 from .ramps import CommandRamps
 from .state import MeasuredPair, MotionSample, MotionState
 
@@ -98,6 +102,7 @@ class MotionLoop:
         self.external_ctl = ExternalControl(
             manifest.dofs, manifest.constraints, cfg.motion.external, self.rate_hz
         )
+        self.faults = JointFaults(manifest.dofs, cfg.motion, self.rate_hz)
         # ramps a hold pose under the same caps as every motion (SPEC 12), from the stop
         self._hold_limiter = Limiter(manifest.dofs, manifest.constraints)
         self._written: dict[str, float] = {}  # the last target written per dof (diagnostics)
@@ -140,6 +145,7 @@ class MotionLoop:
         self.platform_move_grace_s = cfg.motion.platform_move_grace_s
         self.ramps.ramp_s = 1.0 / cfg.motion.app_tick_hz if cfg.motion.ramp_app_commands else 0.0
         self.external_ctl.configure(cfg.motion.external)
+        self.faults.configure(cfg.motion)
 
     @property
     def external(self) -> bool:
@@ -154,6 +160,15 @@ class MotionLoop:
     def unreachable_held(self) -> bool:
         """A unit holds on an unreachable target (read without the lock, like ``external``)."""
         return self.external_ctl.holding
+
+    @property
+    def unresponsive_joints(self) -> tuple[str, ...]:
+        """The joints (manifest dof names) that do not follow their targets (``fault``); none
+        while the loop does not drive or the robot link is down. Read without the lock, like
+        ``external``."""
+        if self.mode != "active" or self.motors_off or not self.link.online:
+            return ()
+        return self.faults.reported
 
     def motion_sample(self) -> MotionSample | None:
         """Raw movement values (``MotionProbe``), read without the lock from any thread: a copy
@@ -286,7 +301,9 @@ class MotionLoop:
             if targets:
                 self._write(now, targets)
             measured = self._read_fresh()
+            self.faults.tick(out, goal, held)
             if measured is not None:
+                self.faults.sample(now, measured, out, goal, held, late=ext.late)
                 last_t, last = self._measured[2:] if self._measured else (None, None)
                 self._measured = (last_t, last, now, measured)  # one store: readers see a pair
                 if held:
@@ -294,6 +311,7 @@ class MotionLoop:
                     self._watch_external(now, measured, goal)
                 started = ext.judge(now, measured, self.overruns, goal)
                 if started:
+                    self.faults.yielded(ext.recent[-1]["joint"])
                     self._follow(measured, ext.held)
                     names = ", ".join(u.name for u in started)
                     log.info("motion: external control of the robot detected (%s), yielding", names)
@@ -394,6 +412,7 @@ class MotionLoop:
         self.motors_off = not enabled
 
     def _resync(self) -> dict[str, float]:
+        self.faults.reset()
         measured = self._call(self.driver.read_state)
         state = {k: v for k, v in measured.items() if k in self.core.limiter.pos}
         self.core.limiter.reset(state)
