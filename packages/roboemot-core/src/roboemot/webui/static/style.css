@@ -26,7 +26,7 @@ body {
   font: var(--sl-text-md) / 1.5 var(--sl-font-sans);
 }
 .top { display: flex; align-items: center; gap: var(--sl-space-4); flex-wrap: wrap; padding-block: var(--sl-space-3); }
-.top h1 { flex: 1; margin: 0; font: 600 var(--sl-text-lg) var(--sl-font-display); color: var(--slc-text); }
+.top h1 { flex: 1; margin: 0; font: inherit; line-height: 1; color: var(--slc-text); }
 /* The strip scrolls sideways on a narrow screen, so it clips both ways. The kit's tab reaches 1px
    past the list (margin-bottom: -1px, to lay its underline over the list's border), which gave the
    strip a 1px vertical scroll. The list's line is drawn as an inset shadow instead, under the tabs,

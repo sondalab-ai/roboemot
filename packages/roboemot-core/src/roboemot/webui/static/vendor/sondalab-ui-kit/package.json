@@ -1,6 +1,6 @@
 {
   "name": "@sondalab/ui-kit",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "description": "Sondalab design tokens as CSS custom properties + the agentic core: component catalog, compliance audit (sl-audit), and author/migrate/adopt workflows.",
   "keywords": [
     "design-system",
@@ -51,6 +51,7 @@
     "./art-core.js": "./art-core.js",
     "./art.js": "./art.js",
     "./term.js": "./term.js",
+    "./motion.js": "./motion.js",
     "./themes/light.css": "./themes/light.css",
     "./themes/dark.css": "./themes/dark.css",
     "./themes/high-contrast.css": "./themes/high-contrast.css",
@@ -93,6 +94,7 @@
     "art.js",
     "term.js",
     "term-tokens.js",
+    "motion.js",
     "effects.d.ts",
     "goo-field.d.ts",
     "geom.d.ts",
@@ -105,6 +107,7 @@
     "glass-text.d.ts",
     "term.d.ts",
     "term-tokens.d.ts",
+    "motion.d.ts",
     "effects.js",
     "themes/light.css",
     "themes/dark.css",
