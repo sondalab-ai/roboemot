@@ -1,0 +1,43 @@
+id: CDR-0005
+type: feature
+title: 'feat: prepare the loading line for the kit''s thinking matrix (markup and aria-busy)'
+intent: |-
+  Prepare `#view-loading` for the kit's thinking matrix (issue #329, markup and aria-busy only).
+
+  In `packages/roboemot-core/src/roboemot/webui/static/index.html`, `#view-loading` gets the class `sl-thinking` in place of `hint` and holds one `<span>` for the text.
+
+  In `viewLoading()` in `packages/roboemot-core/src/roboemot/webui/static/app.js`:
+  - Write and clear the text in that span, not with `textContent` on `#view-loading`, which would delete its other children.
+  - Set `aria-busy="true"` on `#view-loading` while it loads and remove it after.
+  - Keep the `aria-busy` of `#view` and the `hidden` toggling as today.
+  - Update the comment above the function to match.
+rationale: |-
+  Today `viewLoading()` writes `textContent` on `#view-loading` and sets `aria-busy` only on `#view`, which is a sibling of the line. The kit's helper would not see the line as busy, and the text update would delete the matrix.
+
+  #327 (motion.js, `window.roboemotMotion`, `mountThinking`, the `sl-thinking` style) is not in this checkout. The human chose to do only this part now and mount the matrix after #327. Until the `sl-thinking` style arrives, the line has no `hint` styling, so it is not muted and has the default paragraph margin.
+scope:
+  - packages/roboemot-core/src/roboemot/webui/static/index.html
+  - packages/roboemot-core/src/roboemot/webui/static/app.js
+  - packages/roboemot-core/tests/webui_js/loading.test.mjs
+constraints:
+  - 'Do not call `mountThinking` or read `window.roboemotMotion`, and do not add a stub or copy of the motion module or the `sl-thinking` style. The mount waits for #327.'
+  - Do not change files under `static/vendor/`.
+  - Do not change `busy()`, the aurora, or the level meters of the Live tab.
+acceptance_criteria:
+  - '`#view-loading` has the class `sl-thinking`, does not have the class `hint`, and holds exactly one `<span>` child.'
+  - While a tab waits for its first answer, `#view-loading` is not hidden, its span holds the `loading` string, and both `#view-loading` and `#view` have `aria-busy="true"`.
+  - After the view draws or its request fails, `#view-loading` is hidden, its text is empty, and neither `#view-loading` nor `#view` has `aria-busy`.
+  - A child element added to `#view-loading` beside the span is still there after the line shows and hides again, and the span is the same node.
+  - A tab that draws before its first await never shows the line and never makes it busy.
+  - When an earlier tab answers while a later tab still waits, `#view-loading` stays shown and busy.
+  - With no motion module present, the line shows its text while a tab loads and hides after, with no script error.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#329
+side_effects:
+  - none
+rollback_plan: Revert the commit. It changes only static web UI files and their test, with no data or config changes.
+author: assessor
+created_at: "2026-12-07T13:11:05.808Z"
