@@ -5,9 +5,24 @@
 const FX_IDLE_TIMEOUT_MS = 3000; // load by then even if the browser never goes idle
 const fx = { burst() {} };
 window.roboemotFx = fx;
+window.roboemotMotion = null; // the kit's motion module, once it has loaded
+
+// The idle step: the two loads are independent, so a failure of one does not stop the other.
+async function loadEffects() {
+  await Promise.all([mountEffects(), loadMotion()]);
+}
+
+// Loads the kit's motion helpers; a failure leaves `window.roboemotMotion` null.
+async function loadMotion() {
+  try {
+    window.roboemotMotion = await import("./vendor/sondalab-ui-kit/motion.js");
+  } catch (e) {
+    /* motion is optional */
+  }
+}
 
 // Loads the kit's effects runtime and mounts it; a failure leaves the page without effects.
-async function loadEffects() {
+async function mountEffects() {
   try {
     const kit = await import("./vendor/sondalab-ui-kit/effects.js");
     kit.mount();

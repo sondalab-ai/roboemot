@@ -311,6 +311,26 @@
      with the focus halo, 0.32), so where a theme turns one off it is an
      empty shadow, `0 0 transparent`, never `none`, which would void the
      whole list it joins. */
+  /* KIT MOTION (CDR-0008). The dither dissolve in motion.js moves an element
+     a short way while it dissolves; these are its distances and the delay
+     between rows of a staggered reveal. They live here, not in
+     sondalab.tokens.json, so no palette release is needed; duration and
+     curve stay the palette's --sl-motion-fast/mid/slow and -enter/-ease.
+       --sl-motion-shift-sm  4px: tooltip, segmented, disclosure, skeleton.
+       --sl-motion-shift-md  6px: dialog and toast.
+       --sl-motion-stagger   60ms: between rows of skeleton-to-content.
+     All three are 0 under prefers-reduced-motion (below). */
+  --sl-motion-shift-sm: 4px;
+  --sl-motion-shift-md: 6px;
+  --sl-motion-stagger:  60ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sl-motion-shift-sm: 0px;
+    --sl-motion-shift-md: 0px;
+    --sl-motion-stagger:  0ms;
+  }
 }
 
 /* ══ PAGE-WIDE DEFAULTS ══════════════════════════════════════════════════════
@@ -1977,6 +1997,35 @@ textarea.sl-field__input { resize: vertical; min-height: 4.5rem; line-height: va
   backdrop-filter: saturate(140%) blur(10px);
   border-bottom: 1px solid var(--slc-border-subtle);
 }
+/* The product's mark in a page header: the page-header form of the title
+   bar's mark (workbench.css), declaration for declaration -- the display
+   face, 700 at 15px, tracked -0.04em, with a 5px dot of the accent, a child
+   sitting 1px up. It is the product's name, not the Sondalab wordmark or
+   the lockup, which are the brand's.
+     <header class="sl-header" data-sl-product="spexr"><div class="sl-wrap">
+       <span class="sl-header__mark">spexr<span class="sl-header__dot" aria-hidden="true"></span></span>
+     </div></header>
+   header-mark.cdr0007.test.mjs holds the two sets equal. Both dots cap the
+   accent's lightness at --slc-edge-accent-lmax (light only), so they hold
+   3:1 on paper; elsewhere the cap falls back to 1. */
+.sl-header__mark {
+  flex: none;
+  font-family: var(--sl-font-display, system-ui, sans-serif);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  color: var(--slc-text);
+}
+.sl-header__dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: var(--sl-space-1, 0.25rem);
+  vertical-align: 1px;
+  border-radius: 50%;
+  background-color: oklch(from var(--slc-accent) min(l, var(--slc-edge-accent-lmax, 1)) c h);
+}
 
 .sl-invert {
   background: var(--slc-text);
@@ -2833,7 +2882,10 @@ a.sl-breadcrumb__item:hover { color: var(--slc-accent-text); }
   letter-spacing: -0.05em;
   color: var(--slc-text);
 }
-.sl-wordmark__dot { color: var(--slc-accent); }
+/* The accent with its lightness capped where the theme caps an accent edge
+   (--slc-edge-accent-lmax, light only), so the dot holds 3:1 on paper; on
+   other themes the cap falls back to 1 and it is the accent itself. */
+.sl-wordmark__dot { color: oklch(from var(--slc-accent) min(l, var(--slc-edge-accent-lmax, 1)) c h); }
 
 .sl-lockup {
   font-family: var(--sl-font-pixel, var(--sl-font-mono, ui-monospace, monospace));
@@ -3621,3 +3673,97 @@ a.sl-breadcrumb__item:hover { color: var(--slc-accent-text); }
     outline-color: CanvasText !important;
   }
 }
+
+/* THE BEZEL CARD (sl-card--bezel). A frame on the surface rung (the plain
+   card's own fill) holding a darker stage on the sunken rung, with a caption
+   row on the frame under it. The radii are concentric: the stage is
+   --sl-radius-sm, the frame's padding is the 8px inset, and the frame is
+   --sl-radius-lg, so stage radius + inset = frame radius. The frame draws no
+   CSS border: its edges are alpha hairlines from the line roles -- a lit top,
+   a faint ring and a shaded bottom -- so the ground shows through them. High
+   contrast trades the three for one solid 1px ring in the strong line, which
+   is opaque there. Every rule goes through sl-card--bezel or its elements,
+   so the plain card is untouched. */
+.sl-card.sl-card--bezel {
+  border: 0;
+  border-radius: var(--sl-radius-lg, 14px);
+  padding: var(--sl-space-2, 0.5rem);
+  box-shadow:
+    inset 0 1px 0 var(--slc-lit),
+    0 0 0 1px var(--slc-border-subtle),
+    inset 0 -1px 0 var(--slc-border);
+}
+.sl-card--bezel > .sl-card__stage {
+  margin: 0;
+  padding: var(--sl-space-4, 1rem);
+  background: var(--slc-sunken);
+  border-radius: var(--sl-radius-sm, 6px);
+}
+.sl-card--bezel > .sl-card__caption {
+  margin: 0;
+  padding: var(--sl-space-2, 0.5rem) var(--sl-space-2, 0.5rem) 0;
+  font-family: var(--sl-font-mono, ui-monospace, monospace);
+  font-size: var(--sl-text-micro, 0.65625rem);
+  color: var(--slc-text-muted);
+}
+[data-sl-theme="high-contrast"] .sl-card.sl-card--bezel {
+  box-shadow: 0 0 0 1px var(--slc-border-strong);
+}
+
+/* THE THINKING MATRIX (sl-thinking), the agent-is-working family. The host
+   writes a plain label in the sans, in the muted ink; mountThinking() in
+   motion.js puts an 8 by 3 matrix of 2px cells with a 1px gap before it while
+   the host, or its closest aria-busy ancestor, is busy, and hides the host
+   when the work ends. An on cell is the muted ink, an off cell a tenth of the
+   ink over the ground: never the accent, and no spinner. The step is timed in
+   motion.js from the mid motion token. */
+.sl-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sl-space-2, 0.5rem);
+  font-family: var(--sl-font-sans, system-ui, sans-serif);
+  font-size: var(--sl-text-sm, 0.8125rem);
+  color: var(--slc-text-muted);
+}
+.sl-thinking[hidden] { display: none; }
+.sl-thinking__matrix {
+  display: inline-grid;
+  grid-template-columns: repeat(8, 2px);
+  grid-template-rows: repeat(3, 2px);
+  gap: 1px;
+  flex: none;
+}
+.sl-thinking__cell {
+  width: 2px;
+  height: 2px;
+  background: color-mix(in srgb, var(--slc-text) 10%, transparent);
+}
+.sl-thinking__cell[data-on] { background: var(--slc-text-muted); }
+
+/* THE LEVEL METER (sl-level). A live input level, a state, in the accent:
+   mountLevel() in motion.js builds 10 by 4 cells of 2px with no gap (20 by
+   8px) and lights them from the left, the front column dithered through the
+   Bayer matrix. An unlit cell is a tenth of the ink over the ground, a lit
+   one the accent. No blur, no gradient, no GPU path. Inside an icon button
+   the meter takes the icon's place in the same box while the button is
+   pressed, and is hidden while it is not; a pressed icon button without a
+   meter keeps its icon. */
+.sl-level {
+  display: inline-grid;
+  grid-template-columns: repeat(10, 2px);
+  grid-template-rows: repeat(4, 2px);
+  gap: 0;
+  flex: none;
+  vertical-align: middle;
+}
+.sl-level__cell {
+  width: 2px;
+  height: 2px;
+  background: color-mix(in oklch, var(--slc-text) 10%, transparent);
+}
+.sl-level__cell[data-on] { background: var(--slc-accent); }
+.sl-icon-btn:not([aria-pressed="true"]) > .sl-level { display: none; }
+/* The icon goes only where a meter is there to replace it. The meter is
+   matched by its class attribute here, so this rule styles the icon alone
+   and every rule that styles the meter names it as .sl-level. */
+.sl-icon-btn[aria-pressed="true"]:has(> [class~="sl-level"]) > :not([class~="sl-level"]) { display: none; }
