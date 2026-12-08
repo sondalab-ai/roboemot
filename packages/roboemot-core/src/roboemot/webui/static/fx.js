@@ -12,10 +12,12 @@ async function loadEffects() {
   await Promise.all([mountEffects(), loadMotion()]);
 }
 
-// Loads the kit's motion helpers; a failure leaves `window.roboemotMotion` null.
+// Loads the kit's motion helpers and mounts the thinking matrix on the loading line. A failed load
+// leaves `window.roboemotMotion` null; a failed mount leaves the line without its matrix.
 async function loadMotion() {
   try {
     window.roboemotMotion = await import("./vendor/sondalab-ui-kit/motion.js");
+    window.roboemotMotion.mountThinking(document.getElementById("view-loading"));
   } catch (e) {
     /* motion is optional */
   }
