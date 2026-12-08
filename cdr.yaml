@@ -1,0 +1,39 @@
+id: CDR-0007
+type: feature
+title: 'feat: the loading line shows the kit''s thinking matrix'
+intent: |-
+  Show the kit's pixel thinking matrix in the web UI loading line (SPEC 12, issue #329). #327 is merged, so this one change does the whole animation. All paths are under `packages/roboemot-core/src/roboemot/webui/static/`.
+
+  - `index.html`: `#view-loading` gets the class `sl-thinking` in place of `hint` and holds one `<span>` for the text.
+  - `viewLoading()` in `app.js`: write and clear the text in that span, not with `textContent` on `#view-loading`, which would delete the matrix. Set `aria-busy="true"` on `#view-loading` while it loads and remove it after. Keep the `aria-busy` of `#view` and the `hidden` toggling. Update the comment above the function.
+  - `loadMotion()` in `fx.js`: once `window.roboemotMotion` is set, call its `mountThinking` once on `#view-loading`. A failure there must not break the page or the effects mount, and `window.roboemotMotion` stays set.
+rationale: Today `#view-loading` is a plain muted text line and nothing calls `mountThinking` (vendored in `vendor/sondalab-ui-kit/motion.js`). The helper draws only while the element or its closest ancestor with `aria-busy` is busy. `#view-loading` is a sibling of `#view`, so it needs its own `aria-busy`.
+scope:
+  - packages/roboemot-core/src/roboemot/webui/static/index.html
+  - packages/roboemot-core/src/roboemot/webui/static/app.js
+  - packages/roboemot-core/src/roboemot/webui/static/fx.js
+  - packages/roboemot-core/tests/**
+constraints:
+  - Do not edit the vendored kit under `vendor/sondalab-ui-kit/`.
+  - 'The loading line must work with no motion module: it is shown and hidden with `hidden`.'
+  - Do not change the busy state of buttons and cards (`busy()` and the aurora) or the level meters of the Live tab.
+  - '`fx.js` must still work where the motion module lacks `mountThinking` or there is no `document`, as in the stubs of `test_webui_kit_cdr0003.py`.'
+acceptance_criteria:
+  - '`#view-loading` in `index.html` has the class `sl-thinking`, not `hint`, holds one `<span>`, and starts hidden.'
+  - With no motion module, a tab that waits for its answer shows the line with the loading text, and the line is hidden with an empty text once the tab draws or fails.
+  - While a tab loads, `#view-loading` and `#view` both have `aria-busy="true"`; after loading neither has it.
+  - Showing and clearing the loading text keeps the other children of `#view-loading`.
+  - With a stub motion module, `mountThinking` is called exactly once, with `#view-loading`, when the module has loaded, and changing tabs does not call it again.
+  - With the real kit `mountThinking`, a line already busy when the module loads shows the matrix, a line that is not busy stays hidden, and the matrix is removed when loading ends.
+  - If the motion module fails to load or `mountThinking` throws, the effects still mount and the loading line still shows and hides.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#329
+  - CDR-0005
+side_effects:
+  - none
+rollback_plan: Revert the commit. The change touches only static web UI files and tests, with no data or config to restore.
+author: assessor
+created_at: "2026-12-08T07:16:51.012Z"
