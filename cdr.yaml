@@ -1,0 +1,45 @@
+id: CDR-0008
+type: feature
+title: Web UI dialogs, toasts, folds and theme switch use the kit's dither dissolve
+intent: |-
+  #327 is merged: `fx.js` sets `window.roboemotMotion` (`null` until the kit loads), but only the loading line uses it. Under `packages/roboemot-core/src/roboemot/webui/static/`, make these controls call it through one small shared helper. When it is `null` or undefined, each behaves as today, in the same task.
+  - `ask()` in `app.js`: `openDialog`/`closeDialog`. With motion, `cancel` always calls `preventDefault()` and closes only when no request is pending. While closing, Cancel, Confirm and Enter do nothing. The `close` listener alone resolves. The 401 path closes at once.
+  - `notice()` in `app.js`: `dissolveIn(toast, "toast")` after the append; dismiss or timeout runs `dissolveOut(toast, "toast")`, then removes. A new message or clear removes at once. No `openToast`/`closeToast`.
+  - `openDisclosure(toggle)`/`closeDisclosure(toggle)` on click: `nestedDisclosure` in `settings.js` (fill before the dissolve), `toolsFold` and `toolsCatalogue` in `tools.js`, `livePromptsOpen` in `live.js`, and the route edit toggle in `app.js` (state from `aria-expanded`). A panel restored open while a view draws shows at once.
+  - `settingsGroup` and `advancedFold` in `settings.js` (redrawn by `refreshGroup`): only a click that opens plays `dissolveIn(body, "disclosure")` after the redraw.
+  - `themeControl()` in `app.js`: a click calls `theme.set(mode)`, then `selectSegment(button)` instead of `paint()`. The first draw uses `paint()`.
+rationale: 'SPEC 12 asks the web UI to use the kit''s dither dissolve for these controls. This is a new try on main after #327 landed.'
+scope:
+  - packages/roboemot-core/src/roboemot/webui/static/app.js
+  - packages/roboemot-core/src/roboemot/webui/static/settings.js
+  - packages/roboemot-core/src/roboemot/webui/static/tools.js
+  - packages/roboemot-core/src/roboemot/webui/static/live.js
+  - packages/roboemot-core/tests/test_webui*.py
+constraints:
+  - With `window.roboemotMotion` null or undefined, behavior is unchanged and synchronous; the existing page tests pass unchanged.
+  - The motion check lives in one small shared helper.
+  - Do not edit the vendored kit under `static/vendor/`.
+  - 'Out of scope: tabs, tables, the Live view''s data, hover lift, tilt, blur and page-load animation.'
+acceptance_criteria:
+  - With a stub motion module, `ask()` opens through `openDialog`, and after a successful submit or a Cancel its result arrives only after the `closeDialog` promise settles and the dialog closes.
+  - With a stub motion module, a second Cancel, Confirm or Enter while the dialog dissolves out does nothing, and `run` is called once.
+  - With a stub motion module, the `cancel` event is always default-prevented; while a request is pending `closeDialog` is not called, otherwise it is.
+  - With a stub motion module, a 401 `unauthorized` from `run` closes the dialog at once, without waiting for a dissolve.
+  - With a stub motion module, a new toast gets `dissolveIn(toast, "toast")` once it is in its live region; a dismissed or timed-out toast leaves the page only after `dissolveOut(toast, "toast")` resolves.
+  - With a stub motion module, a new message or a clear removes the old toast at once.
+  - With a stub motion module, a click on a nested settings fold, a tools advanced fold, the tools catalogue, the live prompts toggle or the route edit toggle calls `openDisclosure` or `closeDisclosure` according to `aria-expanded`; a nested fold's body is filled before the open dissolve.
+  - With a stub motion module, a panel restored as open while a view draws is shown with no dissolve.
+  - With a stub motion module, only a click that opens a settings group or advanced fold calls `dissolveIn(body, "disclosure")`, on the redrawn body; closing, searching and filtering call no dissolve.
+  - With a stub motion module, a theme button click calls `theme.set(mode)` then `selectSegment(button)`; the first draw sets `aria-pressed` without `selectSegment`.
+  - With no motion module, each of these controls behaves as today.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#328
+  - CDR-0004
+side_effects:
+  - none
+rollback_plan: Revert the commit. The change is limited to static web UI scripts and their tests, with no stored data or config.
+author: assessor
+created_at: "2026-12-08T08:55:24.825Z"
