@@ -912,14 +912,20 @@ function nestedDisclosure(openKey, title, fill) {
   const body = el("div", { id, class: "stack nested", hidden: true });
   const toggle = el("button", { type: "button", class: "sl-disclosure", "aria-expanded": "false", "aria-controls": id }, title);
   let filled = false;
-  const show = (on) => {
-    toggle.setAttribute("aria-expanded", String(on));
-    body.hidden = !on;
-    if (on && !filled) { filled = true; body.replaceChildren(...fill()); }
-    if (on) settingsState.open.add(openKey); else settingsState.open.delete(openKey);
+  const fillOnce = () => {
+    if (!filled) { filled = true; body.replaceChildren(...fill()); }
   };
-  toggle.addEventListener("click", () => show(toggle.getAttribute("aria-expanded") !== "true"));
-  if (settingsState.open.has(openKey)) show(true);
+  toggle.addEventListener("click", () => {
+    const on = toggle.getAttribute("aria-expanded") !== "true";
+    if (on) fillOnce(); // before the open dissolve
+    disclose(toggle, body, on);
+    if (on) settingsState.open.add(openKey); else settingsState.open.delete(openKey);
+  });
+  if (settingsState.open.has(openKey)) { // restored by a redraw: shown at once
+    toggle.setAttribute("aria-expanded", "true");
+    body.hidden = false;
+    fillOnce();
+  }
   return { toggle, body };
 }
 
@@ -1155,6 +1161,12 @@ function setFold(g, on) {
   else { settingsState.open.delete(id); settingsState.collapsed.add(id); }
 }
 
+// Dissolves in the body of a group or fold that a click opened, once refreshGroup has drawn it.
+function dissolveFold(body) {
+  const kit = motionKit();
+  if (kit && body && !body.hidden) kit.dissolveIn(body, "disclosure");
+}
+
 // The closed-by-default disclosure that holds a group's advanced rows. `fill()` builds the rows
 // only while it is open; a closed fold with an unsaved edit inside shows the edited tag. A toggle
 // records the choice and redraws the group.
@@ -1168,6 +1180,7 @@ function advancedFold(g, count, open, dirty, fill) {
     refreshGroup(g);
     const again = document.getElementById(id + "-toggle");
     if (again) again.focus();
+    if (!open) dissolveFold(document.getElementById(id)); // the redrawn body
   });
   const body = el("div", { class: "stack nested", id, hidden: !open }, open ? fill() : []);
   return el("div", { class: "stack", "data-advanced": g.id }, el("div", { class: "row" }, el("h4", { class: "setting-entry" }, toggle), edited), body);
@@ -1201,6 +1214,7 @@ function settingsGroup(section) {
     if (on) { settingsState.open.add(g.id); settingsState.collapsed.delete(g.id); }
     else { settingsState.open.delete(g.id); settingsState.collapsed.add(g.id); }
     refreshGroup(g);
+    if (on) dissolveFold(body);
   });
   navItem.addEventListener("click", () => {
     settingsState.open.add(g.id);

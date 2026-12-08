@@ -1004,8 +1004,7 @@ function livePromptsBuild(box) {
 
 function livePromptsOpen(ui, open) {
   ui.open = open;
-  ui.toggle.setAttribute("aria-expanded", String(open));
-  ui.body.hidden = !open;
+  disclose(ui.toggle, ui.body, open);
   liveStopPrompts(true);
   if (open) livePromptsPoll(liveState.serial);
 }

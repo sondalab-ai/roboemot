@@ -251,9 +251,7 @@ function toolsFold(id, rows) {
   const body = el("div", { class: "stack", id, hidden: true }, rows);
   const toggle = el("button", { type: "button", class: "sl-disclosure", "aria-expanded": "false", "aria-controls": id }, t("settings_advanced"));
   toggle.addEventListener("click", () => {
-    const open = toggle.getAttribute("aria-expanded") !== "true";
-    toggle.setAttribute("aria-expanded", String(open));
-    body.hidden = !open;
+    disclose(toggle, body, toggle.getAttribute("aria-expanded") !== "true");
   });
   return el("div", { class: "stack" }, el("h3", { class: "setting-entry" }, toggle), body);
 }
@@ -513,8 +511,7 @@ function toolsCatalogue() {
   const toggle = el("button", { type: "button", class: "sl-disclosure", id: "tools-catalogue-toggle", "aria-expanded": String(open), "aria-controls": id }, t("tools_catalogue"));
   toggle.addEventListener("click", () => {
     toolsState.catalogueOpen = toggle.getAttribute("aria-expanded") !== "true";
-    toggle.setAttribute("aria-expanded", String(toolsState.catalogueOpen));
-    body.hidden = !toolsState.catalogueOpen;
+    disclose(toggle, body, toolsState.catalogueOpen);
   });
   return el("div", { class: "stack" }, el("h3", { class: "setting-entry" }, toggle), body);
 }
