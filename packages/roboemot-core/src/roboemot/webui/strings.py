@@ -460,6 +460,10 @@ EN: dict[str, str] = {
         "banner."
     ),
     "live_video_banner": "Live video view active",
+    "joint_fault": (
+        "{name} is not responding. Turn the robot off, free {part}, then turn the robot on."
+    ),
+    "joint_fault_part": "the joint",
     "err_video_off": "The camera preview is off.",
     "err_video_asleep": "The robot is asleep, so the camera is off.",
     "err_video_no_vision": "Vision is not running on this robot, so there is no picture.",
@@ -1971,6 +1975,8 @@ IT: dict[str, str] = {
         "aperta mostra un avviso."
     ),
     "live_video_banner": "Visione video in diretta attiva",
+    "joint_fault": "{name} non risponde. Spegni il robot, libera {part}, poi riaccendi il robot.",
+    "joint_fault_part": "il giunto",
     "err_video_off": "L'anteprima della telecamera è spenta.",
     "err_video_asleep": "Il robot dorme, quindi la telecamera è spenta.",
     "err_video_no_vision": "La visione non è attiva su questo robot, quindi non c'è immagine.",

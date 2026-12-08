@@ -571,6 +571,20 @@ target (`target`).
 | `motion.external.tolerance_rad` | `0.15` | rad, 0.01 to 1 | lower | Divergence from the commands that counts as external control; raising it loosens safety. |
 | `motion.external.tolerance_m` | `0.02` | m, 0.002 to 0.1 | lower | The same for translations. |
 
+**A joint that is not responding** (SPEC 12A). When a joint stays still while its targets keep
+moving, every web UI page shows a banner that names it. It is a warning only. It clears once the
+joint follows changed targets again. The names come from the manifest's `joint_names`.
+
+| Key | Default | Unit, range | Safe direction | What it does |
+| --- | --- | --- | --- | --- |
+| `motion.joint_fault.attempts` | `3` | attempts, 2 to 20 | none | Targets in a row the joint must ignore before it is reported. |
+| `motion.joint_fault.min_s` | `20.0` | s, 1 to 600 | none | The ignored targets must spread over at least this long. |
+| `motion.joint_fault.still_rad` | `0.03` | rad, 0.005 to 0.1 | none | A joint that moves further than this is not stuck. |
+| `motion.joint_fault.still_m` | `0.004` | m, 0.0005 to 0.02 | none | The same for translations. |
+| `motion.joint_fault.follow_rad` | `0.1` | rad, 0.03 to 0.5 | none | How far a reported joint must move toward a changed target to count as following it. |
+| `motion.joint_fault.follow_m` | `0.01` | m, 0.004 to 0.05 | none | The same for translations. |
+| `motion.joint_fault.follow_moves` | `2` | moves, 1 to 20 | none | Changed targets it must follow before the warning clears. |
+
 ## 5. Circadian rhythm, quiet hours and presence
 
 SPEC 7A.

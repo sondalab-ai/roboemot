@@ -3,7 +3,8 @@
 The daemon starts this as a subprocess and passes a connected ``ReachyMini``; this process is
 the SDK bridge (the only owner of the SDK client and its media). It never wakes the
 robot: the platform does. After a requested stop, once the runtime no longer writes motion, it
-asks the daemon to put the robot to sleep (not on a restart from the web UI). The app is a thin adapter: it loads the config and the manifest, looks
+asks the daemon to put the robot to sleep (not on a restart from the web UI). The app is a thin
+adapter: it loads the config and the manifest, looks
 the robot platform up by the manifest ``robot.id`` (entry-point group ``roboemot.robots``), binds
 the connected robot to a session and hands both to core's ``Runtime``, which builds and runs the
 whole pipeline until ``stop_event`` is set. The app is also the runtime's host (``RuntimeHost``):
@@ -81,7 +82,8 @@ class RoboEmotApp(RuntimeHost, ReachyMiniApp):  # type: ignore[misc,valid-type]
         platform = load_robot_platform(manifest.robot.id)
         platform.require_runtime()
         session = platform.bind(reachy_mini)
-        stopped_at: list[float] = []  # when the stop was requested; the daemon's kill counts from it
+        # when the stop was requested; the daemon's kill counts from it
+        stopped_at: list[float] = []
 
         def watch() -> None:
             stop_event.wait()

@@ -126,10 +126,18 @@ class RobotInfo(_M):
     discovery: Discovery | None = None
 
 
+class JointName(_M):
+    """What the owner calls a joint, in one language."""
+
+    name: str = Field(min_length=1)  # starts a sentence: "Left elbow"
+    part: str | None = Field(None, min_length=1)  # ends "free ...": "the elbow"
+
+
 class ManifestModel(_M):
     robot: RobotInfo
     joints: list[Joint] = []
     pose_groups: dict[str, PoseGroup] = {}
+    joint_names: dict[str, dict[str, JointName]] = {}  # dof -> language -> plain name (SPEC 12A)
     constraints: list[Constraint] = []
     dynamics: dict[str, Dynamics] = {}
     sensors: dict[str, Any] = {}
@@ -341,6 +349,9 @@ def load_manifest(
     for target in model.retargeting:
         if target not in dofs:
             raise ManifestError(f"retargeting references unknown dof {target}")
+    for named in model.joint_names:
+        if named not in dofs:
+            raise ManifestError(f"joint_names references unknown dof {named}")
 
     _check_circadian_motion(model.behaviour.get("circadian_motion"), dofs)
     return Manifest(model, dofs, list(model.constraints))
