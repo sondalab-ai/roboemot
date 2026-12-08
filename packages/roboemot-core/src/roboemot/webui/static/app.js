@@ -206,6 +206,23 @@ function table(head, rows) {
     el("tbody", {}, rows)));
 }
 
+// The kit's motion module (fx.js), or null: the caller then changes the page at once, as without it.
+function motionKit() {
+  return window.roboemotMotion || null;
+}
+
+// Opens or closes the `panel` of a disclosure `toggle` after a click. The kit finds the panel
+// through aria-controls and hides it only once it has dissolved out.
+function disclose(toggle, panel, open) {
+  const kit = motionKit();
+  if (kit) {
+    if (open) kit.openDisclosure(toggle); else kit.closeDisclosure(toggle);
+    return;
+  }
+  toggle.setAttribute("aria-expanded", String(open));
+  panel.hidden = !open;
+}
+
 // A success toast leaves on its own after this long; an error stays until it is cleared, replaced or
 // dismissed. The kit gives no duration: this leaves time to read a two-line message twice.
 const NOTICE_SUCCESS_MS = 8000;
@@ -237,10 +254,21 @@ function notice(message, isError) {
   const toast = el("div", { class: "sl-toast sl-toast--" + tone },
     el("span", { class: "sl-toast__mark", "aria-hidden": "true" }, toastIcon(tone)),
     el("div", { class: "sl-toast__content" }, el("p", { class: "sl-toast__title" }, message)));
-  const dismiss = () => { clearTimeout(toastState.timer); toast.remove(); };
+  let leaving = false;
+  const dismiss = () => {
+    if (leaving) return;
+    leaving = true;
+    clearTimeout(toastState.timer);
+    const gone = () => toast.remove();
+    const kit = motionKit();
+    if (kit) kit.dissolveOut(toast, "toast").then(gone, gone);
+    else gone();
+  };
   toast.append(el("button", { type: "button", class: "sl-icon-btn sl-toast__dismiss", "aria-label": held("notice_dismiss"), onclick: dismiss },
     toastIcon("close")));
   document.getElementById(isError ? "notice-alert" : "notice-polite").append(toast);
+  const kit = motionKit();
+  if (kit) kit.dissolveIn(toast, "toast");
   // A toast the user is pointing at or has focused waits: removing it would drop the focus.
   const leave = () => {
     if (toast.matches(":focus-within, :hover")) toastState.timer = setTimeout(leave, NOTICE_SUCCESS_MS);
@@ -451,7 +479,15 @@ function ask(opts) {
       ? textInput("dialog-value", { value: opts.input.value || "", maxlength: opts.input.max, required: true })
       : null;
     const failure = el("p", { class: "sl-field__error", id: "dialog-error", role: "alert", hidden: true });
-    const cancel = button(t("dialog_cancel"), "plain", () => dialog.close());
+    let closing = false; // dissolving out: Cancel, Confirm and Enter do nothing
+    const leave = () => {
+      if (closing) return;
+      const kit = motionKit();
+      if (!kit) { dialog.close(); return; }
+      closing = true;
+      kit.closeDialog(dialog).catch(() => dialog.close());
+    };
+    const cancel = button(t("dialog_cancel"), "plain", leave);
     const submit = el("button", { type: "submit", class: BUTTONS[opts.danger ? "danger" : "primary"] }, opts.confirm || t("dialog_confirm"));
     let done = null;
     let inflight = null;
@@ -463,6 +499,7 @@ function ask(opts) {
       class: "dialog-form",
       onsubmit: async (ev) => {
         ev.preventDefault();
+        if (closing) return;
         const args = { pin: pin ? pin.value : null, value: value ? value.value : null };
         if (pin) pin.value = "";
         failure.hidden = true;
@@ -472,7 +509,7 @@ function ask(opts) {
         inflight = Promise.resolve(opts.run(args)).then(() => { done = true; });
         try {
           await inflight;
-          dialog.close();
+          leave();
         } catch (err) {
           if (err.status === 401 && err.message === "unauthorized") { dialog.close(); await boot(); return; }
           failure.textContent = explain(err);
@@ -498,7 +535,12 @@ function ask(opts) {
     // Esc and the Cancel button are refused while the request is pending: the outcome would be
     // lost. If the dialog closes anyway, the result still waits for the request to settle, so the
     // caller refreshes its view.
-    dialog.addEventListener("cancel", (ev) => { if (inflight) ev.preventDefault(); });
+    // With the kit, Esc never closes natively: the dialog dissolves out first.
+    dialog.addEventListener("cancel", (ev) => {
+      const kit = motionKit();
+      if (inflight || kit) ev.preventDefault();
+      if (!inflight && kit) leave();
+    });
     dialog.addEventListener("close", () => {
       if (pin) pin.value = "";
       dialog.remove();
@@ -506,7 +548,9 @@ function ask(opts) {
     });
     focusReturn.spot = focusSpot(document.activeElement);
     document.body.append(dialog);
-    dialog.showModal();
+    const kit = motionKit();
+    if (kit) kit.openDialog(dialog); // shows it in this task, then dissolves it in
+    else dialog.showModal();
     (value || pin || cancel).focus(); // the first field, else Cancel: the safe choice of a confirm
   });
 }
@@ -1387,10 +1431,9 @@ async function routesView() {
     })), { attrs: { disabled: r.running, "aria-label": rowName(t("route_check"), r.name) } });
     const editId = "route-" + r.name + "-edit";
     const edit = el("div", { id: editId, hidden: true }, routeForm(r, secretList, data.name_max_chars, (v) => saveRoute(r, v)));
-    // a disclosure: aria-expanded follows the form's `hidden`
+    // a disclosure: aria-expanded is the state (the form stays shown while it dissolves out)
     const toggle = button(t("route_edit"), "plain", () => {
-      edit.hidden = !edit.hidden;
-      toggle.setAttribute("aria-expanded", String(!edit.hidden));
+      disclose(toggle, edit, toggle.getAttribute("aria-expanded") !== "true");
     }, { attrs: { "aria-label": rowName(t("route_edit"), r.name), "aria-expanded": "false", "aria-controls": editId } });
     const remove = button(t("route_remove"), "danger", () => guarded(async () => {
       const done = await ask({
@@ -1602,8 +1645,13 @@ function themeControl() {
   const paint = () => {
     for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.mode === theme.mode()));
   };
+  const pick = (mode, item) => {
+    theme.set(mode);
+    const kit = motionKit();
+    if (kit) kit.selectSegment(item); else paint();
+  };
   box.replaceChildren(...theme.modes.map((mode) =>
-    el("button", { type: "button", class: "sl-segmented__item", "data-mode": mode, onclick: () => { theme.set(mode); paint(); } },
+    el("button", { type: "button", class: "sl-segmented__item", "data-mode": mode, onclick: (ev) => pick(mode, ev.currentTarget) },
       t("theme_" + mode.replace("-", "_")))));
   paint();
 }
