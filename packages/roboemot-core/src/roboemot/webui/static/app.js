@@ -1506,15 +1506,17 @@ const TABS = {
 };
 
 // While a tab waits for its first answer: #view is busy (aria-busy, what assistive technology
-// reads) and a muted line says so on screen.
+// reads) and a muted line says so on screen. The line is busy too: the kit's thinking matrix
+// (mounted by fx.js) shows while it is. The matrix is a span put before the text's own span.
 function viewLoading(on) {
   const line = document.getElementById("view-loading");
   if (line.hidden === !on) return;
-  line.textContent = on ? t("loading") : "";
+  line.lastElementChild.textContent = on ? t("loading") : "";
   line.hidden = !on;
-  const view = document.getElementById("view");
-  if (on) view.setAttribute("aria-busy", "true");
-  else view.removeAttribute("aria-busy");
+  for (const busyEl of [line, document.getElementById("view")]) {
+    if (on) busyEl.setAttribute("aria-busy", "true");
+    else busyEl.removeAttribute("aria-busy");
+  }
 }
 
 // The tab's view starts on an empty #view. A view that draws before its first await shows no
