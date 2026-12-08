@@ -537,9 +537,8 @@ function ask(opts) {
     // caller refreshes its view.
     // With the kit, Esc never closes natively: the dialog dissolves out first.
     dialog.addEventListener("cancel", (ev) => {
-      const kit = motionKit();
-      if (inflight || kit) ev.preventDefault();
-      if (!inflight && kit) leave();
+      if (inflight) ev.preventDefault();
+      else if (motionKit()) { ev.preventDefault(); leave(); }
     });
     dialog.addEventListener("close", () => {
       if (pin) pin.value = "";
