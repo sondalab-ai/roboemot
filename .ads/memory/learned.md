@@ -3,3 +3,4 @@
 - test_webui_page.py asserts literal source strings of app.js, so a behavior-preserving rewrite there can still fail it. [ads:CDR-0008 2026-12-08]
 - A new config section also needs settings.js tab registration and descriptions_it.json entries for each field description. [ads:CDR-0010 2026-12-09]
 - A new entry-point group must be registered in roboemot/plugins.py GroupContract table; new bus topics in bus/__init__.py. [ads:CDR-0010 2026-12-09]
+- sdk.py alone owns the private _numbers version parser; driver.py checks SDK versions only through the public sdk.self_reconnecting helper. [ads:CDR-0012 2026-12-09]
