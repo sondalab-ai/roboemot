@@ -150,10 +150,7 @@ class ReachyMiniDriver(PoseGroupDriver):
     def motors_enabled(self) -> bool | None:
         """From the last daemon status; None until one has arrived."""
         client: ClientPort = self.mini.client
-        try:
-            status = client._last_status
-        except AttributeError:  # absent: no status received yet
-            status = None
+        status = client._last_status
         backend = None if status is None else status.backend_status
         return None if backend is None else backend.motor_control_mode == "enabled"
 
