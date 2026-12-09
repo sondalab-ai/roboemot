@@ -152,6 +152,7 @@ APPRAISAL_EVENTS = frozenset(
         "speech.fast",
         "self.soothe",
         "object.shown",
+        "imu.picked_up",
     }
 )
 # connectivity: link.<name>.lost / .restored (SPEC 12A); the realtime model's tone of voice:
@@ -1513,9 +1514,56 @@ class MotionConfig(Strict):
     )
 
 
+# --------------------------------------------------------------------------- IMU (SPEC 10, 12)
+
+
+class ImuConfig(Strict):
+    """Tilt and picked-up detection from the robot's IMU (``roboemot.imu``). Off on a robot
+    without one (no ``roboemot.imu`` source for its ``robot.id``, or a null IMU). The rest and
+    level defaults are the platform maker's measurements; the pick-up defaults are unmeasured
+    and need tuning on the robot."""
+
+    rest_gyro_rad_s: float = param(
+        0.007,
+        "Gyroscope magnitude at or under which the robot counts as at rest (the measured noise of "
+        "a robot at rest), after the head motion RoboEmot commands itself is subtracted",
+        unit="rad/s", ge=0, le=0.1, advanced=True,
+    )  # fmt: skip
+    moving_gyro_rad_s: float = param(
+        0.15,
+        "Gyroscope magnitude over which the robot counts as moving; between the two thresholds it "
+        "keeps its last state",
+        unit="rad/s", ge=0.01, le=5, advanced=True,
+    )  # fmt: skip
+    level_tolerance_deg: float = param(
+        5.0,
+        "Tilt of the robot's base from vertical up to which it is level; beyond it the robot holds "
+        "its pose at safety priority until it is level again",
+        unit="deg", ge=0.5, le=45,
+    )  # fmt: skip
+    pickup_accel_g: float = param(
+        0.15,
+        "Departure of the accelerometer magnitude from 1 g that, with gyroscope motion over "
+        "moving_gyro_rad_s, is a lift signature (unmeasured default: tune on the robot)",
+        unit="g", ge=0.01, le=2, advanced=True,
+    )  # fmt: skip
+    pickup_hold_s: float = param(
+        0.5,
+        "How long the lift signature must last before the robot counts as picked up (unmeasured "
+        "default: tune on the robot)",
+        unit="s", ge=0.05, le=10, advanced=True,
+    )  # fmt: skip
+    putdown_rest_s: float = param(
+        2.0,
+        "How long the robot must be at rest near 1 g before picked up clears (unmeasured default: "
+        "tune on the robot)",
+        unit="s", ge=0.1, le=60, advanced=True,
+    )  # fmt: skip
+
+
 # --------------------------------------------------------------------------- reflexes (SPEC 10)
 
-REFLEX_TRIGGERS = ("loud_onset", "new_voice", "proximity")
+REFLEX_TRIGGERS = ("loud_onset", "new_voice", "proximity", "picked_up")
 REFLEX_PRIMITIVES = ("startle", "withdraw", "turn_toward")
 # Which primitives a trigger may drive. A turn needs a bearing, so only a voice can drive it; a
 # withdraw is the only answer to a close face (never towards it, SPEC 12).
@@ -1523,13 +1571,15 @@ REFLEX_TRIGGER_PRIMITIVES = {
     "loud_onset": ("startle", "withdraw"),
     "new_voice": ("turn_toward",),
     "proximity": ("withdraw",),
+    "picked_up": ("startle", "withdraw"),
 }
 # Threshold range per trigger: onset ratio over the sound floor, silence before a new voice (s),
-# face height as a fraction of the frame.
+# face height as a fraction of the frame. picked_up does not read it (the IMU settings decide).
 REFLEX_THRESHOLD_RANGE = {
     "loud_onset": (1.5, 100.0),
     "new_voice": (0.2, 600.0),
     "proximity": (0.05, 1.0),
+    "picked_up": (0.05, 600.0),
 }
 REFLEX_DURATION_MS = (100.0, 800.0)  # SPEC 10: a reflex pre-empts lower sources for 100 to 800 ms
 
@@ -1555,10 +1605,11 @@ class ReflexRule(Strict):
         "Whether the rule fires. A runtime override may not enable a rule the approved config "
         "disabled, nor disable a withdraw rule (protective)",
     )
-    trigger: Literal["loud_onset", "new_voice", "proximity"] = param(
+    trigger: Literal["loud_onset", "new_voice", "proximity", "picked_up"] = param(
         "loud_onset",
         "Percept that fires the rule. new_voice needs the voice listener's speech detector "
-        "(voice.enabled): with voice off a new_voice rule never fires",
+        "(voice.enabled): with voice off a new_voice rule never fires. picked_up fires when the "
+        "IMU sees the robot lifted; a robot without an IMU never fires it",
         advanced=True,
     )
     primitive: Literal["startle", "withdraw", "turn_toward"] = param(
@@ -8207,6 +8258,7 @@ with warnings.catch_warnings():
         soothe: SootheConfig = param({}, "SPEC 7B")
         motion: MotionConfig = param({}, "SPEC 10")
         reflexes: ReflexConfig = param({}, "SPEC 10")
+        imu: ImuConfig = param({}, "SPEC 10, 12: tilt and picked-up detection from the IMU")
         attention: AttentionConfig = param({}, "SPEC 4A, 5")
         identity: IdentityConfig = param({}, "SPEC 5, 6", advanced=True)
         enrollment: EnrollmentConfig = param({}, "SPEC 6", advanced=True)

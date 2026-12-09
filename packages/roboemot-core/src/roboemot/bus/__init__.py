@@ -39,6 +39,8 @@ TOPICS = (
     "speech.say",
     "conversation.turn",
     "safety.event",
+    "imu.tilt",
+    "imu.picked_up",
     "circadian.state",
     "robot.asleep",
     "robot.awake",
