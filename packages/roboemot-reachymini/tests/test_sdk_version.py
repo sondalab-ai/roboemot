@@ -39,7 +39,14 @@ def test_run_checks_the_sdk_before_building_anything(data, monkeypatch):  # noqa
 
 @pytest.mark.parametrize(
     ("installed", "newer"),
-    [("1.12.0", False), ("1.12.9", False), ("1.11.0", False), ("1.13.0", True), ("2.0", True)],
+    [
+        ("1.12.0", False),
+        ("1.16.0", False),
+        ("1.16.9", False),
+        ("1.11.0", False),
+        ("1.17.0", True),
+        ("2.0", True),
+    ],
 )
 def test_newer_than_tested_compares_major_minor(installed, newer):
     assert sdk.newer_than_tested(installed) is newer
@@ -47,9 +54,9 @@ def test_newer_than_tested_compares_major_minor(installed, newer):
 
 def test_a_newer_sdk_starts_with_a_warning(monkeypatch, caplog):
     """R4 S10: a daemon update past the tested SDK must not stop the app, but it is logged."""
-    monkeypatch.setattr(platform_module, "installed_version", lambda: "1.13.0")
+    monkeypatch.setattr(platform_module, "installed_version", lambda: "1.17.0")
     platform_module.ReachyMiniPlatform().require_runtime()
-    assert "newer than 1.12" in caplog.text
+    assert "newer than 1.16" in caplog.text
 
 
 def test_the_sim_extra_pins_the_tested_sdk():
@@ -60,4 +67,4 @@ def test_the_sim_extra_pins_the_tested_sdk():
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
     (sim,) = project["project"]["optional-dependencies"]["sim"]
     major, minor = map(int, sdk.TESTED_SDK.split("."))
-    assert sim.endswith(f">={sdk.MIN_SDK},<{major}.{minor + 1}"), sim
+    assert sim.endswith(f">={major}.{minor},<{major}.{minor + 1}"), sim

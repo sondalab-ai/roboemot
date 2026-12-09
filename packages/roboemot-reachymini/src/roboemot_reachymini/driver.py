@@ -11,8 +11,10 @@ Facts from the SDK source (reachy_mini 1.12.0, the robot's version) that shape t
   with Euler order ``xyz`` (roll, pitch, yaw).
 - The SDK talks to the daemon over one websocket (``mini.client``, a ``WSClient``). When the
   daemon's backend stops, every call raises ``ConnectionError("Lost connection with the
-  server.")`` and the client never reconnects by itself, so :meth:`reconnect` swaps in a new
-  ``WSClient`` to the same host and port (checked in the MuJoCo simulation, SPEC 12A).
+  server.")``. From SDK 1.16 the ``WSClient`` reconnects by itself, so :meth:`reconnect` keeps
+  the same client and waits for ``_is_alive``; before 1.16 it never reconnects, so
+  :meth:`reconnect` swaps in a new ``WSClient`` to the same host and port (checked in the
+  MuJoCo simulation on 1.12, SPEC 12A).
 - The state getters return the last cached values even on a dead connection; only
   ``WSClient._is_alive`` (refreshed every second from the state stream) tells, so
   :meth:`read_state` checks it.
@@ -24,18 +26,21 @@ Facts from the SDK source (reachy_mini 1.12.0, the robot's version) that shape t
 - The state messages (``HeadPoseMsg``, ``JointPositionsMsg``, 50 Hz each) carry no timestamp;
   the receive thread stores each one as a new object (``WSClient._dispatch``). :meth:`state_seq`
   counts those replacements: it tells a new sample from a repeated one, not how old a sample is.
-- Checked against the 1.12.0 source (the robot's version, enforced at app start by
-  ``sdk.require_sdk``) and run against 1.12.0 in MuJoCo.
+- Checked against the 1.12.0 source (the robot's version, the minimum enforced at app start by
+  ``sdk.require_sdk``) and run against 1.12.0 in MuJoCo; the simulation job now pins 1.16
+  (``sdk.TESTED_SDK``), where the self-reconnecting client is used.
 """
 
 from __future__ import annotations
 
 import math
+import time
 from typing import Any
 
 import numpy as np
 from roboemot.drivers import MotorMode, PoseGroupDriver
 
+from . import sdk
 from .sdk import ClientPort
 
 HEAD_ANGLES = ("head.roll", "head.pitch", "head.yaw")
@@ -46,6 +51,13 @@ ANTENNAS = ("antenna_right", "antenna_left")  # SDK order
 # motors after a 2 s asyncio.sleep that follows its last goto (daemon/backend/abstract.py:1370).
 DAEMON_STATUS_PERIOD_S = 1.0
 SLEEP_MOTORS_OFF_DELAY_S = 2.0
+SELF_RECONNECT_SDK = "1.16"  # first SDK whose WSClient reconnects by itself
+RECONNECT_POLL_S = 0.05
+
+
+def _self_reconnecting(installed: str | None) -> bool:
+    """Whether the installed SDK's ``WSClient`` reconnects by itself (1.16 or newer)."""
+    return installed is not None and sdk._numbers(installed)[:2] >= sdk._numbers(SELF_RECONNECT_SDK)
 
 
 def head_matrix(values: dict[str, float]) -> np.ndarray:
@@ -155,7 +167,22 @@ class ReachyMiniDriver(PoseGroupDriver):
         return name.strip() or None if isinstance(name, str) else None
 
     def reconnect(self, timeout_s: float) -> None:
-        """New SDK websocket to the same daemon; body yaw is the arbiter's again afterwards."""
+        """Back on the daemon; body yaw is the arbiter's again afterwards.
+
+        SDK 1.16+: the client reconnects by itself, so wait for it to be alive. Older SDK: swap
+        in a new websocket to the same daemon."""
+        if _self_reconnecting(sdk.installed_version()):
+            own: ClientPort = self.mini.client
+            deadline = time.monotonic() + timeout_s
+            while not own._is_alive:
+                if time.monotonic() >= deadline:
+                    raise ConnectionError(
+                        f"Reachy Mini daemon: client not reconnected after {timeout_s:g} s"
+                    )
+                time.sleep(RECONNECT_POLL_S)
+            self.mini.set_automatic_body_yaw(False)  # the restarted daemon is back to its default
+            return
+
         from reachy_mini.io.ws_client import WSClient
 
         old = self.mini.client
