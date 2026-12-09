@@ -69,6 +69,7 @@ def parts(entries=(), target=None, registry=None, **over):
         world=SimpleNamespace(entries=list(entries)),
         reflexes=SimpleNamespace(last_fired=lambda now: ("startle", 2.34567)),
         loop=SimpleNamespace(motors_off=False, external=False, unreachable_held=False),
+        imu=None,
     )  # fmt: skip
     for key, value in over.items():
         setattr(p, key, value)
@@ -128,7 +129,9 @@ def test_the_payload_shape():
         "audio_egress",
         "activity",
         "surroundings",
+        "imu",
     }
+    assert s["imu"] is None  # the parts have no IMU monitor
     assert s["audio_egress"] is False  # no realtime route: no audio leaves
     assert s["poll_ms"] == 750
     assert s["mood"] == {

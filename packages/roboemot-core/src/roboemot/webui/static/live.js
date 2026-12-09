@@ -57,6 +57,7 @@ const LIVE_CARDS = [
   { key: "attention", render: liveAttentionCard },
   { key: "reflexes", render: liveReflexesCard },
   { key: "motion", render: liveMotionCard },
+  { key: "imu", render: liveImuCard },
   { key: "beat", render: liveBeatCard },
   { key: "system", render: liveSystemCard },
   { key: "video", render: liveVideoCard },
@@ -144,6 +145,18 @@ function liveMotionCard(d) {
   const s = d.motion.state;
   const tone = { writing: "success", external: "warning", held: "warning", motors_off: "info" }[s] || "info";
   return card(t("tab_live"), t("live_motion"), el("p", {}, badge(state.strings["live_motion_" + s] || s, tone)));
+}
+
+// IMU card: the monitor's tilt and picked-up flags and its source's read errors; an off hint on a
+// robot without an IMU (`imu` null, or missing from an older server).
+function liveImuCard(d) {
+  const m = d.imu;
+  if (m == null) return card(t("tab_live"), t("live_imu"), el("p", { class: "hint" }, t("live_imu_off")));
+  return card(t("tab_live"), t("live_imu"),
+    el("div", { class: "row" },
+      badge(t(m.tilted ? "live_imu_tilted" : "live_imu_level"), m.tilted ? "warning" : "success"),
+      badge(t(m.picked_up ? "live_imu_picked_up" : "live_imu_on_base"), m.picked_up ? "warning" : "success")),
+    liveRow(t("live_imu_errors"), String(m.errors)));
 }
 
 // Surroundings card (SPEC 8, Surroundings snapshots): the room picture last sent (views joined

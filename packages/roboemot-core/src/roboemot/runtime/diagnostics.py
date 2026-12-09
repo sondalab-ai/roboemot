@@ -26,9 +26,10 @@ def build_diagnostics(
     return Diagnostics().add(
         *local_sources(process_pid=os.getpid()),
         *platform_sources(manifest.robot.id, Target()),
-        FnSource("roboemot.motion", p.loop.snapshot),
+        # lambdas, not bound methods: each part is looked up when its section is collected
+        FnSource("roboemot.motion", lambda: p.loop.snapshot()),
         FnSource("roboemot.sleep", lambda: p.sleep.snapshot(time.monotonic())),
-        FnSource("roboemot.network", p.network.snapshot),
+        FnSource("roboemot.network", lambda: p.network.snapshot()),
         FnSource(
             "roboemot.realtime_route",
             lambda: r.snapshot() if (r := host.realtime_route) is not None else {"state": "off"},
@@ -37,19 +38,24 @@ def build_diagnostics(
             "roboemot.skill_packs",
             lambda: s.report() if (s := host.skill_packs) is not None else {"state": "off"},
         ),
-        FnSource("roboemot.vision", p.perception.vision_snapshot),
+        FnSource("roboemot.vision", lambda: p.perception.vision_snapshot()),
         FnSource("roboemot.world", lambda: world_snapshot(p.world.entries, time.monotonic())),
-        FnSource("roboemot.attention", p.selector.snapshot),
+        FnSource("roboemot.attention", lambda: p.selector.snapshot()),
         FnSource(
             "roboemot.surroundings",
             lambda: s.state() if (s := host.surroundings) is not None else {"state": "off"},
         ),
-        FnSource("roboemot.registry", p.perception.registry_snapshot),
+        FnSource("roboemot.registry", lambda: p.perception.registry_snapshot()),
         FnSource("roboemot.register", lambda: register_report(p.tracker)),
-        FnSource("roboemot.circadian", p.circ.snapshot),
+        FnSource("roboemot.circadian", lambda: p.circ.snapshot()),
         FnSource("roboemot.alone", lambda: p.alone.snapshot(time.monotonic())),
-        FnSource("roboemot.fist_stop", p.fist_stop.snapshot),
-        FnSource("roboemot.reflexes", p.reflexes.snapshot),
+        FnSource("roboemot.fist_stop", lambda: p.fist_stop.snapshot()),
+        FnSource("roboemot.reflexes", lambda: p.reflexes.snapshot()),
+        # the monitor's cached scalars: never reads the source or takes the loop's lock
+        FnSource(
+            "roboemot.imu",
+            lambda: m.snapshot() if (m := p.imu) is not None else {"state": "off"},
+        ),
         FnSource(
             "roboemot.voice",
             lambda: (

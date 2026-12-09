@@ -22,6 +22,9 @@ Codes and numbers only (but a recognizer's words of an unconfirmed radio wake or
 ``diag.TEXT_EVENTS``, with the live transcript on): the page builds the sentences in its language.
 A host without voice has no route or listener (None): the status then comes from the other parts.
 
+``imu`` is the IMU card: the monitor's ``tilted``, ``picked_up`` and ``errors``, or None on a
+robot without an IMU.
+
 ``prompts`` is the LLM prompts panel (``webui.live.prompts``, opt-in): the host's ``PromptRing``
 of cloud requests as they left, read behind the same cursor as the transcript.
 """
@@ -149,6 +152,7 @@ class LiveState:
             "system": self._system(cfg, now),
             "activity": self._activity(cfg, rest) if cfg.webui.live.activity else None,
             "surroundings": self._surroundings(cfg),
+            "imu": self._imu(),
             "video": {
                 "enabled": cfg.webui.live.video,
                 "poll_ms": round(MS_PER_S / cfg.webui.live.video_fps),
@@ -352,6 +356,19 @@ class LiveState:
         else:  # holding on an unreachable target (SPEC 12A): the loop writes nothing there
             state = "held" if loop.unreachable_held else "writing"
         return {"state": state}
+
+    def _imu(self) -> dict[str, Any] | None:
+        """The IMU monitor's cached flags and error count, or None without an IMU. Never reads
+        the source nor takes the motion loop's lock."""
+        monitor = self._p.imu
+        if monitor is None:
+            return None
+        state = monitor.snapshot()
+        return {
+            "tilted": bool(state["tilted"]),
+            "picked_up": bool(state["picked_up"]),
+            "errors": int(state["errors"]),
+        }
 
     def _surroundings(self, cfg: RoboEmotConfig) -> dict[str, Any] | None:
         """The surroundings service's state (codes, counts, ages, sizes, scores), or None
