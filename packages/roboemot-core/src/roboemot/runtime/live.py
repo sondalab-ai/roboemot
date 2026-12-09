@@ -360,7 +360,7 @@ class LiveState:
     def _imu(self) -> dict[str, Any] | None:
         """The IMU monitor's cached flags and error count, or None without an IMU. Never reads
         the source nor takes the motion loop's lock."""
-        monitor = getattr(self._p, "imu", None)
+        monitor = self._p.imu
         if monitor is None:
             return None
         state = monitor.snapshot()
