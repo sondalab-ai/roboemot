@@ -1,0 +1,27 @@
+id: CDR-0009
+type: feature
+title: 'Reachy Mini: use SDK 1.16''s own websocket reconnect in the driver'
+intent: In `ReachyMiniDriver.reconnect` (`packages/roboemot-reachymini/src/roboemot_reachymini/driver.py`), when the installed SDK is 1.16 or newer (version read with `installed_version` from `sdk.py`), keep the same `mini.client`. Poll `client._is_alive` until it is True or `timeout_s` passes, then call `mini.set_automatic_body_yaw(False)`. Raise `ConnectionError` on timeout. On an older SDK, keep the current `WSClient` swap. Raise `TESTED_SDK` in `sdk.py` to "1.16" and update the SDK facts in the `driver.py` module docstring (the 1.12-only statement that the client never reconnects, and the version-checked lines). Change the `sim` extra in `packages/roboemot-reachymini/pyproject.toml` to `reachy-mini[mujoco]>=1.16,<1.17`. Run `pytest -m sim` against 1.16 as a manual check. The motion loop's `_probe` in `roboemot/motion/loop.py` is unchanged, and the resync of motor state stays as it is.
+rationale: On 1.16 `WSClient` reconnects by itself, so the driver's `reconnect` opens a second socket next to the SDK's own one.
+scope:
+  - packages/roboemot-reachymini/src/roboemot_reachymini/driver.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/sdk.py
+  - packages/roboemot-reachymini/pyproject.toml
+  - packages/roboemot-reachymini/tests/**
+constraints: []
+acceptance_criteria:
+  - With a fake client that reconnects by itself and an SDK version of 1.16, `reconnect()` creates no second client, leaves `mini.client` the same object, and calls `set_automatic_body_yaw(False)` once the client is alive.
+  - With a fake client whose `_is_alive` stays False and an SDK version of 1.16, `reconnect(timeout_s)` raises `ConnectionError` after about `timeout_s` and does not call `set_automatic_body_yaw`.
+  - With an SDK version older than 1.16, `reconnect()` still creates a new `WSClient`, disconnects the old one, and turns automatic body yaw off.
+  - '`TESTED_SDK` is "1.16", so `newer_than_tested("1.16.0")` is False and `newer_than_tested("1.17.0")` is True.'
+  - '`read_state`, `state_seq`, `motors_enabled` and `robot_name` return the same values as before.'
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#342
+side_effects:
+  - config
+rollback_plan: 'Revert the commit: this restores the client swap in `reconnect`, `TESTED_SDK` 1.12 and the `sim` pin below 1.13.'
+author: assessor
+created_at: "2026-12-09T09:59:19.067Z"
