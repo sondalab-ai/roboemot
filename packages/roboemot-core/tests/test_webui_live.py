@@ -45,6 +45,7 @@ def pipeline():
         perception=SimpleNamespace(registry=SimpleNamespace(get_person=people.__getitem__)),
         world=SimpleNamespace(entries=[face]),
         reflexes=SimpleNamespace(last_fired=lambda now: None),
+        imu=None,
         loop=SimpleNamespace(
             motors_off=False, external=False, unreachable_held=False, clock=lambda: NOW
         ),
@@ -124,7 +125,7 @@ def test_switching_it_on_from_the_settings_page_needs_no_restart_and_off_again(s
     assert resp.json["poll_ms"] == 1000
     assert set(resp.json) == {
         "poll_ms", "mood", "modes", "conversation", "attention", "reflexes", "motion", "system",
-        "video", "audio_egress", "activity", "music", "dance", "surroundings",
+        "video", "audio_egress", "activity", "music", "dance", "surroundings", "imu",
     }  # fmt: skip
     assert resp.json["mood"]["label"] == "joy"
     assert resp.json["attention"]["faces"] == [{"name": "Mia", "target": True}]
