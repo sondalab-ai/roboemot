@@ -6,7 +6,8 @@ installs 1.16.x, ``TESTED_SDK``); nothing is probed with ``hasattr``/``getattr``
 is private to the SDK (``_is_alive``, ``_last_status``) the SDK line it comes from is cited here,
 so an SDK upgrade that moves it fails loudly instead of degrading silently; a newer SDK than
 ``TESTED_SDK`` is logged at start (``newer_than_tested``). Paths are relative to ``reachy_mini/``
-of the 1.12.0 wheel.
+of the 1.12.0 wheel: every line number cited in this module comes from 1.12.0 and has not yet
+been re-checked against the 1.16.x wheel (``TESTED_SDK``), so a cited line may be off on 1.16.
 """
 
 from __future__ import annotations
