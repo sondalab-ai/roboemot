@@ -1,0 +1,29 @@
+id: CDR-0013
+type: feature
+title: Show IMU monitor state (tilted, picked_up, errors) in the debug report and Live tab
+intent: '`ImuMonitor.snapshot()` in `packages/roboemot-core/src/roboemot/imu/monitor.py` returns at_rest, level, tilted, picked_up and errors, and `Pipeline.imu` in `runtime/assembly.py` holds the monitor (None on a robot without an IMU), but nothing reads it. Add a `roboemot.imu` `FnSource` in `build_diagnostics` (`runtime/diagnostics.py`) that returns the snapshot, or `{"state": "off"}` when `p.imu` is None. Add an `imu` entry to the payload of `LiveState.state` in `runtime/live.py` (a `_imu` method: tilted, picked_up, errors, or None without an IMU). Add an IMU card in `webui/static/live.js` (registered in `LIVE_CARDS`) with strings in `webui/strings.py` (en and it).'
+rationale: Requested in https://github.com/sondalab-ai/roboemot/issues/351
+scope:
+  - packages/roboemot-core/src/roboemot/runtime/diagnostics.py
+  - packages/roboemot-core/src/roboemot/runtime/live.py
+  - packages/roboemot-core/src/roboemot/webui/static/live.js
+  - packages/roboemot-core/src/roboemot/webui/strings.py
+  - packages/roboemot-core/tests/**
+constraints: []
+acceptance_criteria:
+  - The debug report built by build_diagnostics has a roboemot.imu section equal to ImuMonitor.snapshot() (with tilted, picked_up, errors) when the pipeline has an IMU monitor.
+  - 'Without an IMU monitor (Pipeline.imu is None) the roboemot.imu section is {"state": "off"}.'
+  - The Live state payload has an imu key with tilted, picked_up and errors from the monitor, and None when there is no IMU.
+  - The Live tab has an IMU card that is hidden or shows an off hint when imu is None, and shows tilted, picked-up and error count otherwise; en and it strings exist for each new key.
+  - 'The debug report and Live payload read cached scalars only: they never call the source or take the motion loop''s lock.'
+  - Existing Live payload keys and debug sections are unchanged.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#351
+side_effects:
+  - none
+rollback_plan: Revert the commit; the sources and the card are additive and nothing else depends on them.
+author: assessor
+created_at: "2026-12-09T19:44:08.699Z"
