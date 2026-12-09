@@ -13,6 +13,7 @@ from roboemot.config import ConfigStack
 from roboemot.manifest import load_manifest
 from roboemot.motion import Command, MotionLoop, Priority
 from roboemot_reachymini import ReachyMiniDriver, head_matrix, head_values
+from roboemot_reachymini import sdk as sdk_module
 
 REPO = Path(__file__).resolve().parents[3]
 DATA = REPO / "packages/roboemot-reachymini/src/roboemot_reachymini/data"
@@ -262,6 +263,7 @@ def test_reconnect_swaps_client_and_restores_body_yaw(monkeypatch):
         return made[-1]
 
     monkeypatch.setattr(ws, "WSClient", factory)
+    monkeypatch.setattr(sdk_module, "version", lambda name: "1.15.0")  # client swap: SDK < 1.16
     mini = FakeMini()
     old = mini.client
     driver = ReachyMiniDriver(mini)
@@ -282,6 +284,7 @@ def test_reconnect_failure_keeps_old_client(monkeypatch):
         return c
 
     monkeypatch.setattr(ws, "WSClient", factory)
+    monkeypatch.setattr(sdk_module, "version", lambda name: "1.15.0")  # client swap: SDK < 1.16
     mini = FakeMini()
     old = mini.client
     with pytest.raises(TimeoutError):
