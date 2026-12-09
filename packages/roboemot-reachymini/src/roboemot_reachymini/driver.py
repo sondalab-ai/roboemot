@@ -11,10 +11,10 @@ Facts from the SDK source (reachy_mini 1.12.0, the robot's version) that shape t
   with Euler order ``xyz`` (roll, pitch, yaw).
 - The SDK talks to the daemon over one websocket (``mini.client``, a ``WSClient``). When the
   daemon's backend stops, every call raises ``ConnectionError("Lost connection with the
-  server.")``. From SDK 1.16 the ``WSClient`` reconnects by itself, so :meth:`reconnect` keeps
-  the same client and waits for ``_is_alive``; before 1.16 it never reconnects, so
-  :meth:`reconnect` swaps in a new ``WSClient`` to the same host and port (checked in the
-  MuJoCo simulation on 1.12, SPEC 12A).
+  server.")``. From SDK 1.16 the ``WSClient`` reconnects by itself when its socket closes, so
+  :meth:`reconnect` first waits for ``_is_alive``. A backend restart leaves the socket open but
+  silent, and before 1.16 the client never reconnects: then :meth:`reconnect` swaps in a new
+  ``WSClient`` to the same host and port (checked in the MuJoCo simulation, SPEC 12A).
 - The state getters return the last cached values even on a dead connection; only
   ``WSClient._is_alive`` (refreshed every second from the state stream) tells, so
   :meth:`read_state` checks it.
@@ -58,6 +58,18 @@ RECONNECT_POLL_S = 0.05
 def _self_reconnecting(installed: str | None) -> bool:
     """Whether the installed SDK's ``WSClient`` reconnects by itself (1.16 or newer)."""
     return installed is not None and sdk._numbers(installed)[:2] >= sdk._numbers(SELF_RECONNECT_SDK)
+
+
+def _alive_within(client: ClientPort, timeout_s: float) -> bool:
+    """Whether ``client._is_alive`` turns True before ``timeout_s`` passes.
+
+    Polls every ``RECONNECT_POLL_S``; True at once when the client is already alive."""
+    deadline = time.monotonic() + timeout_s
+    while not client._is_alive:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(RECONNECT_POLL_S)
+    return True
 
 
 def head_matrix(values: dict[str, float]) -> np.ndarray:
@@ -169,17 +181,13 @@ class ReachyMiniDriver(PoseGroupDriver):
     def reconnect(self, timeout_s: float) -> None:
         """Back on the daemon; body yaw is the arbiter's again afterwards.
 
-        SDK 1.16+: the client reconnects by itself, so wait for it to be alive. Older SDK: swap
-        in a new websocket to the same daemon."""
-        if _self_reconnecting(sdk.installed_version()):
-            own: ClientPort = self.mini.client
-            deadline = time.monotonic() + timeout_s
-            while not own._is_alive:
-                if time.monotonic() >= deadline:
-                    raise ConnectionError(
-                        f"Reachy Mini daemon: client not reconnected after {timeout_s:g} s"
-                    )
-                time.sleep(RECONNECT_POLL_S)
+        SDK 1.16+: the client reconnects by itself when its socket closes, so first wait up to
+        ``timeout_s`` for it to be alive. A daemon backend restart leaves the socket open but
+        silent (``WSServer.stop`` clears its clients without closing them), so the SDK never
+        reconnects: then, as on an older SDK, swap in a new websocket to the same daemon."""
+        if _self_reconnecting(sdk.installed_version()) and _alive_within(
+            self.mini.client, timeout_s
+        ):
             self.mini.set_automatic_body_yaw(False)  # the restarted daemon is back to its default
             return
 

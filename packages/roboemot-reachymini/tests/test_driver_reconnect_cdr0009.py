@@ -82,18 +82,47 @@ def test_sdk_1_16_keeps_the_client_and_turns_body_yaw_off(monkeypatch, ws_factor
     assert mini.yaw_calls == [False] and not mini.auto_body_yaw
 
 
-def test_sdk_1_16_times_out_when_the_client_stays_dead(monkeypatch, ws_factory):
+def test_sdk_1_16_swaps_the_client_when_it_stays_silent(monkeypatch, ws_factory):
+    """A daemon backend restart leaves the SDK socket open but silent, so the SDK never
+    reconnects (1.16 ``WSServer.stop`` clears its clients without closing them)."""
     monkeypatch.setattr(sdk_module, "version", lambda name: "1.16.0")
-    mini = YawMini(DeadClient())
+    old = DeadClient()
+    mini = YawMini(old)
     driver = ReachyMiniDriver(mini)
     mini.yaw_calls.clear()
+    mini.auto_body_yaw = True
     start = time.monotonic()
-    with pytest.raises(ConnectionError):
-        driver.reconnect(0.3)
+    driver.reconnect(0.3)
     elapsed = time.monotonic() - start
     assert 0.25 <= elapsed < 5.0
+    assert len(ws_factory) == 1 and mini.client is ws_factory[0]
+    assert old.disconnected
+    assert mini.yaw_calls == [False] and not mini.auto_body_yaw
+
+
+def test_sdk_1_16_failed_swap_keeps_the_old_client(monkeypatch):
+    monkeypatch.setattr(sdk_module, "version", lambda name: "1.16.0")
+    made: list[FakeClient] = []
+
+    def factory(host, port):
+        made.append(FakeClient(host, port))
+        made[-1].fail_connect = True
+        return made[-1]
+
+    module = types.ModuleType("reachy_mini.io.ws_client")
+    module.WSClient = factory  # type: ignore[attr-defined]
+    for name in ("reachy_mini", "reachy_mini.io"):
+        monkeypatch.setitem(sys.modules, name, sys.modules.get(name) or types.ModuleType(name))
+    monkeypatch.setitem(sys.modules, "reachy_mini.io.ws_client", module)
+    old = DeadClient()
+    mini = YawMini(old)
+    driver = ReachyMiniDriver(mini)
+    mini.yaw_calls.clear()
+    with pytest.raises(TimeoutError):
+        driver.reconnect(0.1)
+    assert mini.client is old and not old.disconnected
+    assert len(made) == 1 and made[0].disconnected
     assert mini.yaw_calls == []
-    assert ws_factory == []
 
 
 def test_older_sdk_still_swaps_the_client(monkeypatch, ws_factory):
