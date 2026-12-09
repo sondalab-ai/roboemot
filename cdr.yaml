@@ -1,0 +1,42 @@
+id: CDR-0010
+type: feature
+title: 'Reachy Mini: picked-up and tilt detection from the IMU'
+intent: 'Add IMU-based tilt and picked-up detection. Core gets a robot-agnostic IMU protocol and a detector in a new `roboemot/imu/` package. It reads thresholds from new config fields in `packages/roboemot-core/src/roboemot/config/schema.py` (SPEC 11A: default, unit, range). `packages/roboemot-reachymini` supplies the sample source, a new `roboemot_reachymini/imu.py` that reads `mini.imu`, through a new `roboemot.imu` entry point in `packages/roboemot-reachymini/pyproject.toml` keyed by `robot.id`. Today the IMU is read only for the debug report (`roboemot_reachymini/diagnostics.py`, `daemon.py`), and no behaviour code uses it. Tilt becomes a hold at `Priority.SAFETY` (`motion/core.py`), with the head moves RoboEmot commands itself subtracted. Picked-up becomes an appraisal and reflex trigger (`reflex/engine.py`). The Lite and simulation, where `imu` is null, keep working with the detector off. Per the owner''s answer: the rest and tilt defaults come from Pollen measurements (gyro about 0.007 rad/s at rest, moving above 0.15 rad/s, level within 5 degrees). The pick-up defaults are marked unmeasured and need tuning on the robot after the 1.16 update. Every value is a setting.'
+rationale: The owner has asked to start. Rest and tilt numbers come from Pollen. Pick-up thresholds are provisional, so they must be settings and not constants.
+scope:
+  - packages/roboemot-core/src/roboemot/imu/**
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/reflex/engine.py
+  - packages/roboemot-core/src/roboemot/runtime/assembly.py
+  - packages/roboemot-core/src/roboemot/world/**
+  - packages/roboemot-core/tests/**
+  - packages/roboemot-reachymini/src/roboemot_reachymini/imu.py
+  - packages/roboemot-reachymini/pyproject.toml
+  - packages/roboemot-reachymini/tests/**
+  - docs/specs/kickoff.md
+constraints:
+  - 'Core stays robot-agnostic: no reachy_mini imports in roboemot-core; the source is found through the roboemot.imu entry point keyed by robot.id.'
+  - Every threshold is a config field with default, unit and range (SPEC 11A).
+  - Pick-up defaults are documented as unmeasured.
+  - Where imu is null (Lite, simulation) the detector stays off and nothing changes.
+  - In roboemot-reachymini only daemon.py may import an HTTP library (test_daemon.py enforces it).
+acceptance_criteria:
+  - Gyro magnitude under the rest threshold (default 0.007 rad/s noise, moving above 0.15 rad/s) is classified at rest; above it, moving.
+  - A quaternion or gravity vector within the level tolerance (default 5 degrees) is level; beyond it a tilt event is raised.
+  - A tilt event submits a Priority.SAFETY command to the arbiter, which wins over COMMANDED, EXPRESSION and REFLEX commands.
+  - Head motion RoboEmot commands itself is subtracted, so a commanded head move alone does not raise tilt or picked-up.
+  - A lift signature (sustained accelerometer departure from 1 g plus gyro motion) raises a picked-up event after the configured hold time, and it clears after the robot is set down and at rest.
+  - The picked-up event is available to appraisal and as a reflex trigger.
+  - Each threshold is a config field with default, unit and range, and an out-of-range value is rejected by validation.
+  - With a null IMU, as on Lite and in simulation, no detector runs and no event is raised.
+  - The roboemot.imu entry point for reachy-mini-wireless resolves to a source that returns accelerometer, gyroscope and quaternion samples from a faked mini.imu.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#343
+side_effects:
+  - config
+rollback_plan: Revert the commit. The detector is additive and disabled when no IMU source is registered. The new config fields have defaults, so existing config files stay valid.
+author: assessor
+created_at: "2026-12-09T15:10:23.657Z"
