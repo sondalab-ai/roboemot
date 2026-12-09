@@ -25,6 +25,8 @@ appraisal rules decide what it means. Events (payload fields usable in a rule's 
   ``speech.name_called``, ``speech.loud``, ``speech.fast``; and ``speech.tone.<label>`` (the
   realtime route's tone tool, ``voice.realtime_route.tone_labels``, emitted by the conversation
   worker once per utterance, SPEC 8). Payload: ``language``.
+- ``imu.picked_up``: the IMU detector saw the robot lifted (``roboemot.imu``; never on a robot
+  without an IMU). Payload: empty. No default rule: the pick-up thresholds are unmeasured.
 
 Person ids travel in payloads for rules but are never logged at info level (SPEC 12).
 """
@@ -80,6 +82,7 @@ class AppraisalAdapter:
             ("attention.target", self._on_attention),
             ("sound.loud", self._on_loud),
             ("percept.utterance", self._on_utterance),
+            ("imu.picked_up", self._on_picked_up),
         ):
             self._unsubscribe.append(self.bus.subscribe(topic, handler))
 
@@ -154,6 +157,9 @@ class AppraisalAdapter:
 
     def _on_loud(self, msg: Message) -> None:
         self.emit("sound.loud", msg.stamp, {})
+
+    def _on_picked_up(self, msg: Message) -> None:
+        self.emit("imu.picked_up", msg.stamp, {})
 
     def _on_utterance(self, msg: Message) -> None:
         """Speech addressed to the robot (SPEC 8) is interaction and re-arms ``idle.long``;

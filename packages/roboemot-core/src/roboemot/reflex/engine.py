@@ -6,7 +6,8 @@ tick, so a reflex waits for neither the 20 Hz app tick nor the affect engine. Th
 C++ later with the same semantics.
 
 Flow. Producers on any thread offer scalars: a microphone level (``offer_audio_level``), a voice
-bearing and a face size, the last two read off the bus (``attach``). Nothing but scalars is kept
+bearing and a face size, the last two read off the bus (``attach``), and the IMU's pick-up edge
+(``imu.picked_up``, ``picked_up`` rules; their threshold is not read). Nothing but scalars is kept
 (SPEC 12: no frame, audio or embedding is stored or logged). A rule's trigger is a rising edge of
 its threshold; the trigger waits in a small inbox. ``on_tick`` runs inside ``MotionLoop.step_once``
 (the loop's lock is held, so it feeds ``core`` directly and never calls the loop's methods): it
@@ -274,13 +275,14 @@ class ReflexEngine:
     # ---- inputs (any thread; scalars only)
 
     def attach(self, bus: Bus) -> None:
-        """Listen for voice bearings (``percept.entity``) and faces (``percept.face``, and
+        """Listen for voice bearings (``percept.entity``), faces (``percept.face``, and
         ``percept.face_frame``: a processed frame without a face is a height of 0, which re-arms
-        a close-face rule)."""
+        a close-face rule) and the IMU's pick-up edge (``imu.picked_up``)."""
         self._unsubscribe += [
             bus.subscribe("percept.entity", self._on_entity),
             bus.subscribe("percept.face", self._on_face),
             bus.subscribe("percept.face_frame", self._on_face_frame),
+            bus.subscribe("imu.picked_up", self._on_picked_up),
         ]
 
     def close(self) -> None:
@@ -458,8 +460,24 @@ class ReflexEngine:
             elif stamp == self._face_stamp:
                 self._face_h = max(self._face_h, height)
 
+    def offer_picked_up(self, stamp: float) -> None:
+        """The IMU detector's pick-up edge (one per lift): every enabled ``picked_up`` rule is
+        queued. Not gated by the robot's own motion: the detector already subtracts it."""
+        if not math.isfinite(stamp):
+            return
+        with self._lock:
+            for rule in self._rules:
+                if rule.enabled and rule.trigger == "picked_up":
+                    self._inbox.append(_Pending(rule.name, stamp, 0.0))
+
     # Bus handlers run inside the publisher (the vision thread): a bad payload is counted and
     # dropped, never raised into ``Bus.publish``.
+
+    def _on_picked_up(self, msg: Message) -> None:
+        try:
+            self.offer_picked_up(float(msg.stamp))
+        except Exception:
+            self.bad_payloads += 1
 
     def _on_entity(self, msg: Message) -> None:
         try:

@@ -31,11 +31,13 @@ from roboemot.conversation.sources import registry_names, speaker_source
 from roboemot.diag import BusEvents, EventRing
 from roboemot.health.network import NetworkMonitor
 from roboemot.health.responder import OfflineResponder
+from roboemot.imu import ImuMonitor, load_imu_source
+from roboemot.imu.monitor import HeadState, commanded_state
 from roboemot.llm.hub import RouterHub
 from roboemot.llm.prompt_log import PromptRing
 from roboemot.llm.pseudonyms import NameSource
 from roboemot.manifest import ECHO_CANCELLED, Manifest
-from roboemot.motion import MotionLoop
+from roboemot.motion import MotionCore, MotionLoop
 from roboemot.motion.beat import Beat, BeatSource, room_beat
 from roboemot.persona.llm_traits import TraitCache, TraitsWorker
 from roboemot.realtime.route import select_provider
@@ -118,6 +120,7 @@ class Pipeline:
     alone: AloneWatch
     fist_stop: FistStop  # a fist stops the radio (SPEC 5, 11 Radio)
     realtime_provider: Any = None  # the realtime route's session provider (None: unavailable)
+    imu: ImuMonitor | None = None  # tilt and picked-up detection (None: no IMU on this robot)
     cue_sounds: dict[str, CueSound] = field(default_factory=dict)  # the robot's (SPEC 8)
     echo_cancelled: bool = False  # the manifest's hardware echo cancellation (the radio's duck)
     voice_heard: list[float] = field(
@@ -137,6 +140,26 @@ def make_yes_no(
         speech.speaking,
         fastpath,
     )
+
+
+def measured_head(loop: MotionLoop) -> HeadState:
+    """The IMU monitor's head state: the newest measured pose and the velocity between the last
+    two measured poses, so the subtracted head motion is where the head is, not where the
+    commands lead it; the commanded pose and velocity before the first measurement."""
+
+    def state(core: MotionCore) -> tuple[dict[str, float], dict[str, float]]:
+        sample = loop.motion_sample()
+        pair = sample.measured if sample is not None else None
+        if pair is None:
+            pose, velocity = commanded_state(core)
+            return dict(pose), dict(velocity)
+        t0, prev, t1, last = pair
+        if t0 is None or prev is None or t1 <= t0:
+            return dict(last), dict(core.limiter.vel)
+        span = t1 - t0
+        return dict(last), {n: (v - prev[n]) / span for n, v in last.items() if n in prev}
+
+    return state
 
 
 def ducked_channels(expression: ExpressionRenderer, circ: CircadianRunner) -> frozenset[str]:
@@ -243,6 +266,15 @@ def assemble(
     )
     loop.tick_hooks.append(reflexes.on_tick)
     reflexes.motion_sample = loop.motion_sample  # the own-motion gate (SPEC 10)
+    # Tilt and picked-up detection (SPEC 10, 12): only with an IMU source for this robot.id; it
+    # runs on the motion loop's tick, holds the pose at SAFETY while tilted, and publishes
+    # imu.tilt and imu.picked_up for appraisal and the reflexes.
+    imu_source = load_imu_source(manifest, session)
+    imu: ImuMonitor | None = None
+    if imu_source is not None:
+        monitor = imu = ImuMonitor(imu_source, cfg.imu, bus, head_state=measured_head(loop))
+        loop.tick_hooks.append(monitor.on_tick)
+        stack.subscribe(lambda change: monitor.apply_config(change.config.imu))
     # The robot's own voice must not startle it or draw its gaze: the speaker feeds this
     # window (playback end + echo tail) and the reflex engine and the DoA source read it, with
     # the robot's other own sounds (the listening blip: ``sounding``).
@@ -512,6 +544,7 @@ def assemble(
     bus.subscribe("percept.hand", fist_stop.on_hand)
 
     return Pipeline(
+        imu=imu,
         fist_stop=fist_stop,
         echo_cancelled=ECHO_CANCELLED in manifest.capabilities(),
         voice_heard=voice_heard,

@@ -56,5 +56,9 @@ reachy-mini-wireless = "roboemot_reachymini.realtime:provider"
 [project.entry-points."roboemot.cue_sounds"]
 reachy-mini-wireless = "roboemot_reachymini.cues:library"
 
+# IMU samples for tilt and picked-up detection, keyed by manifest robot.id (SPEC 4A, 10, 12).
+[project.entry-points."roboemot.imu"]
+reachy-mini-wireless = "roboemot_reachymini.imu:source"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/roboemot_reachymini"]

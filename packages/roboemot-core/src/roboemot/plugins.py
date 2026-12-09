@@ -16,6 +16,7 @@ from typing import Any
 
 from .affect.clips import ENTRY_POINT_GROUP as CLIPS_GROUP
 from .diagnostics import ENTRY_POINT_GROUP as DIAGNOSTICS_GROUP
+from .imu import ENTRY_POINT_GROUP as IMU_GROUP
 from .install import ENTRY_POINT_GROUP as INSTALLERS_GROUP
 from .install import Platform
 from .realtime.session import ENTRY_POINT_GROUP as REALTIME_GROUP
@@ -86,6 +87,11 @@ GROUPS: dict[str, GroupContract] = {
         "factory (ToolHost) -> list of @skill functions: voice tools, not keyed by robot.id "
         "(SPEC 11, Voice tools)",
         factory_args=1,
+    ),
+    IMU_GROUP: GroupContract(
+        "factory (manifest, session) -> ImuSource or None: IMU samples and the head motion "
+        "RoboEmot commands, for tilt and picked-up detection (SPEC 10, 12)",
+        factory_args=2,
     ),
 }
 
