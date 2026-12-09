@@ -28,6 +28,9 @@ TESTED_SDK = "1.16"
 may have moved a private name read here: the app warns at start but runs (a daemon update must
 not stop it)."""
 
+SELF_RECONNECT_SDK = "1.16"
+"""First SDK major.minor whose ``WSClient`` reconnects by itself."""
+
 
 def _numbers(text: str) -> tuple[int, ...]:
     """The leading numeric release segments of a version string (``1.12.0rc1`` -> (1, 12, 0))."""
@@ -66,6 +69,12 @@ def require_sdk(installed: str | None) -> None:
 def newer_than_tested(installed: str | None) -> bool:
     """Whether ``installed`` has a higher major.minor than ``TESTED_SDK``."""
     return installed is not None and _numbers(installed)[:2] > _numbers(TESTED_SDK)[:2]
+
+
+def self_reconnecting(installed: str | None) -> bool:
+    """Whether ``installed`` has a ``WSClient`` that reconnects by itself (``SELF_RECONNECT_SDK``
+    or newer); False when the SDK is not installed."""
+    return installed is not None and _numbers(installed)[:2] >= _numbers(SELF_RECONNECT_SDK)
 
 
 class AudioPort(Protocol):
