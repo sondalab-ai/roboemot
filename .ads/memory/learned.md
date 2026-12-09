@@ -1,3 +1,5 @@
 - An external restart-current-app looks like a plain stop inside the app; only ReachySettings.restart marks a restart. [ads:CDR-0001 2026-12-07]
 - In roboemot-reachymini only daemon.py may import an HTTP library; test_daemon.py enforces it, so expose HTTP facts through DaemonError. [ads:CDR-0006 2026-12-07]
 - test_webui_page.py asserts literal source strings of app.js, so a behavior-preserving rewrite there can still fail it. [ads:CDR-0008 2026-12-08]
+- A new config section also needs settings.js tab registration and descriptions_it.json entries for each field description. [ads:CDR-0010 2026-12-09]
+- A new entry-point group must be registered in roboemot/plugins.py GroupContract table; new bus topics in bus/__init__.py. [ads:CDR-0010 2026-12-09]
