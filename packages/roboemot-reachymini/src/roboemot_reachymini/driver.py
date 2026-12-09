@@ -51,13 +51,7 @@ ANTENNAS = ("antenna_right", "antenna_left")  # SDK order
 # motors after a 2 s asyncio.sleep that follows its last goto (daemon/backend/abstract.py:1370).
 DAEMON_STATUS_PERIOD_S = 1.0
 SLEEP_MOTORS_OFF_DELAY_S = 2.0
-SELF_RECONNECT_SDK = "1.16"  # first SDK whose WSClient reconnects by itself
 RECONNECT_POLL_S = 0.05
-
-
-def _self_reconnecting(installed: str | None) -> bool:
-    """Whether the installed SDK's ``WSClient`` reconnects by itself (1.16 or newer)."""
-    return installed is not None and sdk._numbers(installed)[:2] >= sdk._numbers(SELF_RECONNECT_SDK)
 
 
 def _alive_within(client: ClientPort, timeout_s: float) -> bool:
@@ -185,7 +179,7 @@ class ReachyMiniDriver(PoseGroupDriver):
         ``timeout_s`` for it to be alive. A daemon backend restart leaves the socket open but
         silent (``WSServer.stop`` clears its clients without closing them), so the SDK never
         reconnects: then, as on an older SDK, swap in a new websocket to the same daemon."""
-        if _self_reconnecting(sdk.installed_version()) and _alive_within(
+        if sdk.self_reconnecting(sdk.installed_version()) and _alive_within(
             self.mini.client, timeout_s
         ):
             self.mini.set_automatic_body_yaw(False)  # the restarted daemon is back to its default

@@ -1,0 +1,25 @@
+id: CDR-0012
+type: refactor
+title: Move the SDK reconnect version check into sdk.py, no private cross-module call
+intent: '`_self_reconnecting` in `packages/roboemot-reachymini/src/roboemot_reachymini/driver.py` calls the private `sdk._numbers`, and `driver.py` also defines the constant `SELF_RECONNECT_SDK`. Remove that cross-module private dependency. Add a public version-comparison helper in `sdk.py` next to `require_sdk` and `newer_than_tested`, which already use `_numbers`. Move the 1.16 constant there as well. Have `driver.py` call only the public helper with `sdk.installed_version()` at the reconnect site (around line 188). Remove `_self_reconnecting` and `SELF_RECONNECT_SDK` from `driver.py`.'
+rationale: The reconnect check needs a version comparison, and only `sdk.py` should own the private `_numbers` parser. The driver reaching into it is an extra private coupling that the original change did not need.
+scope:
+  - packages/roboemot-reachymini/src/roboemot_reachymini/driver.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/sdk.py
+constraints: []
+acceptance_criteria:
+  - 'With the installed SDK None, the reconnect path in `HeadDriver` behaves as before: no wait for the client to turn alive.'
+  - With installed 1.12.0 the SDK is treated as not self-reconnecting, as before.
+  - With installed 1.16.0 and 1.17.0 the SDK is treated as self-reconnecting, as before.
+  - '`driver.py` no longer references any underscore-prefixed name of `sdk`.'
+  - '`require_sdk`, `newer_than_tested` and `installed_version` return and raise the same as before.'
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#347
+side_effects:
+  - none
+rollback_plan: Revert the commit; the helper and constant return to driver.py.
+author: assessor
+created_at: "2026-12-09T18:05:44.802Z"
