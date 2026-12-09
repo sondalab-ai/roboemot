@@ -1,0 +1,25 @@
+id: CDR-0011
+type: chore
+title: Re-check SDK line citations in sdk.py against the 1.16 wheel
+intent: In `packages/roboemot-reachymini/src/roboemot_reachymini/sdk.py`, the docstrings of `ClientPort` (`_is_alive`, `_last_status`, `get_status`, `_last_head_pose`, `_last_joint_positions`), `MediaPort`, `AudioPort.clear_player` and `CameraPort.K`, and the module docstring, cite `reachy_mini/` line numbers from the 1.12.0 wheel (for example `io/ws_client.py:74`, `:126`, `:195`, `:228`, `:233`). `TESTED_SDK` is `1.16`. Check each cited name and line against the 1.16.x wheel (the one the sim CI job installs) and correct the citations. If a name moved or was renamed, record that in the docstring and report it. Also say in the module docstring which SDK version the citations come from. Only comments and docstrings change. The 1.16 source is not in this worktree, so the author must fetch the wheel, for example with `pip download reachy_mini==1.16.*`. Unpack it into a new empty directory.
+rationale: The citations are a guard so that an SDK upgrade which moves a private name is noticed. The citations still come from 1.12.0 while the code is tested on 1.16, so they may point at the wrong lines. `tests/test_sdk_surface.py` checks only that the names exist, not the lines.
+scope:
+  - packages/roboemot-reachymini/src/roboemot_reachymini/sdk.py
+constraints:
+  - Comments and docstrings only; no change to protocols, constants or runtime code.
+  - Do not edit `TESTED_SDK` or `MIN_SDK`.
+acceptance_criteria:
+  - '`TESTED_SDK` is still "1.16" and `MIN_SDK` is still "1.12".'
+  - '`newer_than_tested` and `require_sdk` return and raise the same as before for the same inputs.'
+  - The names `_is_alive`, `_last_status`, `_last_head_pose`, `_last_joint_positions`, `get_status`, `clear_player` and `K` are still declared on the protocols in sdk.py.
+  - '`tests/test_sdk_surface.py` and `tests/test_sdk_version.py` still pass.'
+risk:
+  declared: trivial
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#345
+side_effects:
+  - none
+rollback_plan: Revert the commit; only docstrings and comments in sdk.py change.
+author: assessor
+created_at: "2026-12-09T17:47:03.044Z"
