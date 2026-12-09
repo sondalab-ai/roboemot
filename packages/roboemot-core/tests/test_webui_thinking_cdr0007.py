@@ -5,6 +5,8 @@ DEFAULT_TAB: `viewLoading` and `showTab`), in plain Node on a small DOM built fr
 npm packages).
 """
 
+# ruff: noqa: E501 (the embedded page and DOM scripts are JavaScript, not wrapped as Python)
+
 from __future__ import annotations
 
 import json
