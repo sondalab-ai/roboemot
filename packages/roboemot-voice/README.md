@@ -91,6 +91,7 @@ The service has its own dashboard at `/dashboard/`. There is nothing extra to in
 | **Attitude** | Warmth, energy, humour, directness, formality, how it reacts to emotion, which tones and sounds it may use, whether it stresses single words, whether it thinks about the person's feeling first, and whether it starts as soon as possible |
 | **Voices** | A female or a male voice, with a preview of five tones, generated or human samples, delivery, how strongly the tone shapes the voice, and how often a passage may be spoken again |
 | **Test** | **Talk** and **Type** answer with the whole saved character. **Voice only** says your exact text or one of ten ready sentences, one per tone, with either voice. Persona and attitude play no part there. Language applies to the whole page, and the sentences follow it. **Hands-free** in Talk listens all the time, answers when you stop talking and can be interrupted. Speech plays as it is made. Talk and Type also show what the model wrote and what the voice got. Shows the tone of every passage, the voice used and the time per step |
+| **Activity** | A diagram of the service that lights up live: your program, hearing, layer 1 (the voice), speaking, layer 2 (the facts), the built-in tools and your program's tools. A number on each part says how many requests are there, and a line flashes as a request moves on. Below it, the requests running now and their latest steps: tones, tool names and timings, never what was said. It only watches while it is open |
 | **Status** | Whether each part works, GPU memory, typical speed and the last 50 requests. **Run full check** tries speaking, listening and thinking once |
 
 - **Saving applies to every caller, from the next request on.** No restart is needed. A conversation that is already
@@ -260,6 +261,7 @@ In Python:
 | `DELETE /v1/profile` | Goes back to the defaults |
 | `GET /v1/status` | Health of every part, timings and recent requests. `state` is `ok`, `warn` or `fail` |
 | `POST /v1/check` | Speaks, listens and thinks once. Takes as long as a reply |
+| `GET /v1/activity` | For the dashboard: one JSON object per line. First the parts of the system (`type: map`), then the last 300 steps (`past: true`), then each new step as it happens (`type: step`, with `request`, `kind`, `node` and `on`). Steps, tool names, tones and timings only. At most 8 viewers at once |
 | `DELETE /v1/session` | Forgets the conversation named in `X-Session-Id` |
 | `POST /v1/context` | Registers a program's skills and tools. See [Tools and skills](#tools-and-skills) |
 | `POST /v1/tool-result` | The result of a `tool_call` event from a stream |

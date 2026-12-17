@@ -1,5 +1,6 @@
 import { mount } from "./kit/effects.js";
 import { closeDialog, closeToast, mountLevel, openDialog, openToast, toggleDisclosure } from "./kit/motion.js";
+import { ActivityView } from "./activity.js";
 import { Ear, join, toWav } from "./ear.js";
 import { SENTENCES, TRIES } from "./sentences.js";
 
@@ -1014,6 +1015,7 @@ function show() {
     if (name) view.querySelector("h1").focus({ preventScroll: true });
   }
   if (draft) drawDraft();
+  activity.toggle(!$("view-activity").hidden && !document.hidden);
   refresh();
 }
 
@@ -1074,7 +1076,10 @@ $("theme").addEventListener("click", (e) => {
 });
 addEventListener("hashchange", show);
 addEventListener("beforeunload", (e) => { if (changed().length) e.preventDefault(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => {
+  activity.toggle(!$("view-activity").hidden && !document.hidden); // nothing to see in a hidden tab
+  if (!document.hidden) refresh();
+});
 
 async function start() {
   try {
@@ -1087,6 +1092,8 @@ async function start() {
     setTimeout(start, 10000);
   }
 }
+
+const activity = new ActivityView({ call, lines, el, root: $("view-activity") });
 
 drawTheme();
 drawMode();

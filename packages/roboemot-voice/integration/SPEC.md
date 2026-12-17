@@ -1,6 +1,6 @@
 # Voice service: integration spec
 
-For developers and coding agents that connect another system to the voice service. It describes version 1.15.0. Installing,
+For developers and coding agents that connect another system to the voice service. It describes version 1.16.0. Installing,
 settings and the character are in the main [README](../README.md).
 
 **What it does:** speech in, spoken reply out, in the same language and with a fitting emotion. The service decides what to say
