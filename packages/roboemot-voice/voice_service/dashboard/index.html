@@ -40,6 +40,7 @@
       <a class="sl-nav__item" href="#voices">Voices</a>
       <div class="sl-nav__group">Service</div>
       <a class="sl-nav__item" href="#test">Test</a>
+      <a class="sl-nav__item" href="#activity">Activity</a>
       <a class="sl-nav__item" href="#status">Status</a>
     </nav>
 
@@ -271,6 +272,34 @@
             <button class="sl-btn sl-btn--ghost sl-btn--sm" id="forget">Start a new one</button>
           </div>
           <ol id="turns"></ol>
+        </div>
+      </section>
+
+      <section class="view" id="view-activity" hidden>
+        <div class="head">
+          <div>
+            <p class="sl-eyebrow">Service</p>
+            <h1 tabindex="-1">Activity</h1>
+            <p class="lede">What the service is doing right now. Each request lights up the parts it passes through, and the numbers say how many are there. Only steps and timings are shown, never what was said.</p>
+          </div>
+          <span class="sl-badge" id="activity-state">Connecting</span>
+        </div>
+        <div class="act-frame" id="activity-map"></div>
+        <div class="act-below">
+          <div>
+            <h2>Running now</h2>
+            <ul class="act-running" id="activity-running"></ul>
+          </div>
+          <div>
+            <h2>Steps</h2>
+            <p>Newest first. The request column is the start of its id, the same as in the replies.</p>
+            <div class="scroll" tabindex="0" role="region" aria-label="Steps">
+              <table class="sl-table">
+                <thead><tr><th>Time</th><th>Request</th><th>Kind</th><th>Step</th></tr></thead>
+                <tbody id="activity-log"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
 

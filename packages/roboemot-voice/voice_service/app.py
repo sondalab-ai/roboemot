@@ -22,7 +22,8 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, HTTPConnection
 
-from . import audio
+from . import audio, builtins
+from .activity import Activity
 from .brain import EMOTIONS, SOUNDS, Brain, BrainError, Passages, Reply, build_prompt, clock, remember
 from .config import Settings
 from .context import Contexts, Registration
@@ -51,7 +52,7 @@ HUM_AFTER, HUM_AGAIN_AFTER = 0.7, 4
 LOOKUP_HUMS = 2     # thinking sounds at most while a helper finds the facts, or 1 after a spoken reaction
 HUM = object()      # where one of them may go
 LIGHT = {"neutral", "calm", "happy", "curious", "interested", "excited", "surprised"}  # moods that bear a "let me see"
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 DASHBOARD = Path(__file__).with_name("dashboard")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 HEARD = {"alias": "X-Heard", "ge": 0, "description": "How many passages of the last reply were heard, if not all."}
@@ -60,6 +61,7 @@ SESSION_ID = {"alias": "X-Session-Id", "pattern": r"^[A-Za-z0-9._:@+-]{1,128}$"}
 CONTEXT_ID = {"alias": "X-Context-Id", "pattern": r"^c_[0-9a-f]{24}$", "description": "A context from POST /v1/context."}
 UNKNOWN_CONTEXT = "Unknown or expired context. Register it again with POST /v1/context."
 TOOL_EVENTS = ("tool_call", "tool_cancel", "looking_up")
+PING = 15           # seconds between keep-alive lines on /v1/activity
 
 
 async def read_body(request: Request, limit: int) -> bytes:
@@ -202,6 +204,17 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
 
     app = FastAPI(title="roboemot-extra voice service", version=VERSION, lifespan=lifespan)
     app.state.profiles = ProfileStore(s)
+    app.state.activity = Activity()
+
+    def mark(job, node: str, on: bool | None = None, **detail):
+        """Tell the dashboard's diagram where a request is. Never with what anyone said."""
+        app.state.activity.emit(job, node, on, **detail)
+
+    def programs() -> dict:
+        """The registered programs and their tools' names, for the diagram."""
+        registered = list(app.state.contexts.all.values()) if hasattr(app.state, "contexts") else []
+        names = sorted({t["function"]["name"] for c in registered for t in c.tools()})
+        return {"programs": len(registered), "program_tools": names[:40]}
 
     def authorise(request: HTTPConnection):
         given = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
@@ -238,6 +251,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             raise HTTPException(422, str(exc)) from exc
         tools = Tools(app.state.calls, "", context.tools(), s.tool_timeout, built_in=s.built_in_groups)
         chore(app.state.helper.warm(context, tools))
+        app.state.activity.send({"type": "programs", **programs()})
         return context
 
     def known_language(language: str) -> str:
@@ -249,9 +263,13 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
     async def on_gpu(work, *args):
         return await asyncio.get_running_loop().run_in_executor(app.state.gpu, work, *args)
 
-    async def hear(samples, language: str | None):
-        return await asyncio.get_running_loop().run_in_executor(app.state.ear, app.state.speech.hear, samples,
-                                                                audio.SAMPLE_RATE, language)
+    async def hear(job, samples, language: str | None):
+        mark(job, "listen", True)
+        try:
+            return await asyncio.get_running_loop().run_in_executor(app.state.ear, app.state.speech.hear, samples,
+                                                                    audio.SAMPLE_RATE, language)
+        finally:
+            mark(job, "listen", False)
 
     @asynccontextmanager
     async def new_job(kind: str):
@@ -262,6 +280,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             raise HTTPException(503, "Busy, try again shortly.", {"Retry-After": "5"})
         app.state.pending += 1
         job = health.begin(kind)
+        mark(job, "request", True)
         try:
             try:
                 yield job
@@ -285,6 +304,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         finally:
             app.state.pending -= 1
             health.end(job)
+            mark(job, "request", False, status=job.status, seconds=job.total)
             # What people say is private, so transcripts are never logged.
             log.info("request=%s kind=%s status=%s times=%s", job.id, kind, job.status, job.times)
 
@@ -296,13 +316,21 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         looking, hums, spoke = False, 0, False
 
         async def write():
+            mark(job, "think", True)
+            node = "think"  # or "lookup", while layer 2 finds the facts
             try:
                 async with aclosing(app.state.brain.passages(question, session, profile, written, eager, menu, find_out)) as made:
                     async for reply in made:
+                        if isinstance(reply, dict) and reply["type"] in ("looking_up", "found"):
+                            mark(job, node, False)
+                            node = "lookup" if reply["type"] == "looking_up" else "think"
+                            mark(job, node, True)
                         ready.put_nowait(reply)
                 ready.put_nowait(None)
             except Exception as exc:
                 ready.put_nowait(exc)
+            finally:
+                mark(job, node, False)
 
         async def next_item():
             nonlocal hums
@@ -350,7 +378,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         async with aclosing(passages):
             async for reply in passages:
                 if reply is HUM:
-                    if hum and (voice := await run_in_threadpool(hum)) is not None:
+                    if hum and (voice := await made_by(job, "filler", hum)) is not None:
                         job.heard_until = max(job.heard_until, time.perf_counter()) + len(voice) / app.state.speech.rate
                         yield voice
                     continue
@@ -368,8 +396,12 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                     # Checking takes as long as speaking. Someone who already waits should not wait for that too.
                     check = (True if not (live and profile.quick) else  # None: unless someone wants to be heard
                              None if ahead > len(reply.text) * MAKE_PER_CHARACTER else False)
-                    voice, takes, match = await on_gpu(app.state.speech.speak, reply, language, profile,
-                                                       live and ahead < COMFORTABLE, check)
+                    mark(job, "speak", True, emotion=reply.emotion)
+                    try:
+                        voice, takes, match = await on_gpu(app.state.speech.speak, reply, language, profile,
+                                                           live and ahead < COMFORTABLE, check)
+                    finally:
+                        mark(job, "speak", False)
                     match = match if match is None else round(match, 2)
                 except SpeechError as exc:
                     # One garbled passage should not end a long story, nor a garbled first reaction the answer.
@@ -420,6 +452,14 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 return found[1]
         return after, hum
 
+    async def made_by(job, node: str, make):
+        """`make()` in a thread, shown in the diagram while it runs."""
+        mark(job, node, True)
+        try:
+            return await run_in_threadpool(make)
+        finally:
+            mark(job, node, False)
+
     async def fill_silence(running, job, hum):
         """The same events, with a thinking sound (just samples) before the first when that one takes too long."""
         if hum:
@@ -427,7 +467,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             first = asyncio.ensure_future(anext(running))  # always comes: the end is an event too
             try:
                 await asyncio.wait({first}, timeout=max(0, after + job.started - time.perf_counter()))
-                if not first.done() and (voice := await run_in_threadpool(make)) is not None and not first.done():
+                if not first.done() and (voice := await made_by(job, "filler", make)) is not None and not first.done():
                     job.times["filler"] = round(time.perf_counter() - job.started, 2)
                     yield voice
                 yield await first
@@ -564,7 +604,8 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         client = [*context.tools(), *([ASK] if context.r.helper == "client" else [])] if events else []
         tools = Tools(app.state.calls, owner or job.id, client, s.tool_timeout,
                       cancelled and (lambda call_id: cancelled({"type": "tool_cancel", "call_id": call_id, "request_id": job.id})),
-                      s.built_in_groups)
+                      s.built_in_groups,
+                      lambda on, name, by, error=None: mark(job, "tool", on, name=name, by=by, error=error or None))
         before = earlier(session)
 
         def find_out(what: str):
@@ -610,7 +651,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         """Listen to 16 kHz samples and answer them. `left` says whether the caller is gone. `lookup` goes to answer()."""
         async with session.lock:
             job.lap("wait")
-            heard = await hear(samples, language)
+            heard = await hear(job, samples, language)
             job.lap("listen")
             if not any(c.isalnum() for c in heard.text):
                 raise HTTPException(422, "No speech was recognised.")
@@ -665,7 +706,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             job.received()
             samples = await run_in_threadpool(audio.decode, data, s.max_audio_seconds)
             job.lap("decode")
-            heard = await hear(samples, language)
+            heard = await hear(job, samples, language)
             job.lap("listen")
             if not any(c.isalnum() for c in heard.text):
                 raise HTTPException(422, "No speech was recognised.")
@@ -787,7 +828,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             async def text_of(samples) -> str:
                 try:
                     async with new_job("listen") as job:
-                        heard = await hear(await to_hear(samples), spoken)
+                        heard = await hear(job, await to_hear(samples), spoken)
                         job.lap("listen")
                         return heard.text
                 except Exception as exc:
@@ -942,17 +983,48 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 if name == "listen" and "audio" not in made:
                     steps.append({"name": name, "ok": False, "detail": "Skipped, because there was no speech to hear."})
                     continue
+                mark(job, name, True)
                 try:
                     detail, ok = await step(), True
                 except Exception as exc:
                     known = isinstance(exc, (BrainError, SpeechError))
                     detail, ok = str(exc) if known else f"Failed with {type(exc).__name__}. See the log.", False
                     log.error("request=%s check %s failed", job.id, name, exc_info=None if known else exc)
+                mark(job, name, False)
                 job.lap(name)
                 steps.append({"name": name, "ok": ok, "detail": detail, "seconds": job.times[name]})
             if failed := [step for step in steps if not step["ok"]]:
                 job.error = f"Full check: {failed[0]['detail']}"
         return {"ok": not failed, "steps": steps}
+
+    @app.get("/v1/activity", dependencies=[Depends(authorise_dashboard)])
+    async def activity():
+        """What the service does now, one JSON object per line: the parts of the system first, then the recent steps,
+        then each new step as it happens. Steps, tool names and timings only, never what was said."""
+        watching = app.state.activity
+        queue = watching.listen()
+        if queue is None:
+            raise HTTPException(503, "Too many dashboards are watching.", {"Retry-After": "10"})
+        llm = await app.state.brain.check()
+
+        async def lines():
+            try:
+                yield to_line({"type": "map", "listen": s.asr_model, "think": llm["model"] or s.llm_model,
+                               "lookup": (s.info_llm_model or "default") if s.info_llm_url else None,
+                               "speak": "Higgs TTS 3" if s.tts_engine == "higgs" else s.tts_model,
+                               "built_in": sorted(builtins.names(s.built_in_groups)), "built_in_groups": list(s.built_in_groups), **programs(),
+                               "running": len(app.state.health.running)})
+                for event in list(watching.recent):
+                    yield to_line({**event, "past": True})
+                while True:
+                    try:
+                        yield to_line(await asyncio.wait_for(queue.get(), PING))
+                    except TimeoutError:
+                        yield to_line({"type": "ping"})  # so a dashboard that left is noticed
+            finally:
+                watching.leave(queue)
+
+        return EventStream(lines(), headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     @app.get("/", include_in_schema=False)
     async def home():

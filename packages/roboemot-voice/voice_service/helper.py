@@ -61,9 +61,11 @@ class Calls:
 class Tools:
     """What one request may call: the built-in ones, and the program's own when events can reach it."""
 
-    def __init__(self, calls: Calls, owner: str, client: list[dict], timeout: float, cancelled=None, built_in=("clock",)):
+    def __init__(self, calls: Calls, owner: str, client: list[dict], timeout: float, cancelled=None, built_in=("clock",),
+                 notify=None):
         self.calls, self.owner, self.client, self.timeout = calls, owner, client, timeout
         self.cancelled = cancelled or (lambda call_id: None)
+        self.notify = notify or (lambda on, name, by, error=None: None)  # for the dashboard's diagram
         self.client_names = {t["function"]["name"] for t in client}
         self.built_in = built_in  # groups from builtins.GROUPS. A program's tool of the same name wins
 
@@ -73,12 +75,16 @@ class Tools:
     async def run(self, name: str, arguments):
         """Yields events for the program, and last {"type": "result", "content", "error"}."""
         if name not in self.client_names:
-            content, error = (builtins.run(name, arguments, datetime.now()) if name in builtins.names(self.built_in) else
-                              (f"There is no tool called {name}.", True))
+            known = name in builtins.names(self.built_in)
+            self.notify(True, name if known else "unknown", "built-in")
+            content, error = (builtins.run(name, arguments, datetime.now()) if known else (f"There is no tool called {name}.", True))
+            self.notify(False, name if known else "unknown", "built-in", error)
             yield {"type": "result", "content": content, "error": error}
             return
         call_id, future = self.calls.open(self.owner)
         over = False  # answered, or given up on
+        error = True
+        self.notify(True, name, "program")
         try:
             yield {"type": "tool_call", "call_id": call_id, "name": name, "arguments": arguments}
             try:
@@ -95,6 +101,7 @@ class Tools:
             raise
         finally:
             self.calls.drop(call_id)
+            self.notify(False, name, "program", error)
 
 
 def _text(content) -> str:
