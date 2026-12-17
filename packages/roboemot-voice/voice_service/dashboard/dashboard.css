@@ -127,6 +127,7 @@ main { min-height: calc(100dvh - 4rem); display: flex; flex-direction: column; }
 .act-node__count text { fill: var(--slc-on-accent); font: 600 11px var(--sl-font-mono); text-anchor: middle; }
 .act-node--on .act-node__box { stroke: var(--slc-accent); stroke-width: 2.5; fill: color-mix(in srgb, var(--slc-accent) 10%, var(--slc-canvas)); }
 .act-node--on .act-node__count { opacity: 1; }
+.act-node--done .act-node__count { opacity: 0; }
 .act-edge__line { fill: none; stroke: var(--slc-border); stroke-width: 1.5; }
 .act-arrow { fill: var(--slc-border); }
 .act-edge__flow { fill: none; stroke: var(--slc-accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 14; opacity: 0; }

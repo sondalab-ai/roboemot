@@ -20,6 +20,8 @@ const EDGES = [
   ["think", "lookup"], ["lookup", "builtin"], ["lookup", "program"], ["speak", "in", "back"],
 ];
 const PULSE_MS = 900;
+// A part stays lit at least this long after a step there, or quick ones (a built-in tool takes microseconds) never show.
+const LIT_MS = 1500;
 const LOG_ROWS = 80;
 const KINDS = { converse: "Speech", listen: "Listening", reply: "Text", say: "Voice only", live: "Live", check: "Full check" };
 
@@ -30,6 +32,7 @@ export class ActivityView {
   constructor({ call, lines, el, root }) {
     Object.assign(this, { call, lines, el, root });
     this.requests = new Map(); // short id → { kind, since, at: Set of nodes, last }
+    this.lit = new Map();      // node → when it may go dark
     this.rows = [];
     this.watching = null;
     this.draw();
@@ -95,12 +98,15 @@ export class ActivityView {
     if (event.on) {
       r.at.add(node);
       if (live) this.pulse(r.last, node);
+      r.entered = performance.now();
       if (node !== "speak" || !r.at.has("think")) r.last = node;
     } else {
       r.at.delete(node);
+      if (live) this.afterglow(node);
       if (live && node === "speak") this.pulse("speak", "in");
       if (node === "builtin" || node === "program") {
-        if (live) this.pulse(node, "lookup");
+        // The answer goes back along the same line: after the way there has shown, even when the tool took no time.
+        if (live) setTimeout(() => this.pulse(node, "lookup"), Math.max(0, PULSE_MS - (performance.now() - r.entered)));
         r.last = "lookup";
       }
     }
@@ -218,13 +224,22 @@ export class ActivityView {
     edge.timer = setTimeout(() => edge.classList.remove("act-edge--on"), PULSE_MS);
   }
 
+  afterglow(node) {
+    this.lit.set(node, performance.now() + LIT_MS);
+    clearTimeout(this.dark);
+    this.dark = setTimeout(() => this.paint(), LIT_MS + 50);
+  }
+
   paint() {
+    const now = performance.now();
+    for (const [node, until] of this.lit) if (until <= now) this.lit.delete(node);
     const counts = {};
     for (const r of this.requests.values()) for (const node of r.at) counts[node] = (counts[node] ?? 0) + 1;
     if (this.requests.size) counts.in = [...this.requests.values()].filter((r) => !r.at.size).length || undefined;
     for (const [key, group] of Object.entries(this.nodes)) {
       const n = counts[key] ?? 0;
-      group.classList.toggle("act-node--on", n > 0);
+      group.classList.toggle("act-node--on", n > 0 || this.lit.has(key));
+      group.classList.toggle("act-node--done", n === 0); // lit a moment longer, without a count
       group.querySelector(".act-node__count text").textContent = String(n);
     }
     const { el } = this;
