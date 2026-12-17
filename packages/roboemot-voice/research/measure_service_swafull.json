@@ -1,0 +1,385 @@
+{
+ "small_talk_none": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hey there! I am doing absolutely wonderful now that you're here!",
+    "[joyful] How are you holding up on this Thursday afternoon?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.57,
+    "speak": 3.75,
+    "first": 3.08
+   },
+   "detail": null,
+   "total": 5.32
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] Oh, a long walk sounds so lovely!",
+    "[excited] Where did you go?",
+    "[excited] I bet you feel so refreshed after getting all those steps in!"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.36,
+    "speak": 3.87,
+    "first": 2.62
+   },
+   "detail": null,
+   "total": 5.23
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] That sounds like a dream!",
+    "[joyful] I am so glad the sun decided to play along for your walk.",
+    "[joyful] It really is the best feeling when the weather cooperates like that, isn't it?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.42,
+    "speak": 3.92,
+    "first": 2.16
+   },
+   "detail": null,
+   "total": 5.35
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] Oh, I absolutely love it.",
+    "[contemplative] There is something so cozy about the world turning all shades of amber and gold.",
+    "[contemplative] I think it feels like the earth is finally taking a big, deep breath after the chaos of summer.",
+    "[contemplative] Do you have a favorite part about it?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.45,
+    "speak": 5.95,
+    "first": 2.58
+   },
+   "detail": null,
+   "total": 7.4
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds like the perfect way to unwind.",
+    "[calm] Make sure you get a really comfy spot on the sofa.",
+    "[calm] What kind are you leaning towards today?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.45,
+    "speak": 3.94,
+    "first": 2.48
+   },
+   "detail": null,
+   "total": 5.39
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] Hmm, let me think about that for a second.",
+    "[tender] On a chilly night, I think I would want something warm and spicy, like a rich cinnamon tea or maybe even a thick hot chocolate with tiny marshmallows.",
+    "[tender] Something that just feels like a warm hug in a mug. Are you a tea person, or do you go for something a bit more decadent when it's freezing outside?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.57,
+    "speak": 7.58,
+    "first": 2.72
+   },
+   "detail": null,
+   "total": 9.15
+  }
+ ],
+ "small_talk_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] Hey there! I am doing absolutely wonderful now that you're here!",
+    "[excited] How are you doing today?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 2.1,
+    "speak": 2.5,
+    "first": 3.49
+   },
+   "detail": null,
+   "total": 4.6
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] A long walk?",
+    "[amused] You must be feeling all energized or totally wiped out!",
+    "[amused] Where did you go on your little adventure?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.22,
+    "speak": 3.04,
+    "first": 1.82
+   },
+   "detail": null,
+   "total": 4.27
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Oh, that sounds so dreamy!",
+    "[joyful] Was it one of those perfect, crisp afternoons where the sun feels like a warm hug?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.46,
+    "speak": 2.36,
+    "first": 2.35
+   },
+   "detail": null,
+   "total": 3.83
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] I love autumn.",
+    "[contemplative] There is something so cozy about the world slowing down and all those leaves turning those brilliant shades of gold and amber.",
+    "[contemplative] Do you have a favorite thing about it, or are you more of a summer soul?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.6,
+    "speak": 4.79,
+    "first": 2.01
+   },
+   "detail": null,
+   "total": 6.41
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] That sounds like the absolute best idea.",
+    "[tender] There is nothing quite like a warm mug to wrap up a long walk and a nice walk outside.",
+    "[tender] What kind are you going to brew?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.41,
+    "speak": 3.62,
+    "first": 2.46
+   },
+   "detail": null,
+   "total": 5.04
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] Oh, you're asking me to choose?",
+    "[amused] I think I would go for something super rich, like a thick hot chocolate with a tiny bit of cinnamon on top.",
+    "[amused] Or maybe a spicy chai that warms you right up from the inside out! What about you? Are you a classic black tea person or do you like something a bit more fancy?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.49,
+    "speak": 7.9,
+    "first": 2.67
+   },
+   "detail": null,
+   "total": 9.4
+  }
+ ],
+ "lookups_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "looking_up",
+    "filler",
+    "tool_call",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] You can relax, because your package is already on its way!",
+    "[calm] It should be knocking on your door this Friday, the eighteenth.",
+    "[calm] It looks like you have a lovely blue jacket and a warm wool scarf inside.",
+    "[calm] If they aren't quite what you expected, you have plenty of time to send them back, all the way until the eighth of January."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "lookup": 0.85,
+    "think": 5.6,
+    "speak": 8.25,
+    "facts": 7.05,
+    "first": 7.05
+   },
+   "detail": null,
+   "total": 13.86
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] Yes, you absolutely can!",
+    "[calm] You can return that jacket until the eighth of January.",
+    "[calm] Just make sure it stays unused, because if it's been opened and worn, they only give back half the price."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.52,
+    "think": 4.62,
+    "speak": 3.82,
+    "first": 2.55,
+    "facts": 6.67
+   },
+   "detail": null,
+   "total": 8.43
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] I'm not sure about that one, I'm afraid.",
+    "[calm] I can't check delivery times for specific locations like Sicily."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.62,
+    "speak": 1.98,
+    "first": 2.52
+   },
+   "detail": null,
+   "total": 3.61
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] For express shipping, it is always twelve euros.",
+    "[confused] Oh, I'm so sorry, I think I might have been a little bit confused!",
+    "[confused] It turns out that the price actually depends on what you're buying and where it's going.",
+    "[confused] Could you tell me what you're looking to send and the destination?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.34,
+    "think": 5.27,
+    "speak": 6.75,
+    "first": 3.3,
+    "facts": 8.58
+   },
+   "detail": null,
+   "total": 12.05
+  }
+ ]
+}

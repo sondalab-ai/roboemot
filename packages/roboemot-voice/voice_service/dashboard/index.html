@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en" data-sl-product="roboemot" data-sl-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>roboemot voice</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="kit/tokens.css">
+  <link rel="stylesheet" href="kit/components.css">
+  <link rel="stylesheet" href="kit/themes/light.css">
+  <link rel="stylesheet" href="kit/themes/dark.css">
+  <link rel="stylesheet" href="kit/themes/high-contrast.css">
+  <link rel="stylesheet" href="kit/themes/products.css">
+  <link rel="stylesheet" href="kit/fonts.css">
+  <link rel="stylesheet" href="kit/effects.css">
+  <link rel="stylesheet" href="kit/glass.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script type="module" src="dashboard.js"></script>
+</head>
+<body>
+  <header class="sl-header">
+    <div class="sl-wrap top">
+      <span class="sl-header__mark">roboemot<span class="sl-header__dot" aria-hidden="true"></span></span>
+      <span class="sl-eyebrow">Voice</span>
+      <a class="top__state" href="#status" aria-label="Service state"><span class="sl-badge" id="state">Connecting</span></a>
+      <div class="sl-segmented" role="group" aria-label="Theme" id="theme">
+        <button class="sl-segmented__item" data-value="light">Light</button>
+        <button class="sl-segmented__item" data-value="dark">Dark</button>
+        <button class="sl-segmented__item" data-value="high-contrast">Contrast</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="sl-wrap shell">
+    <nav class="sl-nav" aria-label="Sections">
+      <div class="sl-nav__group">Character</div>
+      <a class="sl-nav__item" href="#persona">Persona</a>
+      <a class="sl-nav__item" href="#attitude">Attitude</a>
+      <a class="sl-nav__item" href="#voices">Voices</a>
+      <div class="sl-nav__group">Service</div>
+      <a class="sl-nav__item" href="#test">Test</a>
+      <a class="sl-nav__item" href="#status">Status</a>
+    </nav>
+
+    <main>
+      <section class="view" id="view-persona" hidden>
+        <div class="head">
+          <div>
+            <p class="sl-eyebrow">Character</p>
+            <h1 tabindex="-1">Persona</h1>
+            <p class="lede">Who is talking. This has the biggest effect on how replies sound.</p>
+          </div>
+          <button class="sl-btn sl-btn--ghost" id="reset">Restore defaults</button>
+        </div>
+        <div class="row">
+          <div><h2>Name</h2><p>What it calls itself when asked. Can stay empty.</p></div>
+          <div class="sl-field narrow">
+            <label class="sl-field__label" for="name">Name</label>
+            <input class="sl-field__input" id="name" maxlength="40" autocomplete="off" data-field="name">
+          </div>
+        </div>
+        <div class="row">
+          <div><h2>Who it is</h2><p>Give it opinions and a way of talking, not only a job. Write to it as "you".</p></div>
+          <div class="sl-field">
+            <label class="sl-field__label" for="who">Description</label>
+            <textarea class="sl-field__input" id="who" rows="9" maxlength="4000" data-field="persona" aria-describedby="who-hint"></textarea>
+            <p class="sl-field__hint" id="who-hint">For example: You are Nora: quick, warm and a little dry. You have opinions, and never sound like customer service.</p>
+          </div>
+        </div>
+        <div class="row">
+          <div><h2>Reply length</h2><p>For ordinary conversation.</p></div>
+          <div class="sl-segmented" role="group" aria-label="Reply length" data-choice="length">
+            <button class="sl-segmented__item" data-value="short">One sentence</button>
+            <button class="sl-segmented__item" data-value="medium">One to three</button>
+            <button class="sl-segmented__item" data-value="long">Three or four</button>
+          </div>
+        </div>
+        <div class="row">
+          <div><h2>Long answers</h2><p>When asked for a story or an explanation, it tells all of it. You hear the first part while it makes the rest.</p></div>
+          <label class="sl-switch">
+            <input class="sl-switch__input" type="checkbox" role="switch" data-switch="long_answers">
+            <span class="sl-switch__track"></span>
+            <span class="sl-switch__label">Allow longer answers when asked</span>
+          </label>
+        </div>
+        <div class="row">
+          <div><h2>Instructions</h2><p>What the language model is told, as last saved. The language is filled in for every reply.</p></div>
+          <div>
+            <button class="sl-disclosure" aria-expanded="false" aria-controls="prompt" id="prompt-toggle">Show the full instructions</button>
+            <pre id="prompt" class="prompt" hidden></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-attitude" hidden>
+        <div class="head">
+          <div>
+            <p class="sl-eyebrow">Character</p>
+            <h1 tabindex="-1">Attitude</h1>
+            <p class="lede">How it talks and how it reacts. "Natural" leaves the choice to the persona.</p>
+          </div>
+        </div>
+        <div class="row">
+          <div><h2>Manner</h2><p>Each step away from the middle changes what it says. At either end, energy also changes how fast it speaks.</p></div>
+          <div class="traits" id="traits"></div>
+        </div>
+        <div class="row">
+          <div><h2>When someone is emotional</h2><p id="mood-hint"></p></div>
+          <div class="sl-segmented" role="group" aria-label="When someone is emotional" data-choice="mood">
+            <button class="sl-segmented__item" data-value="respond">Respond</button>
+            <button class="sl-segmented__item" data-value="mirror">Share it</button>
+            <button class="sl-segmented__item" data-value="steady">Stay even</button>
+          </div>
+        </div>
+        <div class="row">
+          <div><h2>Tones it may use</h2><p>It picks one for every passage. Mundane is the plain tone and is always available.</p></div>
+          <div class="sl-chips" role="group" aria-label="Tones it may use" id="emotions"></div>
+        </div>
+        <div class="row">
+          <div><h2>Sounds</h2><p>Only when one fits.</p></div>
+          <label class="sl-switch">
+            <input class="sl-switch__input" type="checkbox" role="switch" data-switch="sounds">
+            <span class="sl-switch__track"></span>
+            <span class="sl-switch__label">Laugh, sigh and sniff</span>
+          </label>
+        </div>
+        <div class="row">
+          <div><h2>Stress</h2><p>It stresses a word now and then, when that word carries the meaning.</p></div>
+          <label class="sl-switch">
+            <input class="sl-switch__input" type="checkbox" role="switch" data-switch="stress">
+            <span class="sl-switch__track"></span>
+            <span class="sl-switch__label">Stress single words</span>
+          </label>
+        </div>
+        <div class="row">
+          <div><h2>Feeling first</h2><p>Before it answers, it notes how the person feels, also behind "I'm fine". It misreads moods far less, and starts about a second later.</p></div>
+          <label class="sl-switch">
+            <input class="sl-switch__input" type="checkbox" role="switch" data-switch="feel">
+            <span class="sl-switch__track"></span>
+            <span class="sl-switch__label">Think about the feeling first</span>
+          </label>
+        </div>
+        <div class="row">
+          <div><h2>Quick start</h2><p>It speaks as soon as the first sentence is ready. If even that takes a moment, a short "mmh" fills the silence.</p></div>
+          <label class="sl-switch">
+            <input class="sl-switch__input" type="checkbox" role="switch" data-switch="quick">
+            <span class="sl-switch__track"></span>
+            <span class="sl-switch__label">Start as soon as possible</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="view" id="view-voices" hidden>
+        <div class="head">
+          <div>
+            <p class="sl-eyebrow">Character</p>
+            <h1 tabindex="-1">Voices</h1>
+            <p class="lede">Who speaks, and how strongly it acts. The reply always uses the language it was spoken to in.</p>
+          </div>
+        </div>
+        <div class="row" id="voice-row" hidden>
+          <div><h2>Voice</h2><p>It speaks every language. The buttons play how it sounds in different tones, before you save it.</p></div>
+          <div>
+            <div class="sl-segmented" role="group" aria-label="Voice" id="voice-all"></div>
+            <div class="voices" id="voice-samples"></div>
+          </div>
+        </div>
+        <div class="row" id="samples-row" hidden>
+          <div><h2>Samples</h2><p>What the voice imitates. Human uses real people for Italian and English, so each of these languages gets its own man and woman. The other languages stay the same.</p></div>
+          <div class="sl-segmented" role="group" aria-label="Samples" data-choice="samples">
+            <button class="sl-segmented__item" data-value="generated">Generated</button>
+            <button class="sl-segmented__item" data-value="human">Human</button>
+          </div>
+        </div>
+        <div class="row" id="voice-per-language">
+          <div><h2>Voice per language</h2><p>Listen plays a short sentence with the voice you selected, before you save it.</p></div>
+          <div class="voices" id="voice-list"></div>
+        </div>
+        <div class="row">
+          <div><h2>Delivery</h2><p>How strongly the voice acts out the tone. The previews use your choice.</p></div>
+          <div class="sl-segmented" role="group" aria-label="Delivery" data-choice="delivery">
+            <button class="sl-segmented__item" data-value="stable">Steady</button>
+            <button class="sl-segmented__item" data-value="expressive">Expressive</button>
+            <button class="sl-segmented__item" data-value="dramatic">Dramatic</button>
+          </div>
+        </div>
+        <div class="row">
+          <div><h2>Attempts</h2><p>Every passage is checked by listening to it. If words or a sound are missing, it is spoken again, up to this many times.</p></div>
+          <div class="sl-field narrow">
+            <label class="sl-field__label" for="takes">Attempts per passage</label>
+            <span class="sl-field__control sl-select">
+              <select class="sl-field__input" id="takes">
+                <option value="1">1, fastest</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5, slowest</option>
+              </select>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-test" hidden>
+        <div class="head">
+          <div>
+            <p class="sl-eyebrow">Service</p>
+            <h1 tabindex="-1">Test</h1>
+            <p class="lede">Uses the saved settings and the same steps as any other app that calls the service.</p>
+          </div>
+          <div class="sl-segmented" role="tablist" aria-label="Kind of test" id="mode">
+            <button class="sl-segmented__item" role="tab" id="tab-talk" aria-controls="composer" data-value="talk">Talk</button>
+            <button class="sl-segmented__item" role="tab" id="tab-type" aria-controls="composer" data-value="type">Type</button>
+            <button class="sl-segmented__item" role="tab" id="tab-read" aria-controls="composer" data-value="read">Voice only</button>
+          </div>
+        </div>
+        <div class="bench">
+          <form class="composer sl-fx-aurora sl-fx-aurora--wide" id="composer" role="tabpanel" aria-labelledby="tab-talk">
+            <p class="composer__note" id="mode-note"></p>
+            <div class="pair">
+              <div class="sl-field">
+                <label class="sl-field__label" for="language">Language</label>
+                <span class="sl-field__control sl-select"><select class="sl-field__input" id="language"></select></span>
+              </div>
+              <div class="sl-field" data-mode="read">
+                <label class="sl-field__label" for="speaker">Voice</label>
+                <span class="sl-field__control sl-select"><select class="sl-field__input" id="speaker"></select></span>
+              </div>
+            </div>
+            <div data-mode="read">
+              <p class="sl-field__label" id="ready-label">Try a sentence</p>
+              <div class="ready" id="ready" role="group" aria-labelledby="ready-label"></div>
+            </div>
+            <div class="sl-field" data-mode="type read">
+              <label class="sl-field__label" for="words" id="words-label">Message</label>
+              <textarea class="sl-field__input" id="words" rows="4"></textarea>
+            </div>
+            <div class="sl-field" data-mode="read">
+              <label class="sl-field__label" for="tone">Tone</label>
+              <span class="sl-field__control sl-select"><select class="sl-field__input" id="tone"></select></span>
+            </div>
+            <div class="free" data-mode="talk">
+              <label class="sl-switch">
+                <input class="sl-switch__input" type="checkbox" role="switch" id="free">
+                <span class="sl-switch__track"></span>
+                <span class="sl-switch__label">Hands-free: it answers when you stop talking</span>
+              </label>
+              <label class="sl-switch" id="cut-in-row">
+                <input class="sl-switch__input" type="checkbox" role="switch" id="cut-in">
+                <span class="sl-switch__track"></span>
+                <span class="sl-switch__label">You can interrupt it. Turn this off if it interrupts itself, or use headphones</span>
+              </label>
+            </div>
+            <div class="composer__go">
+              <button class="sl-btn sl-btn--primary sl-fx-press" id="go" type="submit">Start talking</button>
+              <span class="recording" id="recording" hidden><span class="sl-level" id="level"></span><span class="mono" id="recorded">0:00</span></span>
+              <label class="sl-link file" data-mode="talk" id="file-label"><input type="file" id="file" accept="audio/*,video/webm">Use a recording</label>
+            </div>
+            <p class="sl-field__error" id="test-error" role="alert" hidden></p>
+          </form>
+          <div class="stage sl-invert" id="stage" aria-live="polite"><div id="result"></div></div>
+        </div>
+        <div class="raw" id="raw" hidden>
+          <div><h2>Written by the language model</h2><p>Exactly as it came, before anything was tidied.</p><pre id="raw-llm" tabindex="0"></pre></div>
+          <div><h2>Sent to the voice</h2><p>One block per passage, with the voice's own tags. Some tones have no tag, because the sample sets the mood. A tone that is not on the list becomes the closest one, or else mundane.</p><pre id="raw-voice" tabindex="0"></pre></div>
+        </div>
+        <div class="earlier" id="earlier" hidden>
+          <div class="earlier__head">
+            <h2>Conversation</h2>
+            <button class="sl-btn sl-btn--ghost sl-btn--sm" id="forget">Start a new one</button>
+          </div>
+          <ol id="turns"></ol>
+        </div>
+      </section>
+
+      <section class="view" id="view-status" hidden>
+        <div class="verdict sl-invert">
+          <div>
+            <p class="sl-eyebrow" id="verdict-meta">Service</p>
+            <h1 tabindex="-1" id="verdict">Checking</h1>
+            <button class="sl-btn sl-btn--primary sl-fx-press" id="full-check">Run full check</button>
+            <span class="verdict__note" id="full-note">Speaks, listens and thinks once. Takes about as long as a reply.</span>
+            <ul class="steps" id="steps" hidden></ul>
+          </div>
+        </div>
+        <dl class="checks" id="checks"></dl>
+        <div class="sl-hgrid figures" id="figures"></div>
+        <div class="row">
+          <div><h2>Models</h2><p>Set when the service starts.</p></div>
+          <dl class="sl-kv" id="models"></dl>
+        </div>
+        <div class="recent">
+          <h2>Recent requests</h2>
+          <p>Timings in seconds. What people say is never kept here.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Recent requests">
+            <table class="sl-table sl-table--numeric">
+              <thead><tr><th>Time</th><th>Request</th><th>Result</th><th>Language</th><th>Tone</th><th>Attempts</th><th>Listen</th><th>Think</th><th>Speak</th><th>First sound</th><th>Total</th></tr></thead>
+              <tbody id="recent"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="savebar" id="savebar" hidden>
+        <p id="changes" role="status"></p>
+        <button class="sl-btn sl-btn--ghost" id="discard">Discard</button>
+        <button class="sl-btn sl-btn--primary sl-fx-press" id="save">Save changes</button>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="sl-dialog" id="reset-dialog" aria-labelledby="reset-title">
+    <h2 class="sl-dialog__title" id="reset-title">Restore the defaults?</h2>
+    <div class="sl-dialog__body">This deletes the saved persona, attitude and voices. It cannot be undone.</div>
+    <div class="sl-dialog__actions">
+      <button class="sl-btn sl-btn--ghost" data-close>Keep them</button>
+      <button class="sl-btn sl-btn--danger" id="reset-confirm">Restore defaults</button>
+    </div>
+  </dialog>
+
+  <dialog class="sl-dialog" id="key-dialog" aria-labelledby="key-title">
+    <form id="key-form">
+      <h2 class="sl-dialog__title" id="key-title">API key needed</h2>
+      <div class="sl-dialog__body">
+        <div class="sl-field">
+          <label class="sl-field__label" for="key">The service's VOICE_API_KEY</label>
+          <input class="sl-field__input" id="key" type="password" autocomplete="off" required aria-describedby="key-hint">
+          <p class="sl-field__hint" id="key-hint">Kept in this browser tab only, until you close it.</p>
+          <p class="sl-field__error" id="key-error" hidden>That key was not accepted.</p>
+        </div>
+      </div>
+      <div class="sl-dialog__actions"><button class="sl-btn sl-btn--primary" type="submit">Connect</button></div>
+    </form>
+  </dialog>
+
+  <div class="sl-toast-stack">
+    <div class="sl-toast-stack__live" aria-live="polite" id="toasts"></div>
+    <div class="sl-toast-stack__live" role="alert" id="alerts"></div>
+  </div>
+  <noscript>This dashboard needs JavaScript.</noscript>
+</body>
+</html>

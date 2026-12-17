@@ -1,0 +1,384 @@
+{
+ "small_talk_none": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hey you! I am doing absolutely wonderful now that you're here!"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.62,
+    "speak": 1.42,
+    "first": 3.04
+   },
+   "detail": null,
+   "total": 3.05
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] Oh, a long walk sounds lovely!",
+    "[excited] Did you see anything interesting out there, or was it just a nice stroll to clear your head?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.37,
+    "speak": 2.47,
+    "first": 2.52
+   },
+   "detail": null,
+   "total": 3.84
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] That sounds so perfect!",
+    "[joyful] I bet the air felt amazing on your skin."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.41,
+    "speak": 1.63,
+    "first": 2.19
+   },
+   "detail": null,
+   "total": 3.04
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[contemplative] Oh, I absolutely adore it.",
+    "[contemplative] There is just something so magical about that crisp, cool air and all those gorgeous colors changing on the trees.",
+    "[contemplative] It feels like the whole world is settling down for a little nap, doesn't it?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.48,
+    "speak": 6.37,
+    "first": 2.62
+   },
+   "detail": null,
+   "total": 7.86
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds like a dream.",
+    "[calm] Go get yourself cozy and wrapped in a blanket.",
+    "[calm] What kind of tea are you having?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.49,
+    "speak": 2.8,
+    "first": 2.25
+   },
+   "detail": null,
+   "total": 4.3
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] Hmm, let me think!",
+    "[amused] If I could actually taste things, I would go for something super rich, like a thick hot chocolate with all the tiny marshmallows on top.",
+    "[amused] Or maybe a spicy chai to warm me up from the inside out!"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.83,
+    "speak": 5.82,
+    "first": 2.22
+   },
+   "detail": null,
+   "total": 7.66
+  }
+ ],
+ "small_talk_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hey there! I am doing absolutely wonderful now that you're here!",
+    "[joyful] How are you doing today, honey?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 4.71,
+    "speak": 2.67,
+    "first": 6.19
+   },
+   "detail": null,
+   "total": 7.38
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] A long walk?",
+    "[excited] That sounds so refreshing!",
+    "[excited] Where did you wander off to?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.48,
+    "speak": 3.05,
+    "first": 2.13
+   },
+   "detail": null,
+   "total": 4.55
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] Oh, you lucky duck!",
+    "[amused] I bet it was just perfect for a stroll.",
+    "[amused] Did you see anything pretty along the way?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.52,
+    "speak": 2.98,
+    "first": 2.37
+   },
+   "detail": null,
+   "total": 4.51
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[contemplative] Oh, I absolutely adore autumn.",
+    "[contemplative] There is something so magical about the air getting crisp and the colors turning into gold and deep red.",
+    "[contemplative] Do you have a favorite part of the season?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.61,
+    "speak": 4.23,
+    "first": 2.9
+   },
+   "detail": null,
+   "total": 5.85
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds like the most lovely idea.",
+    "[calm] There is nothing quite like a warm cup of tea to wrap up a long walk.",
+    "[calm] What kind are you going to make?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.58,
+    "speak": 3.17,
+    "first": 2.61
+   },
+   "detail": null,
+   "total": 4.77
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[contemplative] Hmm, let me think...",
+    "[contemplative] On a chilly evening, I think I would want something so rich and comforting.",
+    "[contemplative] Maybe a thick hot chocolate with a tiny bit of cinnamon on top! What about you, what is your ultimate cozy drink?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.61,
+    "speak": 5.93,
+    "first": 2.47
+   },
+   "detail": null,
+   "total": 7.54
+  }
+ ],
+ "lookups_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "looking_up",
+    "filler",
+    "tool_call",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] Let me see what I can find for you.",
+    "[calm] Your order with the blue jacket and that cozy wool scarf was shipped out on the fifteenth of December.",
+    "[calm] You should have it at your door by the eighteenth of December."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "lookup": 1.15,
+    "think": 7.46,
+    "speak": 4.39,
+    "facts": 8.3,
+    "first": 8.3
+   },
+   "detail": null,
+   "total": 11.85
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[confused] Oh, I am a little stuck on that one.",
+    "[confused] I cannot be sure if you can send it back without knowing a bit more.",
+    "[confused] Has it been worn or is the packaging opened, and do you happen to remember which shop you bought it from?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.67,
+    "think": 5.77,
+    "speak": 4.92,
+    "facts": 6.86,
+    "first": 6.86
+   },
+   "detail": null,
+   "total": 10.69
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "looking_up",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[mundane] I'm afraid I don't know the exact time for that.",
+    "[calm] It looks like standard delivery to Sicily takes anywhere from two to six working days.",
+    "[calm] If you are in a hurry, express delivery is a bit faster and usually arrives in one, two, or four working days."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "lookup": 1.42,
+    "think": 5.03,
+    "speak": 6.14,
+    "first": 2.67,
+    "facts": 7.9
+   },
+   "detail": null,
+   "total": 11.18
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[mundane] It depends on what you are sending and where it is going.",
+    "[mundane] For example, sending a jacket to Lombardy costs between four and ten euros.",
+    "[mundane] If you are sending a phone to Sicily, the cost is between five point zero one and eleven euros.",
+    "[mundane] And lamps sent to Sardinia run anywhere from six point zero two to twelve euros."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.39,
+    "think": 7.03,
+    "speak": 11.68,
+    "facts": 8.42,
+    "first": 8.42
+   },
+   "detail": null,
+   "total": 18.72
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "verdict": "fits with warnings: stress",
+ "parts": [
+  {
+   "name": "Format",
+   "state": "ok",
+   "detail": "11 of 12 answers in the right form",
+   "failures": [
+    "'Erzähl mir einen Witz.': a line without [tone]"
+   ]
+  },
+  {
+   "name": "Mood",
+   "state": "ok",
+   "detail": "gentle with 10 of 10 sad lines, lively with 6 of 6 happy ones, no made-up feelings in 4 of 4 plain questions",
+   "failures": []
+  },
+  {
+   "name": "Stress",
+   "state": "warn",
+   "detail": "stressed words in 69% of answers, 0 with more than one, on praise: wonderful",
+   "failures": []
+  },
+  {
+   "name": "Time to first words",
+   "state": "ok",
+   "detail": "1.05 s median until the first words are written (the voice adds its own time)",
+   "failures": []
+  }
+ ]
+}

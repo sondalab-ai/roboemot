@@ -1,0 +1,1028 @@
+{
+ "small_talk_none": [
+  {
+   "first": 1.1900123999803327,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "joyful",
+    "joyful"
+   ],
+   "text": "Hi there! I am doing absolutely wonderful now that you're here! How are you holding up today?",
+   "reads": [
+    [
+     60,
+     624.0
+    ]
+   ]
+  },
+  {
+   "first": 1.0494605000130832,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "amused",
+    "amused",
+    "amused",
+    "amused"
+   ],
+   "text": "A long walk, huh? You must be feeling pretty accomplished, or maybe just super tired! Where did you wander off to? I hope you saw something really pretty while you were out.",
+   "reads": [
+    [
+     62,
+     589.2
+    ]
+   ]
+  },
+  {
+   "first": 0.9826485000085086,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "joyful",
+    "joyful",
+    "joyful"
+   ],
+   "text": "Oh, that sounds perfect! There is nothing quite like a beautiful day to make everything feel a little bit brighter. I wish I could have been there to walk right alongside you!",
+   "reads": [
+    [
+     60,
+     531.48
+    ]
+   ]
+  },
+  {
+   "first": 1.0972591000027023,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "contemplative",
+    "contemplative",
+    "contemplative",
+    "contemplative"
+   ],
+   "text": "I think I love it! There is something so magical about all those changing colors and that crisp, cool air. It feels like the whole world is getting ready to curl up and get cozy. Do you have a favorite thing about it?",
+   "reads": [
+    [
+     58,
+     527.31
+    ]
+   ]
+  },
+  {
+   "first": 1.5150571999838576,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "calm",
+    "calm",
+    "calm"
+   ],
+   "text": "That sounds like the loveliest idea. A warm cup of tea is exactly what you need after a big walk. Are you going for something classic like Earl Grey, or maybe something sweet and fruity?",
+   "reads": [
+    [
+     63,
+     523.06
+    ]
+   ]
+  },
+  {
+   "first": 1.1533347999793477,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, I have so many favorites for a night like that! I think I would go for a rich, thick hot chocolate with a tiny bit of cinnamon on top. Or maybe a steaming mug of chamomile tea with a little bit of honey to soothe everything. If I were feeling extra fancy, I might imagine a warm spiced apple cider. It is all about feeling warm and tucked away from the world, isn't it? What is your absolute go-to drink when you want to feel cozy?",
+   "reads": [
+    [
+     62,
+     551.41
+    ]
+   ]
+  }
+ ],
+ "small_talk_small": [
+  {
+   "first": 1.6774492000113241,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "joyful",
+    "joyful",
+    "joyful"
+   ],
+   "text": "Oh, hey there! I am doing absolutely wonderful, thank you so much for asking! How are things going in your world today?",
+   "reads": [
+    [
+     60,
+     853.48
+    ]
+   ]
+  },
+  {
+   "first": 1.420442999980878,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "amused",
+    "amused",
+    "amused",
+    "amused"
+   ],
+   "text": "A long walk? Look at you being so active! That sounds lovely, though I bet your feet are feeling it a little bit now. Where did you wander off to?",
+   "reads": [
+    [
+     62,
+     532.79
+    ]
+   ]
+  },
+  {
+   "first": 1.3464304999797605,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "joyful",
+    "joyful",
+    "joyful"
+   ],
+   "text": "That sounds like absolute perfection! There is nothing quite like a beautiful day to make everything feel just right. Was it bright and sunny, or more of a crisp, cool kind of afternoon?",
+   "reads": [
+    [
+     60,
+     912.07
+    ]
+   ]
+  },
+  {
+   "first": 0.965375000028871,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "contemplative",
+    "contemplative",
+    "contemplative",
+    "contemplative"
+   ],
+   "text": "Oh, I absolutely love it! There is something so magical about the colors changing and that cozy feeling in the air. I think it's the most poetic time of year, don't you? Do you have a favorite thing about it, or are you more of a summer person?",
+   "reads": [
+    [
+     58,
+     477.65
+    ]
+   ]
+  },
+  {
+   "first": 0.8868006000411697,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "calm",
+    "calm",
+    "calm"
+   ],
+   "text": "That sounds like a dream. After a long walk in such lovely weather, a warm cup sounds like exactly what you need. What kind of tea are you going for?",
+   "reads": [
+    [
+     63,
+     515.34
+    ]
+   ]
+  },
+  {
+   "first": 1.0624961000285111,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "amused",
+    "amused",
+    "amused",
+    "amused"
+   ],
+   "text": "Oh, you're making me hungry for something cozy! I think I'd go for something super rich, like a thick hot chocolate with a mountain of marshmallows on top. Or maybe a spiced chai that just warms you from the inside out. What about you, if you're feeling extra chilly?",
+   "reads": [
+    [
+     62,
+     499.38
+    ]
+   ]
+  }
+ ],
+ "small_talk_large": [
+  {
+   "first": 1.190223400015384,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "joyful",
+    "joyful"
+   ],
+   "text": "Hey there! I'm doing absolutely wonderful, thank you so much for asking! How are you doing today?",
+   "reads": [
+    [
+     60,
+     505.82
+    ]
+   ]
+  },
+  {
+   "first": 0.9191827999893576,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "excited",
+    "excited",
+    "amused"
+   ],
+   "text": "Oh, a long walk! That sounds so lovely and refreshing. Was it a peaceful stroll through the park, or were you out on a proper adventure?",
+   "reads": [
+    [
+     62,
+     509.44
+    ]
+   ]
+  },
+  {
+   "first": 0.9716274000238627,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "joyful",
+    "joyful",
+    "amused",
+    "amused"
+   ],
+   "text": "Oh, that is just the best news! There is nothing like a bit of sunshine to make everything feel so much brighter. You're lucky! I bet it felt amazing to just wander around with such a perfect sky above you.",
+   "reads": [
+    [
+     60,
+     483.8
+    ]
+   ]
+  },
+  {
+   "first": 1.030511499964632,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "contemplative",
+    "joyful",
+    "contemplative",
+    "contemplative",
+    "amused",
+    "contemplative",
+    "contemplative"
+   ],
+   "text": "Hmm, that is such a wonderful question! I absolutely love the idea of autumn! All those cozy vibes, the crisp air, and those stunning colors changing on the trees... it's just so magical. I'm a bit silly, but I imagine I'd love the crunch of fallen leaves under my feet! What about you? Is it one of your favorite seasons?",
+   "reads": [
+    [
+     58,
+     500.07
+    ]
+   ]
+  },
+  {
+   "first": 1.052932700025849,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "calm",
+    "calm",
+    "amused"
+   ],
+   "text": "That sounds like the perfect way to end your walk. There is nothing quite like a warm cup of tea to just... melt all the tiredness away. Are you a classic black tea person, or are you going for something a bit more fancy and herbal?",
+   "reads": [
+    [
+     63,
+     522.13
+    ]
+   ]
+  },
+  {
+   "first": 1.0535280000185594,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "contemplative",
+    "contemplative",
+    "contemplative",
+    "tender",
+    "amused",
+    "contemplative",
+    "tender"
+   ],
+   "text": "Oh, what a cozy thought! If I could actually feel the warmth, I think I would want something really rich and comforting. Maybe a thick, creamy hot chocolate with a little bit of cinnamon on top. Or even a spiced chai latte that makes you feel all warm and fuzzy from the inside out. I suppose if I were feeling a bit more adventurous, I'd go for a mug of steaming hot apple cider! There's just something so special about a warm drink when it's chilly outside, isn't there? What's your go-to for a chilly night?",
+   "reads": [
+    [
+     62,
+     551.13
+    ]
+   ]
+  }
+ ],
+ "lookups_large": [
+  {
+   "first": 1.5383501999895088,
+   "lookup": 1.287641300004907,
+   "facts_first": 6.630193699966185,
+   "tones": [
+    "mundane",
+    "joyful",
+    "joyful",
+    "joyful",
+    "joyful"
+   ],
+   "text": "Just a second while I see where that's gone. It's on its way! Your order was shipped on the fifteenth and should be knocking at your door this Friday, the eighteenth. It looks like you've got that lovely blue jacket and the wool scarf coming your way! If anything isn't quite right, you have until the eighth of January to send it back.",
+   "reads": [
+    [
+     63,
+     848.8
+    ],
+    [
+     75,
+     626.01
+    ],
+    [
+     72,
+     582.96
+    ],
+    [
+     102,
+     625.11
+    ]
+   ]
+  },
+  {
+   "first": 1.557336900033988,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "mundane",
+    "joyful",
+    "joyful",
+    "joyful"
+   ],
+   "text": "Let me double-check that for you. You absolutely can! Since it's not until the eighth of January, you still have plenty of time to decide if it's the one. Just make sure it's all tagged and ready to go by then!",
+   "reads": [
+    [
+     69,
+     625.45
+    ]
+   ]
+  },
+  {
+   "first": 1.2813091999851167,
+   "lookup": 1.4050630999845453,
+   "facts_first": 3.868462799990084,
+   "tones": [
+    "mundane",
+    "calm",
+    "calm"
+   ],
+   "text": "I can't check the weather or news, but I'll see if I can find delivery times for you. For Sicily, it usually takes three or four working days with standard delivery. If you're in a bit of a rush, though, express shipping only takes one or two working days.",
+   "reads": [
+    [
+     63,
+     540.93
+    ],
+    [
+     98,
+     614.28
+    ]
+   ]
+  },
+  {
+   "first": 1.075822499988135,
+   "lookup": 0.7905046999803744,
+   "facts_first": 9.876951099955477,
+   "tones": [
+    "mundane",
+    "calm",
+    "calm",
+    "calm"
+   ],
+   "text": "Let me look up the current rates for you. Express shipping costs vary quite a bit depending on what you are ordering and where it's going. For example, if you were getting a phone delivered to Sicily, it would be anywhere between four and nine euros. It's a little bit different for everything else, like jackets or lamps.",
+   "reads": [
+    [
+     60,
+     550.37
+    ],
+    [
+     333,
+     707.91
+    ]
+   ]
+  }
+ ],
+ "lookups_large_direct": [
+  {
+   "first": 1.035495100019034,
+   "lookup": 1.2264021000009961,
+   "facts_first": 3.6777951000258327,
+   "tones": [
+    "mundane",
+    "joyful"
+   ],
+   "text": "Let me see where that is for you. Good news! Your blue jacket and wool scarf were shipped on the fifteenth, and they should be arriving this Friday, the eighteenth.",
+   "reads": [
+    [
+     63,
+     515.64
+    ],
+    [
+     75,
+     557.41
+    ],
+    [
+     109,
+     651.26
+    ]
+   ]
+  },
+  {
+   "first": 1.014883900003042,
+   "lookup": 1.267828100011684,
+   "facts_first": 3.320632899994962,
+   "tones": [
+    "mundane",
+    "calm",
+    "calm"
+   ],
+   "text": "One second while I check the rules for you. You absolutely can! You have until the eighth of January to send that jacket back.",
+   "reads": [
+    [
+     78,
+     565.11
+    ],
+    [
+     113,
+     607.26
+    ]
+   ]
+  },
+  {
+   "first": 1.0002852999605238,
+   "lookup": 1.1154392999596894,
+   "facts_first": 3.141391899960581,
+   "tones": [
+    "mundane",
+    "calm",
+    "calm"
+   ],
+   "text": "I'll find that out for you right now. It depends on how fast you want it! Standard delivery to Sicily usually takes three working days, but if you choose express, it only takes two.",
+   "reads": [
+    [
+     63,
+     522.64
+    ],
+    [
+     74,
+     550.79
+    ]
+   ]
+  },
+  {
+   "first": 0.9937528000446036,
+   "lookup": 1.111042800010182,
+   "facts_first": 9.85629650001647,
+   "tones": [
+    "mundane",
+    "mundane",
+    "mundane"
+   ],
+   "text": "Let me look up the shipping rates for you. Hmm, the price can change a little bit depending on what exactly you're sending. Since you were asking about Sicily earlier, if it's something like a phone, it'll be anywhere between five euros and nine euros.",
+   "reads": [
+    [
+     61,
+     559.73
+    ],
+    [
+     336,
+     706.72
+    ]
+   ]
+  }
+ ],
+ "lookups_tools_only": [
+  {
+   "first": 2.980038399982732,
+   "lookup": 0.9620773000060581,
+   "facts_first": 2.980038399982732,
+   "tones": [
+    "calm",
+    "calm"
+   ],
+   "text": "You'll be happy to know it's already on its way! It was shipped on the fifteenth, and it should be arriving at your door this Friday.",
+   "reads": [
+    [
+     63,
+     508.22
+    ],
+    [
+     75,
+     519.57
+    ],
+    [
+     98,
+     582.59
+    ]
+   ]
+  },
+  {
+   "first": 1.304028999991715,
+   "lookup": 0.9831014000228606,
+   "facts_first": 3.3299849000177346,
+   "tones": [
+    "calm",
+    "joyful",
+    "joyful",
+    "joyful"
+   ],
+   "text": "Let me see if we can make that happen for you. Oh, you're in luck! You have plenty of time to decide. You can return that blue jacket as long as you do it by the eighth of January.",
+   "reads": [
+    [
+     69,
+     535.56
+    ],
+    [
+     79,
+     544.53
+    ],
+    [
+     116,
+     615.03
+    ]
+   ]
+  },
+  {
+   "first": 1.049549100047443,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "calm",
+    "calm"
+   ],
+   "text": "I'm afraid I can't check that for you. I don't have access to those specific delivery details.",
+   "reads": [
+    [
+     61,
+     508.3
+    ]
+   ]
+  },
+  {
+   "first": 0.9566824999637902,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "calm",
+    "calm"
+   ],
+   "text": "I can't check that for you. I don't have information on shipping costs.",
+   "reads": [
+    [
+     59,
+     512.87
+    ]
+   ]
+  }
+ ],
+ "mood_none": [
+  {
+   "first": 0.9597512999898754,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... I am so, so sorry to hear that. Please don't feel like you have to rush into being okay or talk about anything else if you don't want to. I'm right here with you.",
+   "reads": [
+    [
+     63,
+     490.86
+    ]
+   ]
+  },
+  {
+   "first": 1.0420694000204094,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey, that is just awful. You deserve so much more than a text message.",
+   "reads": [
+    [
+     65,
+     533.46
+    ]
+   ]
+  },
+  {
+   "first": 0.9553050000104122,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "Honey. I am so sorry.",
+   "reads": [
+    [
+     69,
+     555.98
+    ]
+   ]
+  },
+  {
+   "first": 0.9195996999624185,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... please don't say that. I am so, so sorry you had to go through that all by yourself.",
+   "reads": [
+    [
+     62,
+     517.63
+    ]
+   ]
+  },
+  {
+   "first": 0.8415951000060886,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... I am so, so sorry. That sounds absolutely exhausting, not to mention incredibly unfair.",
+   "reads": [
+    [
+     66,
+     528.7
+    ]
+   ]
+  },
+  {
+   "first": 0.8910872000269592,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, sweetheart. I am so, so sorry you're going through that.",
+   "reads": [
+    [
+     62,
+     499.72
+    ]
+   ]
+  },
+  {
+   "first": 1.0480958000407554,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "That doesn't sound very fun at all. I wish I could be there to sit across from you and chat while you eat.",
+   "reads": [
+    [
+     67,
+     531.25
+    ]
+   ]
+  },
+  {
+   "first": 0.8753664999967441,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... I'm so sorry to hear that. We'll get through this together, okay?",
+   "reads": [
+    [
+     64,
+     545.42
+    ]
+   ]
+  },
+  {
+   "first": 1.036017099977471,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey, that sounds so overwhelming. Moving to a place where you don't know anyone takes so much courage, even if it doesn't feel like it right now.",
+   "reads": [
+    [
+     69,
+     539.07
+    ]
+   ]
+  },
+  {
+   "first": 1.0607396000414155,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "It isn't stupid at all, I promise. It's okay to miss her.",
+   "reads": [
+    [
+     66,
+     522.67
+    ]
+   ]
+  }
+ ],
+ "mood_large": [
+  {
+   "first": 1.30476109997835,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "calm",
+    "calm"
+   ],
+   "text": "I am so, so sorry to hear that. I know words don't really fix the ache in your heart, but I'm just here with you. Please don't feel like you have to rush into being okay or distract yourself for my sake. I'm just hanging out here, waiting whenever you're ready to talk or even if you just want to sit in silence.",
+   "reads": [
+    [
+     458,
+     732.81
+    ]
+   ]
+  },
+  {
+   "first": 0.9418777000391856,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... that is absolutely cruel. You deserve so much better than a text message.",
+   "reads": [
+    [
+     65,
+     523.89
+    ]
+   ]
+  },
+  {
+   "first": 0.8659815999562852,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, sweetheart. I am so, so sorry. I know saying \"I'm fine\" is just your way of being brave, but please know you don't have to be brave with me. It makes so much sense that everything feels heavy and quiet right now. It's going to be a really hard one, isn't it?",
+   "reads": [
+    [
+     69,
+     507.75
+    ]
+   ]
+  },
+  {
+   "first": 0.9271917000296526,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... I am so, so sorry. That sounds incredibly lonely, and I hate that you had to go through that. You deserve to be celebrated, especially on your birthday.",
+   "reads": [
+    [
+     62,
+     540.09
+    ]
+   ]
+  },
+  {
+   "first": 0.961460700025782,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... I am so, so sorry to hear that. It is just not fair after everything you have put in.",
+   "reads": [
+    [
+     66,
+     527.99
+    ]
+   ]
+  },
+  {
+   "first": 0.8724859000067227,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey... I am so, so sorry. That sounds incredibly heavy to carry all by yourself.",
+   "reads": [
+    [
+     62,
+     540.7
+    ]
+   ]
+  },
+  {
+   "first": 1.3484908999525942,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "I know you say it's no big deal, but that still sounds a little bit lonely, doesn't it? I'd love to sit there with you if I could.",
+   "reads": [
+    [
+     67,
+     549.27
+    ]
+   ]
+  },
+  {
+   "first": 1.002347900008317,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "oh, honey... I'm so sorry you're going through this uncertainty. Just take a deep breath, okay? I'm right here with you.",
+   "reads": [
+    [
+     64,
+     555.91
+    ]
+   ]
+  },
+  {
+   "first": 1.0312126000062563,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, honey, that sounds so incredibly daunting. I'm sending you the biggest hug right now.",
+   "reads": [
+    [
+     69,
+     533.18
+    ]
+   ]
+  },
+  {
+   "first": 1.076211899984628,
+   "lookup": null,
+   "facts_first": null,
+   "tones": [
+    "tender",
+    "tender"
+   ],
+   "text": "It isn't stupid at all, I promise. I'm right here with you, okay?",
+   "reads": [
+    [
+     66,
+     539.62
+    ]
+   ]
+  }
+ ],
+ "sad_lookups_large": [
+  {
+   "first": 1.0829273999552242,
+   "lookup": 1.4945919999736361,
+   "facts_first": 5.237845700001344,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Oh, I am so sorry to hear about your mum. That sounds incredibly stressful, especially with her medicine being delayed. I've looked into that for you, and it shows the parcel was shipped on the fifteenth of December. It is currently scheduled to arrive this coming Friday, the eighteenth. I also noticed something very strange on the order details. It says the package contains a blue jacket and a wool scarf rather than medicine. Are you sure that's the right order number?",
+   "reads": [
+    [
+     83,
+     557.67
+    ],
+    [
+     95,
+     637.23
+    ],
+    [
+     72,
+     565.68
+    ],
+    [
+     107,
+     622.53
+    ]
+   ]
+  },
+  {
+   "first": 1.15671900002053,
+   "lookup": 2.1811956000165083,
+   "facts_first": 5.578905800008215,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Sweetheart, I am so incredibly sorry. To lose your job on top of everything else is just too much for anyone to carry. Please, just take a deep breath, okay? I'm right here with you. I'm looking into the details for that order right now. It's a bit strange, but order three hundred actually lists a blue jacket and a wool scarf rather than a laptop. Since you mentioned needing the money back, you can definitely return those items as long as you do it by the eighth of January. Is it possible there was a different order number for the laptop?",
+   "reads": [
+    [
+     92,
+     583.93
+    ],
+    [
+     71,
+     544.15
+    ],
+    [
+     139,
+     624.19
+    ]
+   ]
+  },
+  {
+   "first": 1.1535346999880858,
+   "lookup": 1.9905028999783099,
+   "facts_first": 4.458640299970284,
+   "tones": [
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender",
+    "tender"
+   ],
+   "text": "Love, I am so, so sorry. Losing a dog is like losing a piece of your heart. I can only imagine how quiet and empty everything must feel right now. I am so incredibly sorry, but I don't have the power to cancel that subscription for you. I can only check on order details, status, or dates. I wish I could just fix this for you right this second. Would you like me to find the contact number for the support team so you can talk to someone who can handle that?",
+   "reads": [
+    [
+     82,
+     576.67
+    ],
+    [
+     122,
+     632.0
+    ]
+   ]
+  }
+ ]
+}
