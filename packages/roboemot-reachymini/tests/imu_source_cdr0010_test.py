@@ -1,6 +1,6 @@
-"""CDR-0010: the ``roboemot.imu`` entry point of reachy-mini-wireless resolves to a source that reads
-``mini.imu`` (a dict with ``accelerometer``, ``gyroscope`` and ``quaternion``; ``None`` on Lite and
-in simulation) and returns core ``ImuSample`` values."""
+"""CDR-0010: the ``roboemot.imu`` entry point of reachy-mini-wireless resolves to a source that
+reads ``mini.imu`` (a dict with ``accelerometer``, ``gyroscope`` and ``quaternion``; ``None`` on
+Lite and in simulation) and returns core ``ImuSample`` values."""
 
 from __future__ import annotations
 
