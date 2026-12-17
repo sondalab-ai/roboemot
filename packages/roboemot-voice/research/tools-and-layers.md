@@ -365,8 +365,17 @@ Checked on Gemma with `research/probe_builtins.py` (the real app, a stand-in voi
 The routing probe with registered contexts stayed at 96 of 96 and 0 of 24 needless, and the full model check, which now includes the
 built-in menu as the service does, fits with the same warnings as before this work (format 9 of 12, misheard lines 4 of 6, stress).
 
-Seen in the answers, not fixed: Italian waiting lines are not filtered (`STOCK` and `GUESS` read English), so once "Mancano solo otto
-giorni!" was said before the facts and then again with them; and once a tone name was spoken as a word ("mundane That is...").
+Two things seen in those answers, then fixed without depending on the language:
+
+- Italian waiting lines pass the English filters, so once "Mancano solo otto giorni!" was said before the facts and again with
+  them. Now a sentence of three words or more that was already said in the turn is left out of the answer with the facts. And when
+  only built-in tools exist, the voice is told to say nothing while it waits, because they answer in about 2 seconds.
+- A tone written without brackets was spoken ("mundane That is...", "mundane tender Mancano...", "<confused> Oh..."). Now tone
+  names at the start of a line, before a capital letter, are read as the tone. "Calm down" stays words.
+
+After the fixes: built-in probe 21 of 21 with no repeated sentence and no spoken tone; routing probe 96 of 96 and 1 needless of 24
+(0 in the two runs before; the topic menu text is unchanged, so most likely chance at temperature 1.0); model check fits with
+warnings on misheard lines (4 of 6) and stress, format 11 of 12.
 
 ## Decisions
 
