@@ -1,0 +1,392 @@
+{
+ "small_talk_none": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hey there! I am doing absolutely wonderful now that you're here.",
+    "[joyful] How are things going in your world today?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.64,
+    "speak": 3.63,
+    "first": 3.09
+   },
+   "detail": null,
+   "total": 5.29
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] Oh, a long walk sounds so lovely!",
+    "[excited] Did you go somewhere pretty or just wander around the neighborhood?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.47,
+    "speak": 2.06,
+    "first": 2.55
+   },
+   "detail": null,
+   "total": 3.54
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds like absolute perfection.",
+    "[calm] There is nothing quite like a beautiful day to clear your head."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.4,
+    "speak": 1.83,
+    "first": 2.27
+   },
+   "detail": null,
+   "total": 3.23
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] I think I love it.",
+    "[tender] There is just something so magical about the air getting crisp and the leaves turning those deep, fiery colors.",
+    "[contemplative] It feels like the whole world is slowing down and taking a little breath before the winter settles in."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.63,
+    "speak": 5.17,
+    "first": 2.09
+   },
+   "detail": null,
+   "total": 6.82
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Oh, that sounds like a dream!",
+    "[joyful] You should definitely go get all cozy with a warm mug.",
+    "[amused] Are you a classic black tea person, or are you more into those fancy herbal blends?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.44,
+    "speak": 4.69,
+    "first": 2.48
+   },
+   "detail": null,
+   "total": 6.13
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] Oh, you're really making me hungry for something cozy now!",
+    "[joyful] If I could actually sip something, I think I'd want a massive mug of thick, velvety hot chocolate.",
+    "[excited] I'd want it with a mountain of marshmallows and maybe a little bit of cinnamon on top.",
+    "[amused] It sounds so perfect for a chilly night, wouldn't it?",
+    "[joyful] What about you, would you go for the chocolate or stay loyal to your tea?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.74,
+    "speak": 10.23,
+    "first": 3.26
+   },
+   "detail": null,
+   "total": 11.98
+  }
+ ],
+ "small_talk_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hey you! I am doing absolutely wonderful now that you are here!",
+    "[joyful] How are you doing today?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 4.33,
+    "speak": 2.36,
+    "first": 5.79
+   },
+   "detail": null,
+   "total": 6.69
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] A long walk?",
+    "[excited] That sounds so refreshing!",
+    "[excited] Where did you go on your little adventure?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.7,
+    "speak": 2.67,
+    "first": 2.33
+   },
+   "detail": null,
+   "total": 4.37
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Oh, that sounds just perfect for a stroll!",
+    "[joyful] I am so glad the sun decided to show up for you."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.53,
+    "speak": 2.68,
+    "first": 2.68
+   },
+   "detail": null,
+   "total": 4.22
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] Autumn is one of my favorite seasons.",
+    "[contemplative] I just love the idea of everything turning those warm, golden colors.",
+    "[contemplative] It feels so cozy, like the whole world is getting ready for a big, soft hug."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.55,
+    "speak": 5.04,
+    "first": 2.64
+   },
+   "detail": null,
+   "total": 6.59
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds like the most wonderful idea.",
+    "[calm] There is nothing quite like a warm mug in your hands to really settle down after a walk."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.49,
+    "speak": 2.57,
+    "first": 2.55
+   },
+   "detail": null,
+   "total": 4.07
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] Oh, you're asking me to choose?",
+    "[amused] That is so hard because there are so many good options!",
+    "[amused] I think I would go for a big, steaming cup of spiced apple cider.",
+    "[amused] Maybe with a couple of cinnamon sticks and a tiny bit of honey? It just sounds so magical for a chilly night.",
+    "[amused] What about you, are you a tea person or do you prefer something a bit more adventurous?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.61,
+    "speak": 10.63,
+    "first": 2.73
+   },
+   "detail": null,
+   "total": 12.25
+  }
+ ],
+ "lookups_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "looking_up",
+    "filler",
+    "tool_call",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] It looks like your goodies are already on their way!",
+    "[joyful] Your blue jacket and that cozy wool scarf were shipped on the fifteenth, so they should be knocking at your door by this Friday.",
+    "[joyful] You have plenty of time to decide if you love them, though, since you can return them until the eighth of January."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "lookup": 1.33,
+    "think": 7.71,
+    "speak": 6.1,
+    "facts": 8.81,
+    "first": 8.81
+   },
+   "detail": null,
+   "total": 13.83
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] Oh, you absolutely can!",
+    "[calm] As long as you get it back to us by the eighth of January, it's totally fine.",
+    "[calm] If you haven't worn it and it's still in perfect condition, you'll get your full amount back.",
+    "[calm] If you've opened it or it's been used a little bit, the refund might be a bit less, somewhere between fifty and ninety percent."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.69,
+    "think": 5.56,
+    "speak": 8.27,
+    "first": 2.74,
+    "facts": 8.19
+   },
+   "detail": null,
+   "total": 13.83
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "looking_up",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] It usually takes anywhere from two to six working days for standard delivery.",
+    "[calm] If you are in a real rush, you could go with express delivery, and it should arrive in just one or two days.",
+    "[calm] It just depends on exactly what you are ordering, though!"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "lookup": 1.47,
+    "think": 5.71,
+    "speak": 5.14,
+    "facts": 7.52,
+    "first": 7.52
+   },
+   "detail": null,
+   "total": 10.85
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[mundane] It varies depending on what you're getting and where it's going.",
+    "[mundane] For example, shipping a jacket to Lombardy is anywhere from four to ten euros.",
+    "[mundane] If you're sending a phone to Sicily, it'll be between five and nine euros.",
+    "[mundane] It's a bit tricky to give you one exact number without knowing your specific order, but that should give you a good idea!"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.43,
+    "think": 8.34,
+    "speak": 8.81,
+    "facts": 9.77,
+    "first": 9.77
+   },
+   "detail": null,
+   "total": 17.16
+  }
+ ]
+}

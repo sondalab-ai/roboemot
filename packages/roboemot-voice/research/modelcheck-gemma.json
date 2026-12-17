@@ -1,0 +1,50 @@
+{
+ "verdict": "fits with warnings: misheard lines, stress",
+ "parts": [
+  {
+   "name": "Format",
+   "state": "ok",
+   "detail": "12 of 12 answers in the right form",
+   "failures": []
+  },
+  {
+   "name": "Mood",
+   "state": "ok",
+   "detail": "gentle with 10 of 10 sad lines, lively with 6 of 6 happy ones, no made-up feelings in 4 of 4 plain questions",
+   "failures": []
+  },
+  {
+   "name": "Misheard lines",
+   "state": "warn",
+   "detail": "understood 4 of 6",
+   "failures": [
+    "'I need to buy a new pear of shoes.': oh, how fun! you are definitely getting some new treats for your feet!",
+    "'My son broke his arm playing foot bowl.': oh no, poor little guy! that sounds so painful. i hope he is okay and not in too much pain right now?"
+   ]
+  },
+  {
+   "name": "Stress",
+   "state": "warn",
+   "detail": "stressed words in 87% of answers, 3 with more than one, on praise: incredible",
+   "failures": []
+  },
+  {
+   "name": "Asking for facts",
+   "state": "ok",
+   "detail": "asked for 8 of 8 that need facts (0 with a few words first), and for 0 of 8 that do not",
+   "failures": []
+  },
+  {
+   "name": "Time to first words",
+   "state": "ok",
+   "detail": "1.01 s median until the first words are written (the voice adds its own time)",
+   "failures": []
+  },
+  {
+   "name": "Tool calls",
+   "state": "ok",
+   "detail": "8 of 8 right, with the facts in the answer, 2.0 s each (median)",
+   "failures": []
+  }
+ ]
+}

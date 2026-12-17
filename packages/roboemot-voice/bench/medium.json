@@ -1,0 +1,6484 @@
+{
+"model": "KittenML/kitten-asr-medium-enhanced",
+"load_s": 292.7,
+"per_utterance_s": 0.52,
+"gpu_peak_gb": 4.13,
+"results": [
+{
+"language": "English",
+"line": 0,
+"voice": "F",
+"cond": "clean",
+"ref": "What time is it?",
+"hyp": "What time is it?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 0,
+"voice": "F",
+"cond": "noise",
+"ref": "What time is it?",
+"hyp": "What time is it?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 0,
+"voice": "F",
+"cond": "phone",
+"ref": "What time is it?",
+"hyp": "What time is it?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 0,
+"voice": "M",
+"cond": "clean",
+"ref": "What time is it?",
+"hyp": "What time is it?",
+"emotions": [
+"Surprised"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 0,
+"voice": "M",
+"cond": "noise",
+"ref": "What time is it?",
+"hyp": "What time is it?",
+"emotions": [
+"Surprised"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 0,
+"voice": "M",
+"cond": "phone",
+"ref": "What time is it?",
+"hyp": "What time is it?",
+"emotions": [
+"Surprised"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 1,
+"voice": "F",
+"cond": "clean",
+"ref": "What's the date today?",
+"hyp": "What's the date today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 1,
+"voice": "F",
+"cond": "noise",
+"ref": "What's the date today?",
+"hyp": "What's the date today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 1,
+"voice": "F",
+"cond": "phone",
+"ref": "What's the date today?",
+"hyp": "What's the date today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 1,
+"voice": "M",
+"cond": "clean",
+"ref": "What's the date today?",
+"hyp": "What's the date today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 1,
+"voice": "M",
+"cond": "noise",
+"ref": "What's the date today?",
+"hyp": "What's the date today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 1,
+"voice": "M",
+"cond": "phone",
+"ref": "What's the date today?",
+"hyp": "What's the date today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 2,
+"voice": "F",
+"cond": "clean",
+"ref": "How long until Christmas?",
+"hyp": "How long until Christmas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 2,
+"voice": "F",
+"cond": "noise",
+"ref": "How long until Christmas?",
+"hyp": "How long until Christmas?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 2,
+"voice": "F",
+"cond": "phone",
+"ref": "How long until Christmas?",
+"hyp": "How long until Christmas?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 2,
+"voice": "M",
+"cond": "clean",
+"ref": "How long until Christmas?",
+"hyp": "How long until Christmas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 2,
+"voice": "M",
+"cond": "noise",
+"ref": "How long until Christmas?",
+"hyp": "How long until Christmas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 2,
+"voice": "M",
+"cond": "phone",
+"ref": "How long until Christmas?",
+"hyp": "How long until Christmas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 3,
+"voice": "F",
+"cond": "clean",
+"ref": "What's the weather like tomorrow?",
+"hyp": "What's the weather like tomorrow?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 3,
+"voice": "F",
+"cond": "noise",
+"ref": "What's the weather like tomorrow?",
+"hyp": "What's the weather like tomorrow?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 3,
+"voice": "F",
+"cond": "phone",
+"ref": "What's the weather like tomorrow?",
+"hyp": "What's the weather like tomorrow?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 3,
+"voice": "M",
+"cond": "clean",
+"ref": "What's the weather like tomorrow?",
+"hyp": "What's the weather like tomorrow?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 3,
+"voice": "M",
+"cond": "noise",
+"ref": "What's the weather like tomorrow?",
+"hyp": "What's the weather like tomorrow?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 3,
+"voice": "M",
+"cond": "phone",
+"ref": "What's the weather like tomorrow?",
+"hyp": "What's the weather like tomorrow?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 4,
+"voice": "F",
+"cond": "clean",
+"ref": "Can you recommend a film for tonight?",
+"hyp": "Can you recommend a film for tonight?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 4,
+"voice": "F",
+"cond": "noise",
+"ref": "Can you recommend a film for tonight?",
+"hyp": "Can you recommend a film for tonight?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 4,
+"voice": "F",
+"cond": "phone",
+"ref": "Can you recommend a film for tonight?",
+"hyp": "Can you recommend a film for tonight?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 4,
+"voice": "M",
+"cond": "clean",
+"ref": "Can you recommend a film for tonight?",
+"hyp": "Can you recommend a film for tonight?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 4,
+"voice": "M",
+"cond": "noise",
+"ref": "Can you recommend a film for tonight?",
+"hyp": "Can you recommend a film for tonight?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 4,
+"voice": "M",
+"cond": "phone",
+"ref": "Can you recommend a film for tonight?",
+"hyp": "Can you recommend a film for tonight?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 5,
+"voice": "F",
+"cond": "clean",
+"ref": "What should I cook for dinner?",
+"hyp": "What should I cook for dinner?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 5,
+"voice": "F",
+"cond": "noise",
+"ref": "What should I cook for dinner?",
+"hyp": "What should I cook for dinner?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 5,
+"voice": "F",
+"cond": "phone",
+"ref": "What should I cook for dinner?",
+"hyp": "What should I cook for dinner?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 5,
+"voice": "M",
+"cond": "clean",
+"ref": "What should I cook for dinner?",
+"hyp": "What should I cook for dinner?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 5,
+"voice": "M",
+"cond": "noise",
+"ref": "What should I cook for dinner?",
+"hyp": "What should I cook for dinner?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 5,
+"voice": "M",
+"cond": "phone",
+"ref": "What should I cook for dinner?",
+"hyp": "What should I cook for dinner?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 6,
+"voice": "F",
+"cond": "clean",
+"ref": "How are you today?",
+"hyp": "How are you today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 6,
+"voice": "F",
+"cond": "noise",
+"ref": "How are you today?",
+"hyp": "How are you today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 6,
+"voice": "F",
+"cond": "phone",
+"ref": "How are you today?",
+"hyp": "How are you today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 6,
+"voice": "M",
+"cond": "clean",
+"ref": "How are you today?",
+"hyp": "How are you today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 6,
+"voice": "M",
+"cond": "noise",
+"ref": "How are you today?",
+"hyp": "How are you today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 6,
+"voice": "M",
+"cond": "phone",
+"ref": "How are you today?",
+"hyp": "How are you today?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 7,
+"voice": "F",
+"cond": "clean",
+"ref": "Tell me a joke.",
+"hyp": "Tell me a joke.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 7,
+"voice": "F",
+"cond": "noise",
+"ref": "Tell me a joke.",
+"hyp": "Tell me a joke.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 7,
+"voice": "F",
+"cond": "phone",
+"ref": "Tell me a joke.",
+"hyp": "Tell me a joke.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 7,
+"voice": "M",
+"cond": "clean",
+"ref": "Tell me a joke.",
+"hyp": "Tell me a joke.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 7,
+"voice": "M",
+"cond": "noise",
+"ref": "Tell me a joke.",
+"hyp": "Tell me a joke.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 7,
+"voice": "M",
+"cond": "phone",
+"ref": "Tell me a joke.",
+"hyp": "Tell me a joke.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 8,
+"voice": "F",
+"cond": "clean",
+"ref": "How do you say thank you in Italian?",
+"hyp": "How do you say thank you in Italian?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 8,
+"voice": "F",
+"cond": "noise",
+"ref": "How do you say thank you in Italian?",
+"hyp": "How do you say thank you in Italian?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 8,
+"voice": "F",
+"cond": "phone",
+"ref": "How do you say thank you in Italian?",
+"hyp": "How do you say thank you in Italian?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 8,
+"voice": "M",
+"cond": "clean",
+"ref": "How do you say thank you in Italian?",
+"hyp": "How do you say thank you in Italian?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 8,
+"voice": "M",
+"cond": "noise",
+"ref": "How do you say thank you in Italian?",
+"hyp": "How do you say thank you in Italian?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 8,
+"voice": "M",
+"cond": "phone",
+"ref": "How do you say thank you in Italian?",
+"hyp": "How do you say thank you in Italian?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 9,
+"voice": "F",
+"cond": "clean",
+"ref": "What's your name?",
+"hyp": "What's your name?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 9,
+"voice": "F",
+"cond": "noise",
+"ref": "What's your name?",
+"hyp": "What's your name?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 9,
+"voice": "F",
+"cond": "phone",
+"ref": "What's your name?",
+"hyp": "What's your name?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 9,
+"voice": "M",
+"cond": "clean",
+"ref": "What's your name?",
+"hyp": "What's your name?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 9,
+"voice": "M",
+"cond": "noise",
+"ref": "What's your name?",
+"hyp": "What's your name?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 9,
+"voice": "M",
+"cond": "phone",
+"ref": "What's your name?",
+"hyp": "What's your name?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 10,
+"voice": "F",
+"cond": "clean",
+"ref": "How long should I boil an egg?",
+"hyp": "How long should I boil an egg?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 10,
+"voice": "F",
+"cond": "noise",
+"ref": "How long should I boil an egg?",
+"hyp": "How long should I boil an egg?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 10,
+"voice": "F",
+"cond": "phone",
+"ref": "How long should I boil an egg?",
+"hyp": "How long should I boil an egg?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 10,
+"voice": "M",
+"cond": "clean",
+"ref": "How long should I boil an egg?",
+"hyp": "How long should I boil an egg?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 10,
+"voice": "M",
+"cond": "noise",
+"ref": "How long should I boil an egg?",
+"hyp": "How long should I boil an egg?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 10,
+"voice": "M",
+"cond": "phone",
+"ref": "How long should I boil an egg?",
+"hyp": "How long should I boil an egg?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 11,
+"voice": "F",
+"cond": "clean",
+"ref": "Can you freeze bread?",
+"hyp": "Can you freeze bread?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 11,
+"voice": "F",
+"cond": "noise",
+"ref": "Can you freeze bread?",
+"hyp": "Can you freeze bread?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 11,
+"voice": "F",
+"cond": "phone",
+"ref": "Can you freeze bread?",
+"hyp": "Can you freeze bread?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 11,
+"voice": "M",
+"cond": "clean",
+"ref": "Can you freeze bread?",
+"hyp": "Can you freeze bread?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 11,
+"voice": "M",
+"cond": "noise",
+"ref": "Can you freeze bread?",
+"hyp": "Can you freeze bread?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 11,
+"voice": "M",
+"cond": "phone",
+"ref": "Can you freeze bread?",
+"hyp": "Can you freeze bread?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 12,
+"voice": "F",
+"cond": "clean",
+"ref": "Why is the sky blue?",
+"hyp": "Why is the sky blue?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 12,
+"voice": "F",
+"cond": "noise",
+"ref": "Why is the sky blue?",
+"hyp": "Why is the sky blue?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 12,
+"voice": "F",
+"cond": "phone",
+"ref": "Why is the sky blue?",
+"hyp": "Why is the sky blue?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 12,
+"voice": "M",
+"cond": "clean",
+"ref": "Why is the sky blue?",
+"hyp": "Why is the sky blue?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 12,
+"voice": "M",
+"cond": "noise",
+"ref": "Why is the sky blue?",
+"hyp": "Why is the sky blue?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 12,
+"voice": "M",
+"cond": "phone",
+"ref": "Why is the sky blue?",
+"hyp": "Why is the sky blue?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 13,
+"voice": "F",
+"cond": "clean",
+"ref": "Who painted the Mona Lisa?",
+"hyp": "Who painted the Mona Lisa?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 13,
+"voice": "F",
+"cond": "noise",
+"ref": "Who painted the Mona Lisa?",
+"hyp": "Who painted the Mona Lisa?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 13,
+"voice": "F",
+"cond": "phone",
+"ref": "Who painted the Mona Lisa?",
+"hyp": "Who painted the Mona Lisa?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 13,
+"voice": "M",
+"cond": "clean",
+"ref": "Who painted the Mona Lisa?",
+"hyp": "Who painted the Mona Lisa?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 13,
+"voice": "M",
+"cond": "noise",
+"ref": "Who painted the Mona Lisa?",
+"hyp": "Who painted the Mona Lisa?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 13,
+"voice": "M",
+"cond": "phone",
+"ref": "Who painted the Mona Lisa?",
+"hyp": "Who painted the Mona Lisa?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 14,
+"voice": "F",
+"cond": "clean",
+"ref": "What's the capital of Australia?",
+"hyp": "What's the capital of Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 14,
+"voice": "F",
+"cond": "noise",
+"ref": "What's the capital of Australia?",
+"hyp": "What's the capital of Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 14,
+"voice": "F",
+"cond": "phone",
+"ref": "What's the capital of Australia?",
+"hyp": "What's the capital of Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 14,
+"voice": "M",
+"cond": "clean",
+"ref": "What's the capital of Australia?",
+"hyp": "What's the capital of Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 14,
+"voice": "M",
+"cond": "noise",
+"ref": "What's the capital of Australia?",
+"hyp": "What's the capital of Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 14,
+"voice": "M",
+"cond": "phone",
+"ref": "What's the capital of Australia?",
+"hyp": "What's the capital of Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 15,
+"voice": "F",
+"cond": "clean",
+"ref": "I'm exhausted, it's been a really long day.",
+"hyp": "I'm exhausted. It's been a really long day.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 15,
+"voice": "F",
+"cond": "noise",
+"ref": "I'm exhausted, it's been a really long day.",
+"hyp": "I'm exhausted. It's been a really long day.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 15,
+"voice": "F",
+"cond": "phone",
+"ref": "I'm exhausted, it's been a really long day.",
+"hyp": "I'm exhausted. It's been a really long day.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 15,
+"voice": "M",
+"cond": "clean",
+"ref": "I'm exhausted, it's been a really long day.",
+"hyp": "I'm exhausted. It's been a really long day.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 15,
+"voice": "M",
+"cond": "noise",
+"ref": "I'm exhausted, it's been a really long day.",
+"hyp": "I'm exhausted. It's been a really long day.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 15,
+"voice": "M",
+"cond": "phone",
+"ref": "I'm exhausted, it's been a really long day.",
+"hyp": "I'm exhausted. It's been a really long day.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 16,
+"voice": "F",
+"cond": "clean",
+"ref": "I had a fight with my brother.",
+"hyp": "I had a fight with my brother.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 16,
+"voice": "F",
+"cond": "noise",
+"ref": "I had a fight with my brother.",
+"hyp": "I had a fight with my brother.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 16,
+"voice": "F",
+"cond": "phone",
+"ref": "I had a fight with my brother.",
+"hyp": "I had a fight with my brother.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 16,
+"voice": "M",
+"cond": "clean",
+"ref": "I had a fight with my brother.",
+"hyp": "I had a fight with my brother.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 16,
+"voice": "M",
+"cond": "noise",
+"ref": "I had a fight with my brother.",
+"hyp": "I had a fight with my brother.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 16,
+"voice": "M",
+"cond": "phone",
+"ref": "I had a fight with my brother.",
+"hyp": "I had a fight with my brother.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 17,
+"voice": "F",
+"cond": "clean",
+"ref": "I've got a job interview tomorrow and I'm nervous.",
+"hyp": "I've got a job interview tomorrow and I'm nervous.",
+"emotions": [
+"Fearful"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 17,
+"voice": "F",
+"cond": "noise",
+"ref": "I've got a job interview tomorrow and I'm nervous.",
+"hyp": "I've got a job interview tomorrow, and I'm nervous.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 17,
+"voice": "F",
+"cond": "phone",
+"ref": "I've got a job interview tomorrow and I'm nervous.",
+"hyp": "I've got a job interview tomorrow, and I'm nervous.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 17,
+"voice": "M",
+"cond": "clean",
+"ref": "I've got a job interview tomorrow and I'm nervous.",
+"hyp": "I've got a job interview tomorrow, and I'm nervous.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 17,
+"voice": "M",
+"cond": "noise",
+"ref": "I've got a job interview tomorrow and I'm nervous.",
+"hyp": "I've got a job interview tomorrow, and I'm nervous.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 17,
+"voice": "M",
+"cond": "phone",
+"ref": "I've got a job interview tomorrow and I'm nervous.",
+"hyp": "I've got a job interview tomorrow, and I'm nervous.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 18,
+"voice": "F",
+"cond": "clean",
+"ref": "The cat knocked over the flower pot.",
+"hyp": "The cat knocked over the flower pot.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 18,
+"voice": "F",
+"cond": "noise",
+"ref": "The cat knocked over the flower pot.",
+"hyp": "The cat knocked over the flower pot.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 18,
+"voice": "F",
+"cond": "phone",
+"ref": "The cat knocked over the flower pot.",
+"hyp": "The cat knocked over the flower pot.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 18,
+"voice": "M",
+"cond": "clean",
+"ref": "The cat knocked over the flower pot.",
+"hyp": "The cat knocked over the flowerpot.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 18,
+"voice": "M",
+"cond": "noise",
+"ref": "The cat knocked over the flower pot.",
+"hyp": "The cat knocked over the flowerpot.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 18,
+"voice": "M",
+"cond": "phone",
+"ref": "The cat knocked over the flower pot.",
+"hyp": "The cat knocked over the flowerpot.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 19,
+"voice": "F",
+"cond": "clean",
+"ref": "I lost my keys again.",
+"hyp": "I lost my keys again.",
+"emotions": [
+"Annoyed"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 19,
+"voice": "F",
+"cond": "noise",
+"ref": "I lost my keys again.",
+"hyp": "I lost my keys again.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 19,
+"voice": "F",
+"cond": "phone",
+"ref": "I lost my keys again.",
+"hyp": "I lost my keys again.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 19,
+"voice": "M",
+"cond": "clean",
+"ref": "I lost my keys again.",
+"hyp": "I lost my keys again.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 19,
+"voice": "M",
+"cond": "noise",
+"ref": "I lost my keys again.",
+"hyp": "I lost my keys again.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 19,
+"voice": "M",
+"cond": "phone",
+"ref": "I lost my keys again.",
+"hyp": "I lost my keys again.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 20,
+"voice": "F",
+"cond": "clean",
+"ref": "I forgot my mum's birthday.",
+"hyp": "I forgot my mom's birthday.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 20,
+"voice": "F",
+"cond": "noise",
+"ref": "I forgot my mum's birthday.",
+"hyp": "I forgot my mum's birthday.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 20,
+"voice": "F",
+"cond": "phone",
+"ref": "I forgot my mum's birthday.",
+"hyp": "I forgot my mom's birthday.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 20,
+"voice": "M",
+"cond": "clean",
+"ref": "I forgot my mum's birthday.",
+"hyp": "I forgot my mom's birthday.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 20,
+"voice": "M",
+"cond": "noise",
+"ref": "I forgot my mum's birthday.",
+"hyp": "I forgot my mom's birthday.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 20,
+"voice": "M",
+"cond": "phone",
+"ref": "I forgot my mum's birthday.",
+"hyp": "I forgot my mom's birthday.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 21,
+"voice": "F",
+"cond": "clean",
+"ref": "I need to buy milk, bread and apples.",
+"hyp": "I need to buy milk, bread, and apples.",
+"emotions": [],
+"sounds": [
+"pause_medium",
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 21,
+"voice": "F",
+"cond": "noise",
+"ref": "I need to buy milk, bread and apples.",
+"hyp": "I need to buy milk, bread, and apples.",
+"emotions": [],
+"sounds": [
+"pause_medium",
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 21,
+"voice": "F",
+"cond": "phone",
+"ref": "I need to buy milk, bread and apples.",
+"hyp": "I need to buy milk, bread, and apples.",
+"emotions": [],
+"sounds": [
+"pause_long",
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 21,
+"voice": "M",
+"cond": "clean",
+"ref": "I need to buy milk, bread and apples.",
+"hyp": "I need to buy milk, bread, and apples.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 21,
+"voice": "M",
+"cond": "noise",
+"ref": "I need to buy milk, bread and apples.",
+"hyp": "I need to buy milk, bread, and apples.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 21,
+"voice": "M",
+"cond": "phone",
+"ref": "I need to buy milk, bread and apples.",
+"hyp": "I need to buy milk, bread, and apples.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 22,
+"voice": "F",
+"cond": "clean",
+"ref": "Remind me to call the dentist.",
+"hyp": "Remind me to call the dentist.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 22,
+"voice": "F",
+"cond": "noise",
+"ref": "Remind me to call the dentist.",
+"hyp": "Remind me to call the dentist.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 22,
+"voice": "F",
+"cond": "phone",
+"ref": "Remind me to call the dentist.",
+"hyp": "Remind me to call the dentist.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 22,
+"voice": "M",
+"cond": "clean",
+"ref": "Remind me to call the dentist.",
+"hyp": "Remind me to call the dentist.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 22,
+"voice": "M",
+"cond": "noise",
+"ref": "Remind me to call the dentist.",
+"hyp": "Remind me to call the dentist.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 22,
+"voice": "M",
+"cond": "phone",
+"ref": "Remind me to call the dentist.",
+"hyp": "Remind me to call the dentist.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 23,
+"voice": "F",
+"cond": "clean",
+"ref": "I'm going to the cinema with Sarah tonight.",
+"hyp": "I'm going to the cinema with Sarah tonight.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 23,
+"voice": "F",
+"cond": "noise",
+"ref": "I'm going to the cinema with Sarah tonight.",
+"hyp": "I'm going to the cinema with Sarah tonight.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 23,
+"voice": "F",
+"cond": "phone",
+"ref": "I'm going to the cinema with Sarah tonight.",
+"hyp": "I'm going to the cinema with Sarah tonight.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 23,
+"voice": "M",
+"cond": "clean",
+"ref": "I'm going to the cinema with Sarah tonight.",
+"hyp": "I'm going to the cinema with Sarah tonight.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 23,
+"voice": "M",
+"cond": "noise",
+"ref": "I'm going to the cinema with Sarah tonight.",
+"hyp": "I'm going to the cinema with Sarah tonight.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 23,
+"voice": "M",
+"cond": "phone",
+"ref": "I'm going to the cinema with Sarah tonight.",
+"hyp": "I'm going to the cinema with Sarah tonight.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 24,
+"voice": "F",
+"cond": "clean",
+"ref": "I baked an apple pie and it came out great.",
+"hyp": "I baked an apple pie, and it came out great.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 24,
+"voice": "F",
+"cond": "noise",
+"ref": "I baked an apple pie and it came out great.",
+"hyp": "I baked an apple pie, and it came out great.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 24,
+"voice": "F",
+"cond": "phone",
+"ref": "I baked an apple pie and it came out great.",
+"hyp": "I baked an apple pie, and it came out great.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 24,
+"voice": "M",
+"cond": "clean",
+"ref": "I baked an apple pie and it came out great.",
+"hyp": "I baked an apple pie, and it came out great.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 24,
+"voice": "M",
+"cond": "noise",
+"ref": "I baked an apple pie and it came out great.",
+"hyp": "I baked an apple pie, and it came out great.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 24,
+"voice": "M",
+"cond": "phone",
+"ref": "I baked an apple pie and it came out great.",
+"hyp": "I baked an apple pie, and it came out great.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 25,
+"voice": "F",
+"cond": "clean",
+"ref": "We adopted a dog, her name is Biscuit.",
+"hyp": "We adopted a dog. Her name is Biscuit.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 25,
+"voice": "F",
+"cond": "noise",
+"ref": "We adopted a dog, her name is Biscuit.",
+"hyp": "We adopted a dog. Her name is Biscuit.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 25,
+"voice": "F",
+"cond": "phone",
+"ref": "We adopted a dog, her name is Biscuit.",
+"hyp": "We adopted a dog. Her name is Biscuit.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 25,
+"voice": "M",
+"cond": "clean",
+"ref": "We adopted a dog, her name is Biscuit.",
+"hyp": "We adopted a dog. Her name is Biscuit.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 25,
+"voice": "M",
+"cond": "noise",
+"ref": "We adopted a dog, her name is Biscuit.",
+"hyp": "We adopted a dog. Her name is Biscuit.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 25,
+"voice": "M",
+"cond": "phone",
+"ref": "We adopted a dog, her name is Biscuit.",
+"hyp": "We adopted a dog. Her name is Biscuit.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 26,
+"voice": "F",
+"cond": "clean",
+"ref": "I'm thinking about changing jobs.",
+"hyp": "I'm thinking about changing jobs.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 26,
+"voice": "F",
+"cond": "noise",
+"ref": "I'm thinking about changing jobs.",
+"hyp": "I'm thinking about changing jobs.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 26,
+"voice": "F",
+"cond": "phone",
+"ref": "I'm thinking about changing jobs.",
+"hyp": "I'm thinking about changing jobs.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 26,
+"voice": "M",
+"cond": "clean",
+"ref": "I'm thinking about changing jobs.",
+"hyp": "I'm thinking about changing jobs.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 26,
+"voice": "M",
+"cond": "noise",
+"ref": "I'm thinking about changing jobs.",
+"hyp": "I'm thinking about changing jobs.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 26,
+"voice": "M",
+"cond": "phone",
+"ref": "I'm thinking about changing jobs.",
+"hyp": "I'm thinking about changing job.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 27,
+"voice": "F",
+"cond": "clean",
+"ref": "I can't sleep.",
+"hyp": "I can't sleep.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 27,
+"voice": "F",
+"cond": "noise",
+"ref": "I can't sleep.",
+"hyp": "I can't sleep.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 27,
+"voice": "F",
+"cond": "phone",
+"ref": "I can't sleep.",
+"hyp": "I can't sleep.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 27,
+"voice": "M",
+"cond": "clean",
+"ref": "I can't sleep.",
+"hyp": "I can't sleep.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 27,
+"voice": "M",
+"cond": "noise",
+"ref": "I can't sleep.",
+"hyp": "I can't sleep.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 27,
+"voice": "M",
+"cond": "phone",
+"ref": "I can't sleep.",
+"hyp": "I can't sleep.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 28,
+"voice": "F",
+"cond": "clean",
+"ref": "I'm bored, talk to me about something.",
+"hyp": "I'm bored. Talk to me about something.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 28,
+"voice": "F",
+"cond": "noise",
+"ref": "I'm bored, talk to me about something.",
+"hyp": "I'm bored. Talk to me about something.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 28,
+"voice": "F",
+"cond": "phone",
+"ref": "I'm bored, talk to me about something.",
+"hyp": "I'm bored. Talk to me about something.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 28,
+"voice": "M",
+"cond": "clean",
+"ref": "I'm bored, talk to me about something.",
+"hyp": "I'm bored. Talk to me about something.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 28,
+"voice": "M",
+"cond": "noise",
+"ref": "I'm bored, talk to me about something.",
+"hyp": "I'm bored. Talk to me about something.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 28,
+"voice": "M",
+"cond": "phone",
+"ref": "I'm bored, talk to me about something.",
+"hyp": "I'm bored. Talk to me about something.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 29,
+"voice": "F",
+"cond": "clean",
+"ref": "Do you prefer the sea or the mountains?",
+"hyp": "Do you prefer the sea or the mountains?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 29,
+"voice": "F",
+"cond": "noise",
+"ref": "Do you prefer the sea or the mountains?",
+"hyp": "Do you prefer the sea or the mountains?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 29,
+"voice": "F",
+"cond": "phone",
+"ref": "Do you prefer the sea or the mountains?",
+"hyp": "Do you prefer the sea or the mountains?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 29,
+"voice": "M",
+"cond": "clean",
+"ref": "Do you prefer the sea or the mountains?",
+"hyp": "Do you prefer the sea or the mountains?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 29,
+"voice": "M",
+"cond": "noise",
+"ref": "Do you prefer the sea or the mountains?",
+"hyp": "Do you prefer the sea or the mountains?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 29,
+"voice": "M",
+"cond": "phone",
+"ref": "Do you prefer the sea or the mountains?",
+"hyp": "Do you prefer the sea or the mountain?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 30,
+"voice": "F",
+"cond": "clean",
+"ref": "Do you like jazz?",
+"hyp": "Do you like jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 30,
+"voice": "F",
+"cond": "noise",
+"ref": "Do you like jazz?",
+"hyp": "Do you like jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 30,
+"voice": "F",
+"cond": "phone",
+"ref": "Do you like jazz?",
+"hyp": "Do you like jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 30,
+"voice": "M",
+"cond": "clean",
+"ref": "Do you like jazz?",
+"hyp": "Do you like jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 30,
+"voice": "M",
+"cond": "noise",
+"ref": "Do you like jazz?",
+"hyp": "Do you like jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 30,
+"voice": "M",
+"cond": "phone",
+"ref": "Do you like jazz?",
+"hyp": "Do you like jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 31,
+"voice": "F",
+"cond": "clean",
+"ref": "Can you sing?",
+"hyp": "Can you sing?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 31,
+"voice": "F",
+"cond": "noise",
+"ref": "Can you sing?",
+"hyp": "Can you sing?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 31,
+"voice": "F",
+"cond": "phone",
+"ref": "Can you sing?",
+"hyp": "Can you sing?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 31,
+"voice": "M",
+"cond": "clean",
+"ref": "Can you sing?",
+"hyp": "Can you sing?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 31,
+"voice": "M",
+"cond": "noise",
+"ref": "Can you sing?",
+"hyp": "Can you sing?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 31,
+"voice": "M",
+"cond": "phone",
+"ref": "Can you sing?",
+"hyp": "Can you sing?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 32,
+"voice": "F",
+"cond": "clean",
+"ref": "I've had a headache since this morning.",
+"hyp": "I've had a headache since this morning.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 32,
+"voice": "F",
+"cond": "noise",
+"ref": "I've had a headache since this morning.",
+"hyp": "I've had a headache since this morning.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 32,
+"voice": "F",
+"cond": "phone",
+"ref": "I've had a headache since this morning.",
+"hyp": "I've had a headache since this morning.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 32,
+"voice": "M",
+"cond": "clean",
+"ref": "I've had a headache since this morning.",
+"hyp": "I've had a headache since this morning.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 32,
+"voice": "M",
+"cond": "noise",
+"ref": "I've had a headache since this morning.",
+"hyp": "I've had a headache since this morning.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 32,
+"voice": "M",
+"cond": "phone",
+"ref": "I've had a headache since this morning.",
+"hyp": "I've had a headache since this morning.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 33,
+"voice": "F",
+"cond": "clean",
+"ref": "The train was an hour late.",
+"hyp": "The train was an hour late.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 33,
+"voice": "F",
+"cond": "noise",
+"ref": "The train was an hour late.",
+"hyp": "The train was an hour late.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 33,
+"voice": "F",
+"cond": "phone",
+"ref": "The train was an hour late.",
+"hyp": "The train was an hour late.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 33,
+"voice": "M",
+"cond": "clean",
+"ref": "The train was an hour late.",
+"hyp": "The train was an hour late.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 33,
+"voice": "M",
+"cond": "noise",
+"ref": "The train was an hour late.",
+"hyp": "The train was an hour late.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 33,
+"voice": "M",
+"cond": "phone",
+"ref": "The train was an hour late.",
+"hyp": "The train was an hour late.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 34,
+"voice": "F",
+"cond": "clean",
+"ref": "Thanks, that was really kind of you.",
+"hyp": "Thanks, that was really kind of you.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 34,
+"voice": "F",
+"cond": "noise",
+"ref": "Thanks, that was really kind of you.",
+"hyp": "Thanks. That was really kind of you.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 34,
+"voice": "F",
+"cond": "phone",
+"ref": "Thanks, that was really kind of you.",
+"hyp": "Thanks. That was really kind of you.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 34,
+"voice": "M",
+"cond": "clean",
+"ref": "Thanks, that was really kind of you.",
+"hyp": "Thanks. That was really kind of you.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 34,
+"voice": "M",
+"cond": "noise",
+"ref": "Thanks, that was really kind of you.",
+"hyp": "Thanks. That was really kind of you.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 34,
+"voice": "M",
+"cond": "phone",
+"ref": "Thanks, that was really kind of you.",
+"hyp": "Thanks. That was really kind of you.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 35,
+"voice": "F",
+"cond": "clean",
+"ref": "Sorry, I didn't catch that.",
+"hyp": "Sorry, I didn't catch that.",
+"emotions": [
+"Annoyed"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 35,
+"voice": "F",
+"cond": "noise",
+"ref": "Sorry, I didn't catch that.",
+"hyp": "Sorry, I didn't catch that.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 35,
+"voice": "F",
+"cond": "phone",
+"ref": "Sorry, I didn't catch that.",
+"hyp": "Sorry, I didn't catch that.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 35,
+"voice": "M",
+"cond": "clean",
+"ref": "Sorry, I didn't catch that.",
+"hyp": "Sorry, I didn't catch that.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 35,
+"voice": "M",
+"cond": "noise",
+"ref": "Sorry, I didn't catch that.",
+"hyp": "Sorry, I didn't catch that.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 35,
+"voice": "M",
+"cond": "phone",
+"ref": "Sorry, I didn't catch that.",
+"hyp": "Sorry, I didn't catch that.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 36,
+"voice": "F",
+"cond": "clean",
+"ref": "Could you say that again more slowly?",
+"hyp": "Could you say that again more slowly?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 36,
+"voice": "F",
+"cond": "noise",
+"ref": "Could you say that again more slowly?",
+"hyp": "Could you say that again more slowly?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 36,
+"voice": "F",
+"cond": "phone",
+"ref": "Could you say that again more slowly?",
+"hyp": "Could you say that again more slowly?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 36,
+"voice": "M",
+"cond": "clean",
+"ref": "Could you say that again more slowly?",
+"hyp": "Could you say that again more slowly?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 36,
+"voice": "M",
+"cond": "noise",
+"ref": "Could you say that again more slowly?",
+"hyp": "Could you say that again more slowly?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 36,
+"voice": "M",
+"cond": "phone",
+"ref": "Could you say that again more slowly?",
+"hyp": "Could you say that again more slowly?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 37,
+"voice": "F",
+"cond": "clean",
+"ref": "Okay, see you tomorrow.",
+"hyp": "Okay, see you tomorrow.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 37,
+"voice": "F",
+"cond": "noise",
+"ref": "Okay, see you tomorrow.",
+"hyp": "Okay. See you tomorrow.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 37,
+"voice": "F",
+"cond": "phone",
+"ref": "Okay, see you tomorrow.",
+"hyp": "Okay. See you tomorrow.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 37,
+"voice": "M",
+"cond": "clean",
+"ref": "Okay, see you tomorrow.",
+"hyp": "Okay, see you tomorrow.",
+"emotions": [],
+"sounds": [
+"breath"
+]
+},
+{
+"language": "English",
+"line": 37,
+"voice": "M",
+"cond": "noise",
+"ref": "Okay, see you tomorrow.",
+"hyp": "Okay, see you tomorrow.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 37,
+"voice": "M",
+"cond": "phone",
+"ref": "Okay, see you tomorrow.",
+"hyp": "Okay. See you tomorrow.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "English",
+"line": 38,
+"voice": "F",
+"cond": "clean",
+"ref": "Good night.",
+"hyp": "Good night.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 38,
+"voice": "F",
+"cond": "noise",
+"ref": "Good night.",
+"hyp": "Good night.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 38,
+"voice": "F",
+"cond": "phone",
+"ref": "Good night.",
+"hyp": "Good night.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 38,
+"voice": "M",
+"cond": "clean",
+"ref": "Good night.",
+"hyp": "Good night.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 38,
+"voice": "M",
+"cond": "noise",
+"ref": "Good night.",
+"hyp": "Good night.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 38,
+"voice": "M",
+"cond": "phone",
+"ref": "Good night.",
+"hyp": "Good night.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "English",
+"line": 39,
+"voice": "F",
+"cond": "clean",
+"ref": "Hey, are you there?",
+"hyp": "Hey, are you there?",
+"emotions": [
+"Excitement"
+],
+"sounds": []
+},
+{
+"language": "English",
+"line": 39,
+"voice": "F",
+"cond": "noise",
+"ref": "Hey, are you there?",
+"hyp": "Hey, are you there?",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 39,
+"voice": "F",
+"cond": "phone",
+"ref": "Hey, are you there?",
+"hyp": "Hey, are you there?",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 39,
+"voice": "M",
+"cond": "clean",
+"ref": "Hey, are you there?",
+"hyp": "Hey, are you there?",
+"emotions": [],
+"sounds": [
+"breath"
+]
+},
+{
+"language": "English",
+"line": 39,
+"voice": "M",
+"cond": "noise",
+"ref": "Hey, are you there?",
+"hyp": "Hey, are you there?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "English",
+"line": 39,
+"voice": "M",
+"cond": "phone",
+"ref": "Hey, are you there?",
+"hyp": "Hey, are you there?",
+"emotions": [
+"Surprised"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 0,
+"voice": "F",
+"cond": "clean",
+"ref": "Che ore sono?",
+"hyp": "Che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 0,
+"voice": "F",
+"cond": "noise",
+"ref": "Che ore sono?",
+"hyp": "Che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 0,
+"voice": "F",
+"cond": "phone",
+"ref": "Che ore sono?",
+"hyp": "Che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 0,
+"voice": "M",
+"cond": "clean",
+"ref": "Che ore sono?",
+"hyp": "Che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 0,
+"voice": "M",
+"cond": "noise",
+"ref": "Che ore sono?",
+"hyp": "Che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 0,
+"voice": "M",
+"cond": "phone",
+"ref": "Che ore sono?",
+"hyp": "Che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 1,
+"voice": "F",
+"cond": "clean",
+"ref": "Senti, mi sai dire che ore sono?",
+"hyp": "Senti, mi sai dire che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 1,
+"voice": "F",
+"cond": "noise",
+"ref": "Senti, mi sai dire che ore sono?",
+"hyp": "Senti, mi sai dire che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 1,
+"voice": "F",
+"cond": "phone",
+"ref": "Senti, mi sai dire che ore sono?",
+"hyp": "Senti, mi sai dire che ore sono?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 1,
+"voice": "M",
+"cond": "clean",
+"ref": "Senti, mi sai dire che ore sono?",
+"hyp": "Senti, mi sai dire che ore sono?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 1,
+"voice": "M",
+"cond": "noise",
+"ref": "Senti, mi sai dire che ore sono?",
+"hyp": "Senti, mi sai dire che ore sono?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 1,
+"voice": "M",
+"cond": "phone",
+"ref": "Senti, mi sai dire che ore sono?",
+"hyp": "Senti, mi sai dire che ore sono?",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 2,
+"voice": "F",
+"cond": "clean",
+"ref": "Che giorno è oggi?",
+"hyp": "Che giorno è oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 2,
+"voice": "F",
+"cond": "noise",
+"ref": "Che giorno è oggi?",
+"hyp": "Che giorno è oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 2,
+"voice": "F",
+"cond": "phone",
+"ref": "Che giorno è oggi?",
+"hyp": "Che giorno è oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 2,
+"voice": "M",
+"cond": "clean",
+"ref": "Che giorno è oggi?",
+"hyp": "Che giorno è oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 2,
+"voice": "M",
+"cond": "noise",
+"ref": "Che giorno è oggi?",
+"hyp": "Che giorno è oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 2,
+"voice": "M",
+"cond": "phone",
+"ref": "Che giorno è oggi?",
+"hyp": "Che giorno è oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 3,
+"voice": "F",
+"cond": "clean",
+"ref": "Quanto manca a Natale?",
+"hyp": "Quanto manca a Natale?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 3,
+"voice": "F",
+"cond": "noise",
+"ref": "Quanto manca a Natale?",
+"hyp": "Quanto manca a Natale?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 3,
+"voice": "F",
+"cond": "phone",
+"ref": "Quanto manca a Natale?",
+"hyp": "Quanto manca a Natale?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 3,
+"voice": "M",
+"cond": "clean",
+"ref": "Quanto manca a Natale?",
+"hyp": "Quanto manca a Natale?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 3,
+"voice": "M",
+"cond": "noise",
+"ref": "Quanto manca a Natale?",
+"hyp": "Quanto manca a Natale?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 3,
+"voice": "M",
+"cond": "phone",
+"ref": "Quanto manca a Natale?",
+"hyp": "Quanto manca a Natale?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 4,
+"voice": "F",
+"cond": "clean",
+"ref": "Che tempo fa domani?",
+"hyp": "Che tempo fa domani?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 4,
+"voice": "F",
+"cond": "noise",
+"ref": "Che tempo fa domani?",
+"hyp": "Che tempo fa domani?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 4,
+"voice": "F",
+"cond": "phone",
+"ref": "Che tempo fa domani?",
+"hyp": "Che tempo fa domani?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 4,
+"voice": "M",
+"cond": "clean",
+"ref": "Che tempo fa domani?",
+"hyp": "Che tempo fa domani?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 4,
+"voice": "M",
+"cond": "noise",
+"ref": "Che tempo fa domani?",
+"hyp": "Che tempo fa domani?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 4,
+"voice": "M",
+"cond": "phone",
+"ref": "Che tempo fa domani?",
+"hyp": "Che tempo fa domani?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 5,
+"voice": "F",
+"cond": "clean",
+"ref": "Mi consigli un film per stasera?",
+"hyp": "Mi consigli un film per stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 5,
+"voice": "F",
+"cond": "noise",
+"ref": "Mi consigli un film per stasera?",
+"hyp": "Mi consigli un film per stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 5,
+"voice": "F",
+"cond": "phone",
+"ref": "Mi consigli un film per stasera?",
+"hyp": "Mi consigli un film per stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 5,
+"voice": "M",
+"cond": "clean",
+"ref": "Mi consigli un film per stasera?",
+"hyp": "Mi consigli un film per stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 5,
+"voice": "M",
+"cond": "noise",
+"ref": "Mi consigli un film per stasera?",
+"hyp": "Mi consigli un film per stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 5,
+"voice": "M",
+"cond": "phone",
+"ref": "Mi consigli un film per stasera?",
+"hyp": "Mi consigli un film per stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 6,
+"voice": "F",
+"cond": "clean",
+"ref": "Che cosa cucino per cena?",
+"hyp": "Che cosa cucino per cena?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 6,
+"voice": "F",
+"cond": "noise",
+"ref": "Che cosa cucino per cena?",
+"hyp": "Che cosa cucino per cena?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 6,
+"voice": "F",
+"cond": "phone",
+"ref": "Che cosa cucino per cena?",
+"hyp": "Che cosa cucino per cena?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 6,
+"voice": "M",
+"cond": "clean",
+"ref": "Che cosa cucino per cena?",
+"hyp": "Che cosa cucino per cena?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 6,
+"voice": "M",
+"cond": "noise",
+"ref": "Che cosa cucino per cena?",
+"hyp": "Che cosa cucino per cena?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 6,
+"voice": "M",
+"cond": "phone",
+"ref": "Che cosa cucino per cena?",
+"hyp": "Che cosa cucino per cena?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 7,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"hyp": "Ho del riso e dei piselli, cosa ci faccio?",
+"emotions": [
+"Annoyed"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 7,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"hyp": "Ho del riso e dei piselli, cosa ci faccio?",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 7,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"hyp": "Ho del riso e dei piselli, cosa ci faccio?",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 7,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"hyp": "Ho del riso e dei piselli, cosa ci faccio?",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 7,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"hyp": "Ho del riso e dei piselli, cosa ci faccio?",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 7,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"hyp": "Ho del riso e dei piselli, cosa ci faccio?",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 8,
+"voice": "F",
+"cond": "clean",
+"ref": "Come stai oggi?",
+"hyp": "Come stai oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 8,
+"voice": "F",
+"cond": "noise",
+"ref": "Come stai oggi?",
+"hyp": "Come stai oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 8,
+"voice": "F",
+"cond": "phone",
+"ref": "Come stai oggi?",
+"hyp": "Come stai oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 8,
+"voice": "M",
+"cond": "clean",
+"ref": "Come stai oggi?",
+"hyp": "Come stai oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 8,
+"voice": "M",
+"cond": "noise",
+"ref": "Come stai oggi?",
+"hyp": "Come stai oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 8,
+"voice": "M",
+"cond": "phone",
+"ref": "Come stai oggi?",
+"hyp": "Come stai oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 9,
+"voice": "F",
+"cond": "clean",
+"ref": "Che cosa fai di bello stasera?",
+"hyp": "Che cosa fai di bello stasera?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 9,
+"voice": "F",
+"cond": "noise",
+"ref": "Che cosa fai di bello stasera?",
+"hyp": "Che cosa fai di bello stasera?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 9,
+"voice": "F",
+"cond": "phone",
+"ref": "Che cosa fai di bello stasera?",
+"hyp": "Che cosa fai di bello stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 9,
+"voice": "M",
+"cond": "clean",
+"ref": "Che cosa fai di bello stasera?",
+"hyp": "Che cosa fai di bello stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 9,
+"voice": "M",
+"cond": "noise",
+"ref": "Che cosa fai di bello stasera?",
+"hyp": "Che cosa fai di bello stasera?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 9,
+"voice": "M",
+"cond": "phone",
+"ref": "Che cosa fai di bello stasera?",
+"hyp": "Che cosa fai di bello stasera?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 10,
+"voice": "F",
+"cond": "clean",
+"ref": "Hai sentito che freddo oggi?",
+"hyp": "Hai sentito che freddo oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 10,
+"voice": "F",
+"cond": "noise",
+"ref": "Hai sentito che freddo oggi?",
+"hyp": "Hai sentito che è freddo oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 10,
+"voice": "F",
+"cond": "phone",
+"ref": "Hai sentito che freddo oggi?",
+"hyp": "Hai sentito che freddo oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 10,
+"voice": "M",
+"cond": "clean",
+"ref": "Hai sentito che freddo oggi?",
+"hyp": "Hai sentito che freddo oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 10,
+"voice": "M",
+"cond": "noise",
+"ref": "Hai sentito che freddo oggi?",
+"hyp": "Hai sentito che freddo oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 10,
+"voice": "M",
+"cond": "phone",
+"ref": "Hai sentito che freddo oggi?",
+"hyp": "Hai sentito che freddo oggi?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 11,
+"voice": "F",
+"cond": "clean",
+"ref": "Raccontami una barzelletta.",
+"hyp": "raccontami una barzelletta.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 11,
+"voice": "F",
+"cond": "noise",
+"ref": "Raccontami una barzelletta.",
+"hyp": "raccontami una barzelletta",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 11,
+"voice": "F",
+"cond": "phone",
+"ref": "Raccontami una barzelletta.",
+"hyp": "raccontami una barzelletta.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 11,
+"voice": "M",
+"cond": "clean",
+"ref": "Raccontami una barzelletta.",
+"hyp": "raccontami una barzelletta.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 11,
+"voice": "M",
+"cond": "noise",
+"ref": "Raccontami una barzelletta.",
+"hyp": "raccontami una barzelletta",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 11,
+"voice": "M",
+"cond": "phone",
+"ref": "Raccontami una barzelletta.",
+"hyp": "raccontami una barzelletta",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 12,
+"voice": "F",
+"cond": "clean",
+"ref": "Raccontami una favola per bambini.",
+"hyp": "raccontami una favola per bambini",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 12,
+"voice": "F",
+"cond": "noise",
+"ref": "Raccontami una favola per bambini.",
+"hyp": "raccontami una favola per bambini",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 12,
+"voice": "F",
+"cond": "phone",
+"ref": "Raccontami una favola per bambini.",
+"hyp": "raccontami una favola per bambini",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 12,
+"voice": "M",
+"cond": "clean",
+"ref": "Raccontami una favola per bambini.",
+"hyp": "raccontami una favola per bambini",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 12,
+"voice": "M",
+"cond": "noise",
+"ref": "Raccontami una favola per bambini.",
+"hyp": "raccontami una favola per bambini",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 12,
+"voice": "M",
+"cond": "phone",
+"ref": "Raccontami una favola per bambini.",
+"hyp": "raccontami una favola per bambini",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 13,
+"voice": "F",
+"cond": "clean",
+"ref": "Come si dice ciao in inglese?",
+"hyp": "Come si dice ciao in inglese?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 13,
+"voice": "F",
+"cond": "noise",
+"ref": "Come si dice ciao in inglese?",
+"hyp": "Come si dice ciao in inglese?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 13,
+"voice": "F",
+"cond": "phone",
+"ref": "Come si dice ciao in inglese?",
+"hyp": "Come si dice ciao in inglese?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 13,
+"voice": "M",
+"cond": "clean",
+"ref": "Come si dice ciao in inglese?",
+"hyp": "Come si dice ciao in inglese?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 13,
+"voice": "M",
+"cond": "noise",
+"ref": "Come si dice ciao in inglese?",
+"hyp": "Come si dice ciao in inglese?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 13,
+"voice": "M",
+"cond": "phone",
+"ref": "Come si dice ciao in inglese?",
+"hyp": "Come si dice ciao in inglese?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 14,
+"voice": "F",
+"cond": "clean",
+"ref": "Quanti anni hai?",
+"hyp": "Quanti anni hai?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 14,
+"voice": "F",
+"cond": "noise",
+"ref": "Quanti anni hai?",
+"hyp": "Quanti anni hai?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 14,
+"voice": "F",
+"cond": "phone",
+"ref": "Quanti anni hai?",
+"hyp": "Quanti anni hai?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 14,
+"voice": "M",
+"cond": "clean",
+"ref": "Quanti anni hai?",
+"hyp": "Quanti anni hai?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 14,
+"voice": "M",
+"cond": "noise",
+"ref": "Quanti anni hai?",
+"hyp": "Quanti anni hai?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 14,
+"voice": "M",
+"cond": "phone",
+"ref": "Quanti anni hai?",
+"hyp": "Quanti anni hai?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 15,
+"voice": "F",
+"cond": "clean",
+"ref": "Come ti chiami?",
+"hyp": "Come ti chiami?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 15,
+"voice": "F",
+"cond": "noise",
+"ref": "Come ti chiami?",
+"hyp": "Come ti chiami?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 15,
+"voice": "F",
+"cond": "phone",
+"ref": "Come ti chiami?",
+"hyp": "Come ti chiami?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 15,
+"voice": "M",
+"cond": "clean",
+"ref": "Come ti chiami?",
+"hyp": "Come ti chiami?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 15,
+"voice": "M",
+"cond": "noise",
+"ref": "Come ti chiami?",
+"hyp": "Come ti chiami?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 15,
+"voice": "M",
+"cond": "phone",
+"ref": "Come ti chiami?",
+"hyp": "Come ti chiami?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 16,
+"voice": "F",
+"cond": "clean",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"hyp": "Ti ricordi cosa ti ho detto ieri?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 16,
+"voice": "F",
+"cond": "noise",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"hyp": "Ti ricordi cosa ti ho detto ieri?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 16,
+"voice": "F",
+"cond": "phone",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"hyp": "Ti ricordi cosa ti ho detto ieri?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 16,
+"voice": "M",
+"cond": "clean",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"hyp": "Ti ricordi cosa ti ho detto ieri?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 16,
+"voice": "M",
+"cond": "noise",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"hyp": "Ti ricordi cosa ti ho detto ieri?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 16,
+"voice": "M",
+"cond": "phone",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"hyp": "Ti ricordi cosa ti ho detto ieri?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 17,
+"voice": "F",
+"cond": "clean",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"hyp": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 17,
+"voice": "F",
+"cond": "noise",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"hyp": "Sono stanco morto. Oggi è stata una giornata lunghissima.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 17,
+"voice": "F",
+"cond": "phone",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"hyp": "Sono stanco morto. Oggi è stata una giornata lunghissima.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 17,
+"voice": "M",
+"cond": "clean",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"hyp": "Sono stanco morto. Oggi è stata una giornata lunghissima.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 17,
+"voice": "M",
+"cond": "noise",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"hyp": "Sono stanco morto. Oggi è stata una giornata lunghissima.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 17,
+"voice": "M",
+"cond": "phone",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"hyp": "Sono stanco morto. Oggi è stata una giornata lunghissima.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 18,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho litigato con mia sorella.",
+"hyp": "Ho litigato con mia sorella.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 18,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho litigato con mia sorella.",
+"hyp": "Ho litigato con mia sorella.",
+"emotions": [
+"Annoyed"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 18,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho litigato con mia sorella.",
+"hyp": "Ho litigato con mia sorella.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 18,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho litigato con mia sorella.",
+"hyp": "Ho litigato con mia sorella.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 18,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho litigato con mia sorella.",
+"hyp": "Ho litigato con mia sorella.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 18,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho litigato con mia sorella.",
+"hyp": "Ho litigato con mia sorella.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 19,
+"voice": "F",
+"cond": "clean",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"hyp": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 19,
+"voice": "F",
+"cond": "noise",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"hyp": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 19,
+"voice": "F",
+"cond": "phone",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"hyp": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 19,
+"voice": "M",
+"cond": "clean",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"hyp": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 19,
+"voice": "M",
+"cond": "noise",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"hyp": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 19,
+"voice": "M",
+"cond": "phone",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"hyp": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 20,
+"voice": "F",
+"cond": "clean",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"hyp": "Domani ho un colloquio di lavoro e sono agitato.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 20,
+"voice": "F",
+"cond": "noise",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"hyp": "Domani ho un colloquio di lavoro e sono agitato.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 20,
+"voice": "F",
+"cond": "phone",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"hyp": "Domani ho un colloquio di lavoro e sono agitato.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 20,
+"voice": "M",
+"cond": "clean",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"hyp": "Domani ho un colloquio di lavoro e sono agitato.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 20,
+"voice": "M",
+"cond": "noise",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"hyp": "Domani ho un colloquio di lavoro e sono agitato.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 20,
+"voice": "M",
+"cond": "phone",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"hyp": "Domani ho un colloquio di lavoro e sono agitato.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 21,
+"voice": "F",
+"cond": "clean",
+"ref": "Il gatto ha rovesciato il vaso dei fiori.",
+"hyp": "Il gatto ha rovesciato il vaso dei fiori.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 21,
+"voice": "F",
+"cond": "noise",
+"ref": "Il gatto ha rovesciato il vaso dei fiori.",
+"hyp": "Il gatto ha rovesciato il vaso dei fiori.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 21,
+"voice": "F",
+"cond": "phone",
+"ref": "Il gatto ha rovesciato il vaso dei fiori.",
+"hyp": "Il gatto ha rovesciato il vaso dei fiori.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 21,
+"voice": "M",
+"cond": "clean",
+"ref": "Il gatto ha rovesciato il vaso dei fiori.",
+"hyp": "Il gatto ha rovesciato il vaso dei fiori.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 21,
+"voice": "M",
+"cond": "noise",
+"ref": "Il gatto ha rovesciato il vaso dei fiori.",
+"hyp": "Il gatto ha rovesciato il vaso dei fiori.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 21,
+"voice": "M",
+"cond": "phone",
+"ref": "Il gatto ha rovesciato il vaso dei fiori.",
+"hyp": "Il gatto ha rovesciato il vaso dei fiori.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 22,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho perso le chiavi di casa.",
+"hyp": "Ho perso le chiavi di casa.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 22,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho perso le chiavi di casa.",
+"hyp": "Ho perso le chiavi di casa.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 22,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho perso le chiavi di casa.",
+"hyp": "Ho perso le chiavi di casa.",
+"emotions": [
+"Annoyed"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 22,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho perso le chiavi di casa.",
+"hyp": "Ho perso le chiavi di casa.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 22,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho perso le chiavi di casa.",
+"hyp": "Ho perso le chiavi di casa.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 22,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho perso le chiavi di casa.",
+"hyp": "Ho perso le chiavi di casa.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 23,
+"voice": "F",
+"cond": "clean",
+"ref": "Mi sono dimenticato il compleanno di mia madre.",
+"hyp": "Mi sono dimenticato il compleanno di mia madre.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 23,
+"voice": "F",
+"cond": "noise",
+"ref": "Mi sono dimenticato il compleanno di mia madre.",
+"hyp": "Mi sono dimenticato il compleanno di mia madre.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 23,
+"voice": "F",
+"cond": "phone",
+"ref": "Mi sono dimenticato il compleanno di mia madre.",
+"hyp": "Mi sono dimenticato il compleanno di mia madre.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 23,
+"voice": "M",
+"cond": "clean",
+"ref": "Mi sono dimenticato il compleanno di mia madre.",
+"hyp": "Mi sono dimenticato il compleanno di mia madre.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 23,
+"voice": "M",
+"cond": "noise",
+"ref": "Mi sono dimenticato il compleanno di mia madre.",
+"hyp": "Mi sono dimenticato il compleanno di mia madre.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 23,
+"voice": "M",
+"cond": "phone",
+"ref": "Mi sono dimenticato il compleanno di mia madre.",
+"hyp": "Mi sono dimenticato il compleanno di mia madre.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 24,
+"voice": "F",
+"cond": "clean",
+"ref": "Quanto tempo devo cuocere la pasta?",
+"hyp": "Quanto tempo devo cuocere la pasta?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 24,
+"voice": "F",
+"cond": "noise",
+"ref": "Quanto tempo devo cuocere la pasta?",
+"hyp": "Quanto tempo devo cuocere la pasta?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 24,
+"voice": "F",
+"cond": "phone",
+"ref": "Quanto tempo devo cuocere la pasta?",
+"hyp": "Quanto tempo devo cuocere la pasta?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 24,
+"voice": "M",
+"cond": "clean",
+"ref": "Quanto tempo devo cuocere la pasta?",
+"hyp": "Quanto tempo devo cuocere la pasta?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 24,
+"voice": "M",
+"cond": "noise",
+"ref": "Quanto tempo devo cuocere la pasta?",
+"hyp": "Quanto tempo devo cuocere la pasta?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 24,
+"voice": "M",
+"cond": "phone",
+"ref": "Quanto tempo devo cuocere la pasta?",
+"hyp": "Quanto tempo devo cuocere la pasta?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 25,
+"voice": "F",
+"cond": "clean",
+"ref": "Quante uova servono per la carbonara?",
+"hyp": "Quanti uova servono per la carbonara?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 25,
+"voice": "F",
+"cond": "noise",
+"ref": "Quante uova servono per la carbonara?",
+"hyp": "Quanti uova servono per la carbonara?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 25,
+"voice": "F",
+"cond": "phone",
+"ref": "Quante uova servono per la carbonara?",
+"hyp": "Quanti uova servono per la carbonara?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 25,
+"voice": "M",
+"cond": "clean",
+"ref": "Quante uova servono per la carbonara?",
+"hyp": "Quante uova servono per la carbonara?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 25,
+"voice": "M",
+"cond": "noise",
+"ref": "Quante uova servono per la carbonara?",
+"hyp": "Quante uova servono per la carbonara?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 25,
+"voice": "M",
+"cond": "phone",
+"ref": "Quante uova servono per la carbonara?",
+"hyp": "Quante uova servono per la carbonara?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 26,
+"voice": "F",
+"cond": "clean",
+"ref": "Si può congelare il pane?",
+"hyp": "Si può congelare il pane?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 26,
+"voice": "F",
+"cond": "noise",
+"ref": "Si può congelare il pane?",
+"hyp": "Si può congelare il pane?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 26,
+"voice": "F",
+"cond": "phone",
+"ref": "Si può congelare il pane?",
+"hyp": "Si può congelare il pane?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 26,
+"voice": "M",
+"cond": "clean",
+"ref": "Si può congelare il pane?",
+"hyp": "Si può congelare il pane?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 26,
+"voice": "M",
+"cond": "noise",
+"ref": "Si può congelare il pane?",
+"hyp": "Si può congelare il pane?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 26,
+"voice": "M",
+"cond": "phone",
+"ref": "Si può congelare il pane?",
+"hyp": "Si può congelare il pane?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 27,
+"voice": "F",
+"cond": "clean",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"hyp": "Che differenza c'è tra un rospo e una rana?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 27,
+"voice": "F",
+"cond": "noise",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"hyp": "Che differenza c'è tra un rosso e una rana?",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 27,
+"voice": "F",
+"cond": "phone",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"hyp": "Che differenza c'è tra un rospo e una rana?",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 27,
+"voice": "M",
+"cond": "clean",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"hyp": "Che differenza c'è tra un rospo e una rana?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 27,
+"voice": "M",
+"cond": "noise",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"hyp": "Che differenza c'è tra un rospo e una rana?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 27,
+"voice": "M",
+"cond": "phone",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"hyp": "Che differenza c'è tra un rospo e una rana?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 28,
+"voice": "F",
+"cond": "clean",
+"ref": "Perché il cielo è azzurro?",
+"hyp": "Perché il cielo è azzurro?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 28,
+"voice": "F",
+"cond": "noise",
+"ref": "Perché il cielo è azzurro?",
+"hyp": "Perché il cielo è azzurro?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 28,
+"voice": "F",
+"cond": "phone",
+"ref": "Perché il cielo è azzurro?",
+"hyp": "Perché il cielo è azzurro?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 28,
+"voice": "M",
+"cond": "clean",
+"ref": "Perché il cielo è azzurro?",
+"hyp": "Perché il cielo è azzurro?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 28,
+"voice": "M",
+"cond": "noise",
+"ref": "Perché il cielo è azzurro?",
+"hyp": "Perché il cielo è azzurro?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 28,
+"voice": "M",
+"cond": "phone",
+"ref": "Perché il cielo è azzurro?",
+"hyp": "Perché il cielo è azzurro?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 29,
+"voice": "F",
+"cond": "clean",
+"ref": "Quanto dista la Luna dalla Terra?",
+"hyp": "Quanto dista la luna dalla terra?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 29,
+"voice": "F",
+"cond": "noise",
+"ref": "Quanto dista la Luna dalla Terra?",
+"hyp": "Quanto dista la luna dalla Terra?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 29,
+"voice": "F",
+"cond": "phone",
+"ref": "Quanto dista la Luna dalla Terra?",
+"hyp": "Quanto dista la luna dalla Terra?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 29,
+"voice": "M",
+"cond": "clean",
+"ref": "Quanto dista la Luna dalla Terra?",
+"hyp": "Quanto dista la luna dalla terra?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 29,
+"voice": "M",
+"cond": "noise",
+"ref": "Quanto dista la Luna dalla Terra?",
+"hyp": "Quanto dista la luna dalla terra?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 29,
+"voice": "M",
+"cond": "phone",
+"ref": "Quanto dista la Luna dalla Terra?",
+"hyp": "Quanto dista la luna dalla terra?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 30,
+"voice": "F",
+"cond": "clean",
+"ref": "Chi ha dipinto la Gioconda?",
+"hyp": "Chi ha dipinto la Gioconda?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 30,
+"voice": "F",
+"cond": "noise",
+"ref": "Chi ha dipinto la Gioconda?",
+"hyp": "Chi ha dipinto la Gioconda?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 30,
+"voice": "F",
+"cond": "phone",
+"ref": "Chi ha dipinto la Gioconda?",
+"hyp": "che ha dipinto la Gioconda",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 30,
+"voice": "M",
+"cond": "clean",
+"ref": "Chi ha dipinto la Gioconda?",
+"hyp": "Chi ha dipinto la Gioconda?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 30,
+"voice": "M",
+"cond": "noise",
+"ref": "Chi ha dipinto la Gioconda?",
+"hyp": "Chi ha dipinto la Gioconda?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 30,
+"voice": "M",
+"cond": "phone",
+"ref": "Chi ha dipinto la Gioconda?",
+"hyp": "Chi ha dipinto la Gioconda?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 31,
+"voice": "F",
+"cond": "clean",
+"ref": "Qual è la capitale dell'Australia?",
+"hyp": "Qual è la capitale dell'Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 31,
+"voice": "F",
+"cond": "noise",
+"ref": "Qual è la capitale dell'Australia?",
+"hyp": "Qual è la capitale dell'Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 31,
+"voice": "F",
+"cond": "phone",
+"ref": "Qual è la capitale dell'Australia?",
+"hyp": "Qual è la capitale dell'Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 31,
+"voice": "M",
+"cond": "clean",
+"ref": "Qual è la capitale dell'Australia?",
+"hyp": "Qual è la capitale dell'Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 31,
+"voice": "M",
+"cond": "noise",
+"ref": "Qual è la capitale dell'Australia?",
+"hyp": "Qual è la capitale dell'Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 31,
+"voice": "M",
+"cond": "phone",
+"ref": "Qual è la capitale dell'Australia?",
+"hyp": "Qual è la capitale dell'Australia?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 32,
+"voice": "F",
+"cond": "clean",
+"ref": "Mi aiuti a scrivere un messaggio per un'amica?",
+"hyp": "Mi aiuti a scrivere un messaggio per un'amica?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 32,
+"voice": "F",
+"cond": "noise",
+"ref": "Mi aiuti a scrivere un messaggio per un'amica?",
+"hyp": "Mi aiuti a scrivere un messaggio per un'amica?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 32,
+"voice": "F",
+"cond": "phone",
+"ref": "Mi aiuti a scrivere un messaggio per un'amica?",
+"hyp": "Mi aiuti a scrivere un messaggio per un'amica?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 32,
+"voice": "M",
+"cond": "clean",
+"ref": "Mi aiuti a scrivere un messaggio per un'amica?",
+"hyp": "Mi aiuti a scrivere un messaggio per un'amica?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 32,
+"voice": "M",
+"cond": "noise",
+"ref": "Mi aiuti a scrivere un messaggio per un'amica?",
+"hyp": "Mi aiuti a scrivere un messaggio per un'amica?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 32,
+"voice": "M",
+"cond": "phone",
+"ref": "Mi aiuti a scrivere un messaggio per un'amica?",
+"hyp": "Mi aiuti a scrivere un messaggio per un'amica?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 33,
+"voice": "F",
+"cond": "clean",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"hyp": "Devo comprare il latte, il pane e le mele.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 33,
+"voice": "F",
+"cond": "noise",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"hyp": "Devo comprare il latte, il pane e le mele.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 33,
+"voice": "F",
+"cond": "phone",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"hyp": "Devo comprare il latte, il pane e le mele.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 33,
+"voice": "M",
+"cond": "clean",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"hyp": "Devo comprare il latte, il pane e le mele.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 33,
+"voice": "M",
+"cond": "noise",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"hyp": "Devo comprare il latte, il pane e le mele.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 33,
+"voice": "M",
+"cond": "phone",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"hyp": "Devo comprare il latte, il pane e le mele.",
+"emotions": [],
+"sounds": [
+"pause_medium",
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 34,
+"voice": "F",
+"cond": "clean",
+"ref": "Ricordami di chiamare il dentista.",
+"hyp": "ricordami di chiamare il dentista",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 34,
+"voice": "F",
+"cond": "noise",
+"ref": "Ricordami di chiamare il dentista.",
+"hyp": "ricordami di chiamare il dentista",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 34,
+"voice": "F",
+"cond": "phone",
+"ref": "Ricordami di chiamare il dentista.",
+"hyp": "Ricordami di chiamare il dentista.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 34,
+"voice": "M",
+"cond": "clean",
+"ref": "Ricordami di chiamare il dentista.",
+"hyp": "ricordami di chiamare il dentista",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 34,
+"voice": "M",
+"cond": "noise",
+"ref": "Ricordami di chiamare il dentista.",
+"hyp": "ricordami di chiamare il dentista",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 34,
+"voice": "M",
+"cond": "phone",
+"ref": "Ricordami di chiamare il dentista.",
+"hyp": "ricordami di chiamare il dentista",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 35,
+"voice": "F",
+"cond": "clean",
+"ref": "Stasera vado al cinema con Giulia.",
+"hyp": "Stasera vado al cinema con Giulia.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 35,
+"voice": "F",
+"cond": "noise",
+"ref": "Stasera vado al cinema con Giulia.",
+"hyp": "Stasera vado al cinema con Giulia.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 35,
+"voice": "F",
+"cond": "phone",
+"ref": "Stasera vado al cinema con Giulia.",
+"hyp": "Stasera vado al cinema con Giulia.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 35,
+"voice": "M",
+"cond": "clean",
+"ref": "Stasera vado al cinema con Giulia.",
+"hyp": "Stasera vado al cinema con Giulia.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 35,
+"voice": "M",
+"cond": "noise",
+"ref": "Stasera vado al cinema con Giulia.",
+"hyp": "Stasera vado al cinema con Giulia.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 35,
+"voice": "M",
+"cond": "phone",
+"ref": "Stasera vado al cinema con Giulia.",
+"hyp": "Stasera vado al cinema con Giulia.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 36,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho fatto una torta di mele, è venuta buonissima.",
+"hyp": "Ho fatto una torta di mele, è venuta buonissima.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 36,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho fatto una torta di mele, è venuta buonissima.",
+"hyp": "Ho fatto una torta di mele, è venuta buonissima.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 36,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho fatto una torta di mele, è venuta buonissima.",
+"hyp": "Ho fatto una torta di mele, è venuta buonissima.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 36,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho fatto una torta di mele, è venuta buonissima.",
+"hyp": "Ho fatto una torta di mele, è venuta buonissima.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 36,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho fatto una torta di mele, è venuta buonissima.",
+"hyp": "Ho fatto una torta di mele, è venuta buonissima.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 36,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho fatto una torta di mele, è venuta buonissima.",
+"hyp": "Ho fatto una torta di mele, è venuta buonissima.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 37,
+"voice": "F",
+"cond": "clean",
+"ref": "Mio figlio ha preso dieci in matematica.",
+"hyp": "Mio figlio ha preso dieci in matematica.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 37,
+"voice": "F",
+"cond": "noise",
+"ref": "Mio figlio ha preso dieci in matematica.",
+"hyp": "Mio figlio ha preso 10 in matematica.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 37,
+"voice": "F",
+"cond": "phone",
+"ref": "Mio figlio ha preso dieci in matematica.",
+"hyp": "Mio figlio ha preso 10 in matematica.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 37,
+"voice": "M",
+"cond": "clean",
+"ref": "Mio figlio ha preso dieci in matematica.",
+"hyp": "Mio figlio ha preso dieci in matematica.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 37,
+"voice": "M",
+"cond": "noise",
+"ref": "Mio figlio ha preso dieci in matematica.",
+"hyp": "Mio figlio ha preso 10 in matematica.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 37,
+"voice": "M",
+"cond": "phone",
+"ref": "Mio figlio ha preso dieci in matematica.",
+"hyp": "Mio figlio ha preso 10 in matematica.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 38,
+"voice": "F",
+"cond": "clean",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"hyp": "Abbiamo adottato un cane, si chiama Briciola.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 38,
+"voice": "F",
+"cond": "noise",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"hyp": "Abbiamo adottato un cane. Si chiama Briciola.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 38,
+"voice": "F",
+"cond": "phone",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"hyp": "Abbiamo adottato un cane. Si chiama Briciola.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 38,
+"voice": "M",
+"cond": "clean",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"hyp": "Abbiamo adottato un cane, si chiama Briciola.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 38,
+"voice": "M",
+"cond": "noise",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"hyp": "Abbiamo adottato un cane. Si chiama Briciola.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 38,
+"voice": "M",
+"cond": "phone",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"hyp": "Abbiamo adottato un cane. Si chiama Briciola.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 39,
+"voice": "F",
+"cond": "clean",
+"ref": "Sto pensando di cambiare lavoro.",
+"hyp": "Sto pensando di cambiare lavoro.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 39,
+"voice": "F",
+"cond": "noise",
+"ref": "Sto pensando di cambiare lavoro.",
+"hyp": "Sto pensando di cambiare lavoro.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 39,
+"voice": "F",
+"cond": "phone",
+"ref": "Sto pensando di cambiare lavoro.",
+"hyp": "Sto pensando di cambiare lavoro.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 39,
+"voice": "M",
+"cond": "clean",
+"ref": "Sto pensando di cambiare lavoro.",
+"hyp": "Sto pensando di cambiare lavoro.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 39,
+"voice": "M",
+"cond": "noise",
+"ref": "Sto pensando di cambiare lavoro.",
+"hyp": "Sto pensando di cambiare lavoro.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 39,
+"voice": "M",
+"cond": "phone",
+"ref": "Sto pensando di cambiare lavoro.",
+"hyp": "Sto pensando di cambiare lavoro.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 40,
+"voice": "F",
+"cond": "clean",
+"ref": "Non riesco a dormire.",
+"hyp": "Non riesco a dormire.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 40,
+"voice": "F",
+"cond": "noise",
+"ref": "Non riesco a dormire.",
+"hyp": "Non riesco a dormire.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 40,
+"voice": "F",
+"cond": "phone",
+"ref": "Non riesco a dormire.",
+"hyp": "Non riesco a dormire.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 40,
+"voice": "M",
+"cond": "clean",
+"ref": "Non riesco a dormire.",
+"hyp": "Non riesco a dormire.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 40,
+"voice": "M",
+"cond": "noise",
+"ref": "Non riesco a dormire.",
+"hyp": "Non riesco a dormire.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 40,
+"voice": "M",
+"cond": "phone",
+"ref": "Non riesco a dormire.",
+"hyp": "Non riesco a dormire.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 41,
+"voice": "F",
+"cond": "clean",
+"ref": "Mi annoio, parlami di qualcosa.",
+"hyp": "Mi annoio, parlami di qualcosa.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 41,
+"voice": "F",
+"cond": "noise",
+"ref": "Mi annoio, parlami di qualcosa.",
+"hyp": "Mi annoio, parlammi di qualcosa.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 41,
+"voice": "F",
+"cond": "phone",
+"ref": "Mi annoio, parlami di qualcosa.",
+"hyp": "Mi annoio, parlami di qualcosa.",
+"emotions": [
+"Annoyed"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 41,
+"voice": "M",
+"cond": "clean",
+"ref": "Mi annoio, parlami di qualcosa.",
+"hyp": "Mi annoio, parlami di qualcosa.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 41,
+"voice": "M",
+"cond": "noise",
+"ref": "Mi annoio, parlami di qualcosa.",
+"hyp": "Mi annoio, parlami di qualcosa.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 41,
+"voice": "M",
+"cond": "phone",
+"ref": "Mi annoio, parlami di qualcosa.",
+"hyp": "Mi annoio. Parlami di qualcosa.",
+"emotions": [
+"Sad"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 42,
+"voice": "F",
+"cond": "clean",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"hyp": "Secondo te, è meglio il mare o la montagna?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 42,
+"voice": "F",
+"cond": "noise",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"hyp": "Secondo te, è meglio il mare o la montagna?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 42,
+"voice": "F",
+"cond": "phone",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"hyp": "Secondo te, è meglio il mare o la montagna?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 42,
+"voice": "M",
+"cond": "clean",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"hyp": "Secondo te è meglio il mare o la montagna?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 42,
+"voice": "M",
+"cond": "noise",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"hyp": "Secondo te è meglio il mare o la montagna?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 42,
+"voice": "M",
+"cond": "phone",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"hyp": "Secondo te è meglio il mare o la montagna?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 43,
+"voice": "F",
+"cond": "clean",
+"ref": "Ti piace la musica jazz?",
+"hyp": "Ti piace la musica jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 43,
+"voice": "F",
+"cond": "noise",
+"ref": "Ti piace la musica jazz?",
+"hyp": "Ti piace la musica jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 43,
+"voice": "F",
+"cond": "phone",
+"ref": "Ti piace la musica jazz?",
+"hyp": "Ti piace la musica jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 43,
+"voice": "M",
+"cond": "clean",
+"ref": "Ti piace la musica jazz?",
+"hyp": "Ti piace la musica jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 43,
+"voice": "M",
+"cond": "noise",
+"ref": "Ti piace la musica jazz?",
+"hyp": "Ti piace la musica jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 43,
+"voice": "M",
+"cond": "phone",
+"ref": "Ti piace la musica jazz?",
+"hyp": "Ti piace la musica jazz?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 44,
+"voice": "F",
+"cond": "clean",
+"ref": "Sai cantare?",
+"hyp": "Sai cantare?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 44,
+"voice": "F",
+"cond": "noise",
+"ref": "Sai cantare?",
+"hyp": "Sai cantare?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 44,
+"voice": "F",
+"cond": "phone",
+"ref": "Sai cantare?",
+"hyp": "Sai cantare?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 44,
+"voice": "M",
+"cond": "clean",
+"ref": "Sai cantare?",
+"hyp": "Sai cantare?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 44,
+"voice": "M",
+"cond": "noise",
+"ref": "Sai cantare?",
+"hyp": "sai cantare",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 44,
+"voice": "M",
+"cond": "phone",
+"ref": "Sai cantare?",
+"hyp": "Sai cantare?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 45,
+"voice": "F",
+"cond": "clean",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"hyp": "Cosa ne pensi della pizza con l'ananas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 45,
+"voice": "F",
+"cond": "noise",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"hyp": "Cosa ne pensi della pizza con l'ananas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 45,
+"voice": "F",
+"cond": "phone",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"hyp": "Cosa ne pensi della pizza con l'ananas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 45,
+"voice": "M",
+"cond": "clean",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"hyp": "Cosa ne pensi della pizza con l'ananas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 45,
+"voice": "M",
+"cond": "noise",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"hyp": "Cosa ne pensi della pizza con l'ananas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 45,
+"voice": "M",
+"cond": "phone",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"hyp": "Cosa ne pensi della pizza con l'ananas?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 46,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho mal di testa da stamattina.",
+"hyp": "Ho mal di testa da stamattina.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 46,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho mal di testa da stamattina.",
+"hyp": "Ho mal di testa da stamattina.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 46,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho mal di testa da stamattina.",
+"hyp": "Ho mal di testa da stamattina.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 46,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho mal di testa da stamattina.",
+"hyp": "Ho mal di testa da stamattina.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 46,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho mal di testa da stamattina.",
+"hyp": "Ho mal di testa da stamattina.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 46,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho mal di testa da stamattina.",
+"hyp": "Ho mal di testa da stamattina.",
+"emotions": [
+"Sad"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 47,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"hyp": "Ho vinto 10 euro al gratta e vinci.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 47,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"hyp": "Ho vinto 10 € al gratta e vinci.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 47,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"hyp": "Ho vinto 10 € al gratta e vinci.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 47,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"hyp": "Ho vinto 10 euro al gratta e vinci.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 47,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"hyp": "Ho vinto 10 euro al gratta e vinci.",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 47,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"hyp": "Ho vinto 10 euro al gratta e vinci.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 48,
+"voice": "F",
+"cond": "clean",
+"ref": "Il treno era in ritardo di un'ora.",
+"hyp": "Il treno era in ritardo di un'ora.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 48,
+"voice": "F",
+"cond": "noise",
+"ref": "Il treno era in ritardo di un'ora.",
+"hyp": "Il treno era in ritardo di un'ora.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 48,
+"voice": "F",
+"cond": "phone",
+"ref": "Il treno era in ritardo di un'ora.",
+"hyp": "Il treno era in ritardo di un'ora.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 48,
+"voice": "M",
+"cond": "clean",
+"ref": "Il treno era in ritardo di un'ora.",
+"hyp": "Il treno era in ritardo di un'ora.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 48,
+"voice": "M",
+"cond": "noise",
+"ref": "Il treno era in ritardo di un'ora.",
+"hyp": "Il treno era in ritardo di un'ora.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 48,
+"voice": "M",
+"cond": "phone",
+"ref": "Il treno era in ritardo di un'ora.",
+"hyp": "Il treno era in ritardo di un'ora.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 49,
+"voice": "F",
+"cond": "clean",
+"ref": "Domenica andiamo dai nonni.",
+"hyp": "Domenica andiamo dai nonni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 49,
+"voice": "F",
+"cond": "noise",
+"ref": "Domenica andiamo dai nonni.",
+"hyp": "Domenica andiamo dai nonni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 49,
+"voice": "F",
+"cond": "phone",
+"ref": "Domenica andiamo dai nonni.",
+"hyp": "Domenica andiamo dai nonni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 49,
+"voice": "M",
+"cond": "clean",
+"ref": "Domenica andiamo dai nonni.",
+"hyp": "Domenica andiamo dai nonni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 49,
+"voice": "M",
+"cond": "noise",
+"ref": "Domenica andiamo dai nonni.",
+"hyp": "Domenica andiamo dai nonni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 49,
+"voice": "M",
+"cond": "phone",
+"ref": "Domenica andiamo dai nonni.",
+"hyp": "Domenica andiamo dai nonni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 50,
+"voice": "F",
+"cond": "clean",
+"ref": "Grazie, sei stata gentilissima.",
+"hyp": "Grazie, sei stata gentilissima.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 50,
+"voice": "F",
+"cond": "noise",
+"ref": "Grazie, sei stata gentilissima.",
+"hyp": "Grazie, sei stata gentilissima.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 50,
+"voice": "F",
+"cond": "phone",
+"ref": "Grazie, sei stata gentilissima.",
+"hyp": "Grazie, sei stata gentilissima.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 50,
+"voice": "M",
+"cond": "clean",
+"ref": "Grazie, sei stata gentilissima.",
+"hyp": "Grazie, sei stata gentilissima.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 50,
+"voice": "M",
+"cond": "noise",
+"ref": "Grazie, sei stata gentilissima.",
+"hyp": "Grazie, sei stata gentilissima.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 50,
+"voice": "M",
+"cond": "phone",
+"ref": "Grazie, sei stata gentilissima.",
+"hyp": "Grazie, sei stata gentilissima.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 51,
+"voice": "F",
+"cond": "clean",
+"ref": "Scusa, non ho capito.",
+"hyp": "Scusa, non ho capito.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 51,
+"voice": "F",
+"cond": "noise",
+"ref": "Scusa, non ho capito.",
+"hyp": "Scusa, non ho capito.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 51,
+"voice": "F",
+"cond": "phone",
+"ref": "Scusa, non ho capito.",
+"hyp": "Scusa, non ho capito.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 51,
+"voice": "M",
+"cond": "clean",
+"ref": "Scusa, non ho capito.",
+"hyp": "Scusa, non ho capito.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 51,
+"voice": "M",
+"cond": "noise",
+"ref": "Scusa, non ho capito.",
+"hyp": "Scusa, non ho capito.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 51,
+"voice": "M",
+"cond": "phone",
+"ref": "Scusa, non ho capito.",
+"hyp": "Scusa, non ho capito.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 52,
+"voice": "F",
+"cond": "clean",
+"ref": "Puoi ripetere più piano?",
+"hyp": "Puoi ripetere più piano?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 52,
+"voice": "F",
+"cond": "noise",
+"ref": "Puoi ripetere più piano?",
+"hyp": "Puoi ripetere più piano?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 52,
+"voice": "F",
+"cond": "phone",
+"ref": "Puoi ripetere più piano?",
+"hyp": "Puoi ripetere più piano?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 52,
+"voice": "M",
+"cond": "clean",
+"ref": "Puoi ripetere più piano?",
+"hyp": "Puoi ripetere più piano?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 52,
+"voice": "M",
+"cond": "noise",
+"ref": "Puoi ripetere più piano?",
+"hyp": "Puoi ripetere più piano?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 52,
+"voice": "M",
+"cond": "phone",
+"ref": "Puoi ripetere più piano?",
+"hyp": "Puoi ripetere più piano?",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 53,
+"voice": "F",
+"cond": "clean",
+"ref": "Va bene, a domani.",
+"hyp": "Va bene, a domani.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 53,
+"voice": "F",
+"cond": "noise",
+"ref": "Va bene, a domani.",
+"hyp": "Va bene, a domani.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 53,
+"voice": "F",
+"cond": "phone",
+"ref": "Va bene, a domani.",
+"hyp": "Va bene, a domani.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 53,
+"voice": "M",
+"cond": "clean",
+"ref": "Va bene, a domani.",
+"hyp": "Va bene, a domani.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 53,
+"voice": "M",
+"cond": "noise",
+"ref": "Va bene, a domani.",
+"hyp": "Va bene, a domani.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 53,
+"voice": "M",
+"cond": "phone",
+"ref": "Va bene, a domani.",
+"hyp": "Va bene, a domani.",
+"emotions": [],
+"sounds": [
+"pause_long"
+]
+},
+{
+"language": "Italian",
+"line": 54,
+"voice": "F",
+"cond": "clean",
+"ref": "Buonanotte.",
+"hyp": "Buona notte.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 54,
+"voice": "F",
+"cond": "noise",
+"ref": "Buonanotte.",
+"hyp": "Buona notte.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 54,
+"voice": "F",
+"cond": "phone",
+"ref": "Buonanotte.",
+"hyp": "Buonanotte.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 54,
+"voice": "M",
+"cond": "clean",
+"ref": "Buonanotte.",
+"hyp": "Buonanotte.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 54,
+"voice": "M",
+"cond": "noise",
+"ref": "Buonanotte.",
+"hyp": "Buonanotte.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 54,
+"voice": "M",
+"cond": "phone",
+"ref": "Buonanotte.",
+"hyp": "Buonanotte.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 55,
+"voice": "F",
+"cond": "clean",
+"ref": "Ciao, ci sei?",
+"hyp": "Ciao, ci sei?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 55,
+"voice": "F",
+"cond": "noise",
+"ref": "Ciao, ci sei?",
+"hyp": "Ciao, ci sei?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 55,
+"voice": "F",
+"cond": "phone",
+"ref": "Ciao, ci sei?",
+"hyp": "Ciao, ci sei?",
+"emotions": [
+"Happy"
+],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 55,
+"voice": "M",
+"cond": "clean",
+"ref": "Ciao, ci sei?",
+"hyp": "Ciao, ci sei?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 55,
+"voice": "M",
+"cond": "noise",
+"ref": "Ciao, ci sei?",
+"hyp": "Ciao, ci sei?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 55,
+"voice": "M",
+"cond": "phone",
+"ref": "Ciao, ci sei?",
+"hyp": "Ciao, ci sei?",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 56,
+"voice": "F",
+"cond": "clean",
+"ref": "Mi passi il sale? Scherzo.",
+"hyp": "Mi passi il sale? Scherzo.",
+"emotions": [
+"Happy"
+],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 56,
+"voice": "F",
+"cond": "noise",
+"ref": "Mi passi il sale? Scherzo.",
+"hyp": "Mi passi il sale? Scherzo.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 56,
+"voice": "F",
+"cond": "phone",
+"ref": "Mi passi il sale? Scherzo.",
+"hyp": "Mi passi il sale? Scherzo.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 56,
+"voice": "M",
+"cond": "clean",
+"ref": "Mi passi il sale? Scherzo.",
+"hyp": "Mi passi il sale? Scherzo.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 56,
+"voice": "M",
+"cond": "noise",
+"ref": "Mi passi il sale? Scherzo.",
+"hyp": "Mi passi il sale? Scherzo.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 56,
+"voice": "M",
+"cond": "phone",
+"ref": "Mi passi il sale? Scherzo.",
+"hyp": "Mi passi il sale? Scherzo.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 57,
+"voice": "F",
+"cond": "clean",
+"ref": "Mia nonna compie novant'anni.",
+"hyp": "Mia nonna compie 90 anni.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 57,
+"voice": "F",
+"cond": "noise",
+"ref": "Mia nonna compie novant'anni.",
+"hyp": "Mia nonna compie 90 anni.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 57,
+"voice": "F",
+"cond": "phone",
+"ref": "Mia nonna compie novant'anni.",
+"hyp": "Mia nonna compie 90 anni.",
+"emotions": [],
+"sounds": [
+"pause_medium"
+]
+},
+{
+"language": "Italian",
+"line": 57,
+"voice": "M",
+"cond": "clean",
+"ref": "Mia nonna compie novant'anni.",
+"hyp": "Mia nonna compie 90 anni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 57,
+"voice": "M",
+"cond": "noise",
+"ref": "Mia nonna compie novant'anni.",
+"hyp": "Mia nonna compie 90 anni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 57,
+"voice": "M",
+"cond": "phone",
+"ref": "Mia nonna compie novant'anni.",
+"hyp": "Mia nonna compie 90 anni.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 58,
+"voice": "F",
+"cond": "clean",
+"ref": "Ho iniziato a correre la mattina.",
+"hyp": "Ho iniziato a correre la mattina.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 58,
+"voice": "F",
+"cond": "noise",
+"ref": "Ho iniziato a correre la mattina.",
+"hyp": "Ho iniziato a correre la mattina.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 58,
+"voice": "F",
+"cond": "phone",
+"ref": "Ho iniziato a correre la mattina.",
+"hyp": "Ho iniziato a correre la mattina.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 58,
+"voice": "M",
+"cond": "clean",
+"ref": "Ho iniziato a correre la mattina.",
+"hyp": "Ho iniziato a correre la mattina.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 58,
+"voice": "M",
+"cond": "noise",
+"ref": "Ho iniziato a correre la mattina.",
+"hyp": "Ho iniziato a correre la mattina",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 58,
+"voice": "M",
+"cond": "phone",
+"ref": "Ho iniziato a correre la mattina.",
+"hyp": "Ho iniziato a correre la mattina",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 59,
+"voice": "F",
+"cond": "clean",
+"ref": "Oggi piove a dirotto.",
+"hyp": "Oggi piove a dirotto.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 59,
+"voice": "F",
+"cond": "noise",
+"ref": "Oggi piove a dirotto.",
+"hyp": "Oggi piove a dirotto.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 59,
+"voice": "F",
+"cond": "phone",
+"ref": "Oggi piove a dirotto.",
+"hyp": "Oggi piove a dirotto.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 59,
+"voice": "M",
+"cond": "clean",
+"ref": "Oggi piove a dirotto.",
+"hyp": "Oggi piove a dirotto.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 59,
+"voice": "M",
+"cond": "noise",
+"ref": "Oggi piove a dirotto.",
+"hyp": "Oggi piove a dirotto.",
+"emotions": [],
+"sounds": []
+},
+{
+"language": "Italian",
+"line": 59,
+"voice": "M",
+"cond": "phone",
+"ref": "Oggi piove a dirotto.",
+"hyp": "Oggi piove a dirotto.",
+"emotions": [],
+"sounds": []
+}
+]
+}

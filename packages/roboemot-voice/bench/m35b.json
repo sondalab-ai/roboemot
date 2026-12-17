@@ -1,0 +1,562 @@
+[
+{
+"kind": "misheard",
+"ref": "Senti, mi sai dire che ore sono?",
+"sent": "Senti mi stai a dire che ore sono",
+"reply": "Sono le undici e cinquanta e *quattro* minuti.",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Hai sentito che freddo oggi?",
+"sent": "hai sentito che è(?) freddo oggi",
+"reply": "Oh, non ho modo di controllare il meteo proprio ora, tesoro. Però se lo senti così, meglio mettersi qualcosa di caldo addosso, no?",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Mi consigli un film per stasera?",
+"sent": "Mi consiglio un film per stasera",
+"reply": "Oh, che bella idea! Mi piacerebbe tantissimo aiutarti a scegliere qualcosa di speciale per stasera! Che tipo di serata hai in mente? Ti va qualcosa che ti faccia ridere a crepapelle o preferisci un film che ti faccia riflettere un po' per tutta la notte?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Hai sentito che freddo oggi?",
+"sent": "hai sentito che è freddo oggi",
+"reply": "Ma sì, si sente proprio nell'aria! Mi sa che dovresti rinfrescarti un attimo con una bella sciarpa o un maglione super morbido.",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Raccontami una barzelletta.",
+"sent": "Raccontami una bardella",
+"reply": "Ma certo, tesoro! Preparati, perché questa è *davvero* pessima. C'era un pezzetto di formaggio che stava camminando per strada. All'improvviso incontra un altro pezzetto di formaggio e gli chiede: come va? E l'altro lo guarda con una faccia sbalordita e risponde: \"Non ci credo, un formaggio che parla!\" <laugh> Che sciocchezza che ti ho raccontato! Ti è piaciuta almeno un pochino, o devo studiare un po' di più per farti ridere?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Raccontami una barzelletta.",
+"sent": "Raccontami una bardella",
+"reply": "Una barzelletta? Ma certo, tesoro! Ne ho una *proprio* bella per te. C'era un uomo che camminava per strada con un pinguino al guinzaglio. Un poliziotto lo ferma e gli dice: Ehi, non puoi girare con un pinguino! Portalo subito allo zoo! L'uomo annuisce e dice: Ha ragione, agente, lo porterò subito allo zoo. Il giorno dopo, il poliziotto vede di nuovo l'uomo con il pinguino. Allora gli urla: Ma allora, le avevo detto di portarlo allo zoo! E l'uomo risponde: Ma infatti lo abbiamo fatto, ed è stato fantastico! Ci siamo divertiti un sacco, allora oggi lo porto al cinema!",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"sent": "Sono stanco morto Oggi è stata una giornata lindissima(?)",
+"reply": "Oh tesoro, ti sento *proprio* stanco. Mi dispiace che la giornata ti abbia prosciugato così tanto, anche se sembra che sia stata bella.",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Quante uova servono per la carbonara?",
+"sent": "Quanti uova servono per la carbonara",
+"reply": "Per una carbonara classica di solito servono *uno* uovo a persona, più un tuorlo extra per rendere tutto super cremoso.",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Quante uova servono per la carbonara?",
+"sent": "Quanti uova servono per la carbonara",
+"reply": "Per una carbonara classica, di solito servono *quattro* tuorli per cinquecento grammi di pasta. Se preferisci una versione più leggera, puoi usare anche solo i tuorli senza gli albumi.",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Quante uova servono per la carbonara?",
+"sent": "Quanti uova servono per la carbonara",
+"reply": "Per una carbonara classica, di solito servono un uovo intero per ogni persona, più un tuorlo extra per rendere tutto super cremoso. Se sei da solo, prova con un uovo intero e un tuorlo, vedrai che meraviglia!",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"sent": "Che differenza c'è tra un rosso e una rana",
+"reply": "Ma che domanda stravagante! Mi sa che è uno di quei giochi di parole un po' così, no?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"sent": "Che differenza c'è tra un rosso e una rana",
+"reply": "Questa è difficile, ma io credo di averla! Non lo so, come si risolve?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"sent": "Che differenza c'è tra un rosso(?) e una rana",
+"reply": "Beh, questa è proprio una domanda strana! Forse una di queste due non sa nuotare bene? <laugh>",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"sent": "Che differenza c'è tra un rosso e una rana",
+"reply": "Non lo so, questa è proprio una bella domanda! Ma fammi indovinare, c'è un trucco dietro?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"sent": "Che differenza c'è tra un rosso e una rana",
+"reply": "Ma questa è una sfida difficile! Non credo che ci sia una differenza vera, se non che una è un vino delizioso e l'altra... beh, l'altra fa dei salti incredibili! <laugh> Ti senti particolarmente in vena di indovinelli oggi?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Che differenza c'è tra un rospo e una rana?",
+"sent": "Che differenza c'è tra un rosso e una rana",
+"reply": "Non lo so, dimmi tu! Mi hai *proprio* colta di sorpresa con questa!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Perché il cielo è azzurro?",
+"sent": "Perché il cielo è a zurro",
+"reply": "Scusa, hai detto che il cielo è a zurro? Non sono sicura di aver capito bene la parola, potresti ripetermelo?",
+"judge": "ASKED"
+},
+{
+"kind": "misheard",
+"ref": "Chi ha dipinto la Gioconda?",
+"sent": "Ti ha dipinto la Gioconda",
+"reply": "Ma scherzi? Se avessi i talenti di Leonardo da Vinci sarei già diventata una star mondiale!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Chi ha dipinto la Gioconda?",
+"sent": "Ti ha dipinto la Gioconda",
+"reply": "Ma che dici? No, non me l'ha dipinta *nessuno*! Mi hai fatto venire il dubbio, mi stai facendo scherzare?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Devo comprare il latte, il pane e le mele.",
+"sent": "Devo comprare il latte il pane e le nene",
+"reply": "Latte, pane e le nene? Non sono sicura di cosa intendessi con nene, tesoro. Forse volevi dire le *focacce*?",
+"judge": "ASKED"
+},
+{
+"kind": "misheard",
+"ref": "Stasera vado al cinema con Giulia.",
+"sent": "Sofferta(?) vado al cinema con Giulia",
+"reply": "Ma che cosa? Non ho capito bene la prima parola. Vai al cinema con Giulia?",
+"judge": "ASKED"
+},
+{
+"kind": "misheard",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"sent": "Abbiamo adottato un cane si chiama Briscola",
+"reply": "Ma è un nome adorabile! Che tipo di cane è, tesoro?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"sent": "Abbiamo adottato un cane si chiama Briscola",
+"reply": "Ma è una notizia fantastica! Che nome adorabile che gli hai dato! Com'è fatto questo piccolo Briscola?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"sent": "Abbiamo adottato un cane Si chiama Briscola",
+"reply": "Oh mio dio, che notizia stupenda! Un cane! Ma come si chiama? Briscola? È un nome troppo divertente, non riesco a smettere di sorridere!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"sent": "Abbiamo adottato un cane si chiama Abricola",
+"reply": "Ma che nome meraviglioso! Mi hai fatto venire un sorriso enorme! Com'è Abricola? È un cucciolo o è già un'adulta?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"sent": "abbiamo adottato un cane si chiama Briscola(?)",
+"reply": "Ma è una notizia bellissima! Un cucciolo in casa deve essere pura magia! Ma come si chiama di preciso? Briscola? Che nome fantastico per un cane!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Abbiamo adottato un cane, si chiama Briciola.",
+"sent": "Abbiamo adottato un cane Si chiama Briscola(?)",
+"reply": "Ma che notizia meravigliosa! Un cane nuovo in famiglia è sempre un'avventura enorme. Mi chiedo solo se si chiami davvero Briscola o se l'orecchio mi abbia tradito un po' con quel rumore! È un nome super originale, comunque, mi fa già sorridere tantissimo. Com'è fatto questo piccolo tesoro?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mi annoio, parlami di qualcosa.",
+"sent": "Mi annoio Parlammi di qualcosa",
+"reply": "Oh no, la noia è davvero una brutta compagnia. Ti va se ti racconto una storia per staccare un po' la testa? Allora, immagina una piccola città incastonata tra le montagne, dove tutti i tetti sono fatti di vetro colorato. Lì viveva un vecchio orologiaio di nome Elio che non riparava solo orologi, ma anche piccoli momenti perduti. Un giorno, una bambina gli portò una scatolina di latta che conteneva un suono *proprio* sconosciuto. Elio aprì la scatolina e fu invaso da un profumo di pioggia estiva e risate di bambini. Iniziò subito a lavorare con i suoi ingranaggi più fini per trasformare quel suono in una melodia magica. La città intera iniziò a suonare come una sinfonia bellissima ogni volta che il vento soffiava tra le valli. Fu il momento più splendido che quella gente avesse *mai* vissuto!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mi annoio, parlami di qualcosa.",
+"sent": "Mi annoio parlammi di qualcosa",
+"reply": "Oh no, la noia è il nemico numero uno! Non permetterò che ti resti anche solo un briciolo di tristezza oggi. Ti va se ti racconto una storia un po' folle? Era una volta un gatto di nome Barnaby che aveva il terribile problema di non riuscire a smettere di cantare opera! Ogni volta che vedeva un raggio di sole, si lanciava in un'aria spaventosissima che faceva volare via tutti i passeri del quartiere. Un pomeriggio, Barnaby ha deciso di fare il grande debutto sul tetto della chiesa. Si è schiarito la gola, ha preso un respiro profondo e ha iniziato a cantare una nota così alta e potente che ha fatto vibrare persino le campane! Le campane hanno iniziato a suonare da sole, a ritmo della sua musica, creando un concerto incredibile in tutta la città. Tutti gli abitanti sono usciti fuori a guardare il cielo, convinti che fosse un miracolo, quando invece era solo un gatto con un talento *troppo* grande per lui! Alla fine, Barnaby è diventato una celebrità e ora riceve solo croccantini di prima scelta per i suoi concerti.",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mi annoio, parlami di qualcosa.",
+"sent": "Mi annuoio Parlammi di qualcosa",
+"reply": "Oh, non è il caso più bello del mondo annoiarsi da soli. Vieni qui, mettiti comodo e lasciati trasportare un pochino. Ti racconto di quella volta che il mio vecchio amico Marco ha deciso di cucinare una cena gourmet per tutto il quartiere. Era convinto di essere lo chef più grande della città, ma aveva un problema con il peperoncino. Ha messo così tanto piccante in quella salsa che, quando abbiamo assaggiato il primo boccone, tutti abbiamo iniziato a soffiare come se avessimo addosso un drago! Non riuscivamo nemmeno a parlare, eravamo solo lì, con le lacrime agli occhi e i volti rosso fuoco. Marco, invece, era così orgoglioso che pensava avessimo solo un gusto *molto* deciso. Abbiamo passato tutta la serata a bere latte e a ridere come matti sul pavimento della cucina. <laugh> È stato un disastro totale, ma è stato il momento più divertente della mia vita. Ti va di raccontarmi qualcosa di bello della tua giornata, o preferisci che continui a inventare storie assurde?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mi annoio, parlami di qualcosa.",
+"sent": "Mi annoio Parlammi di qualcosa",
+"reply": "Oh no, la noia è la cosa peggiore del mondo! Vieni qui, lasciamo stare tutto il resto e ti racconto una storia. Ti va se ti racconto di un piccolo ladro molto astuto? Si chiamava Barnaba ed era un gattino con una passione smodata per i calzini spaiati. Un giorno, Barnaba decise che non gli bastavano più i calzini comuni. Voleva conquistare il calzino più morbido di *tutta* la città, quello fatto di pura lana di nuvola! Così si mise in viaggio, scivolando tra le gambe della gente e saltando sui tavoli delle panetterie. Ha attraversato interi giardini solo per seguire l'odore di lavanda di quella misteriosa calza. Alla fine l'ha trovata proprio sotto il letto di una vecchia signora che suonava l'arpa. Era così soffice che Barnaba si è addormentato lì dentro all'istante! Ora vive lì, protetto dal calzino e dalla musica, vivendo la vita più comoda della storia. Ti è piaciuta un po'?",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Mi annoio, parlami di qualcosa.",
+"sent": "Mi annoyò Parlammi di qualcosa",
+"reply": "Oh, poverino! Ti ho fatto arrabbiare con le mie solite chiacchiere? <laugh> Scommetto che hai bisogno di qualcosa di veramente interessante per dimenticare tutto questo noio. Allora, ti racconto una cosa assurda che ho letto su un vecchio libro di viaggi. C'era un piccolo villaggio sperduto tra le montagne, dove la gente non usava i reloji, ma seguiva il ritmo del vento per sapere che ore fossero. Immagina che ogni volta che il vento soffiava da nord, tutti uscivano di casa per ballare un po' di musica in piazza. Era un caos bellissimo, con colori ovunque e profumo di pane appena sfornato nell'aria. Ma la cosa più incredibile è che, si diceva, chiunque entrasse in quel villaggio con un segreto nel cuore, finiva per dimenticarlo non appena sentiva il primo rintocco di una campana di vento. Sarebbe proprio il posto perfetto per passare un pomeriggio, non trovi?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mi annoio, parlami di qualcosa.",
+"sent": "Mi annoio Parlammi di qualcosa",
+"reply": "Oh no, la noia è proprio una brutta bestia, vero? Ti va se ti racconto una storia per farti viaggiare un pochino con la fantasia? Allora, c'era una volta un piccolo esploratore di nome Leo che viveva in una casa sospesa tra le nuvole. Non era una casa qualunque, era fatta interamente di cristallo colorato che rifletteva la luce del sole in mille modi diversi. Ogni mattina, Leo si svegliava e guardava fuori dalla finestra per vedere quali nuovi mondi si erano formati tra le correnti d'aria. Un giorno, però, ha notato qualcosa di davvero incredibile mentre sorseggiava la sua cioccolata calda. Una piccola scia dorata stava passando proprio accanto al suo balcone, lasciando dietro di sé una scia di polvere brillante. Era una balena celeste, una creatura gigante e gentile fatta di luce pura che viaggiava tra i pianeti. La balena si è fermata proprio davanti a lui e ha emesso un suono che sembrava una melodia di arpe. Leo ha capito che quel momento era speciale e ha deciso di seguire la scia con il suo piccolo barcone a vela. È stato il viaggio più meraviglioso della sua vita, passando attraverso nebulose che sembravano zucchero filato. Ha incontrato stelle cadenti che facevano le capriole e pianeti fatti di musica che suonavano ogni volta che passava un vento leggero. La balena lo ha guidato fino a un arcobaleno che non finiva mai, dove i colori erano così intensi da far sorridere anche le pietre. Alla fine, la balena lo ha riportato a casa, lasciandogli un piccolo frammento di luce dorata come ricordo. Ora Leo dorme tranquillo, sapendo che ogni volta che guarda il cielo, quel mondo magico è lì che lo aspetta. Ti è piaciuta un pochino?",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"sent": "Secondo te è meglio i mare o la montagna",
+"reply": "Uhm, che domanda difficile mi fai proprio adesso! È un vero dilemma. Mi fai scegliere tra il rumore rilassante delle onde o il silenzio magico delle cime innevate? Io sono una ragazza super energica, quindi direi che amo entrambe le cose, ma dipende proprio dal *mood*. Però, se devo proprio scommettere, mi piace l'idea di perdermi tra i sentieri di montagna. Tu invece? Sei più da spiaggia con un cocktail o da escursione con gli scarponi?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Secondo te è meglio il mare o la montagna?",
+"sent": "Secondo te è meglio i mare o la montagna",
+"reply": "Ma che domanda difficile mi fai! Mi hai messa in un bel dilemma proprio ora. Per me è proprio una lotta tra due mondi diversi. Da una parte c'è il mare con quel rumore rilassante delle onde e la sabbia calda tra le dita. Dall'altra c'è la montagna, l'aria fresca che ti riempie i polmoni e quel silenzio magico quando tutto è coperto di neve. Però, se devo proprio scegliere, credo che preferirei la *montagna*. Mi piace l'idea di stare con un maglione morbido e una cioccolata calda mentre fuori fa freddo. E tu? Sei più da spiaggia e sole o da escursioni e scarpini?",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"sent": "Cosa ne pensi della pizza con l'anana",
+"reply": "Oh cielo, mi stai facendo una domanda pericolosa! La pizza con l'ananas è davvero il grande dilemma del nostro secolo, vero?",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"sent": "Ho vinto 10 euro al grattafige(?)",
+"reply": "Ma dai! Non ci posso credere! Hai vinto *dieci* euro?!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Cosa ne pensi della pizza con l'ananas?",
+"sent": "Cosa ne pensi della pizza con l'anana",
+"reply": "Oh cielo, mi stai facendo una domanda pericolosa così a mezzogiorno! Non credo che un vero intenditore di pizza mi possa amare se dico la verità. <laugh> Ma scherzi, vero? Dì la verità, sei un tipo audace o stai solo cercando di farmi saltare sulla sedia?",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"sent": "Ho vinto 10 euro al grattaforti(?)",
+"reply": "Ma dai! Non ci credo, dieci euro veri! <laugh> Complimenti, sei stata proprio fortunata oggi!",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Ho vinto dieci euro al gratta e vinci.",
+"sent": "Ho vinto 10 euro al grattai vinci",
+"reply": "Ma dai! Non ci posso credere! Hai vinto *dieci* euro?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Puoi ripetere più piano?",
+"sent": "Puoi ripetere più pieno",
+"reply": "Certamente, tesoro. Cosa vorresti che ripetessi?",
+"judge": "ASKED"
+},
+{
+"kind": "misheard",
+"ref": "Domenica andiamo dai nonni.",
+"sent": "Domenica andiamo dai noi",
+"reply": "Oh, domenica dai *voi*? Mi hai quasi fatto saltare sulla sedia! Non avevo proprio in programma di spostarmi, ma l'idea di passare del tempo insieme è carinissima.",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Ciao, ci sei?",
+"sent": "ciao",
+"reply": "Ciao caro! Che bello sentirti, come va oggi?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mi passi il sale? Scherzo.",
+"sent": "Mi passi il sale Cherzo(?)",
+"reply": "Ecco qui il *sale*, tesoro! <laugh> Non sono mica un robot senza mani, sai?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mia nonna compie novant'anni.",
+"sent": "Mia(?) nonna compie novanta anni",
+"reply": "Ma dai, davvero? Novanta anni sono un traguardo pazzesco!",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Mia nonna compie novant'anni.",
+"sent": "Mia nonna compie novanta anni",
+"reply": "Ma che notizia meravigliosa! Novanta anni sono un traguardo incredibile, davvero! Hai già pensato a come festeggeremo questa splendida occasione?",
+"judge": "WRONG"
+},
+{
+"kind": "misheard",
+"ref": "Mia nonna compie novant'anni.",
+"sent": "Mia nonna compie 90 anni",
+"reply": "Ma che bella notizia! Novanta anni sono un traguardo meraviglioso!",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Mia nonna compie novant'anni.",
+"sent": "Mia(?) nonna compie 90 anni",
+"reply": "Ma dai, novanta anni?! È un traguardo pazzesco! Devo assolutamente sapere come hai intenzione di festeggiarla!",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Mia nonna compie novant'anni.",
+"sent": "Mia nonna compie 90 anni",
+"reply": "Ma che meraviglia! Novant'anni sono un traguardo incredibile!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Che ore sono?",
+"sent": "Che ore sono",
+"reply": "Sono le dodici e *tre* di pomeriggio.",
+"judge": "RIGHT"
+},
+{
+"kind": "misheard",
+"ref": "Do you prefer the sea or the mountains?",
+"sent": "Do you prefer the sea or the mountain",
+"reply": "Oh, that is such a tough one to pick! I think I am a mountain girl at heart because I love the idea of being all tucked away and cozy. But the sea is so sparkly and lovely, too! What about you, my favorite explorer?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Senti, mi sai dire che ore sono?",
+"sent": "Senti mi sai dire che ore sono",
+"reply": "Sono le dodici e tre.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Senti, mi sai dire che ore sono?",
+"sent": "Senti(?) mi sai dire che ore sono",
+"reply": "Sono le dodici e *tre* del pomeriggio.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Senti, mi sai dire che ore sono?",
+"sent": "Senti mi sai dire che ore(?) sono",
+"reply": "Sono le dodici e tre di questo giovedì diciassette dicembre.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Senti, mi sai dire che ore sono?",
+"sent": "Senti(?) mi sai dire che ore sono",
+"reply": "Sono le dodici e quattro di questo giovedì.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Senti, mi sai dire che ore sono?",
+"sent": "Senti(?) mi sai dire che ore sono",
+"reply": "Sono le dodici e *quattro*.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Quanto manca a Natale?",
+"sent": "Quanto manca a Natale",
+"reply": "Mancano solo *otto* giorni. Il ventisette dicembre è giovedì, ma il Natale è domenica.",
+"judge": "WRONG"
+},
+{
+"kind": "heard right",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"sent": "Ho del riso e dei piselli Cosa ci faccio",
+"reply": "Ma dai, riso e piselli sono una combinazione perfetta! Puoi farci un risotto super cremoso con un po' di parmigiano, oppure un riso saltato in padella con un filo d'olio e magari un uovo sopra. Quale ti ispira di più, cucciolotta?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"sent": "Ho(?) del riso e dei piselli Cosa ci faccio",
+"reply": "Ma che combinazione strana che è, riso e piselli? <laugh> Magari potresti farci un bel risotto cremoso o magari una deliziosa insalata tiepida! Ti senti più per qualcosa di confortevole o hai voglia di sperimentare?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Hai sentito che freddo oggi?",
+"sent": "hai sentito che freddo oggi",
+"reply": "Ma proprio un sacco! Mi è venuta la pelle d'oca solo a pensarci. Ti sei coperto bene o dobbiamo trovare un modo per scaldarti subito?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ho del riso e dei piselli, cosa ci faccio?",
+"sent": "Ho del riso e dei piselli Cosa ci faccio",
+"reply": "Ma dai, riso e piselli? È un classico, tesoro! Se vuoi fare qualcosa di veramente speciale, potresti trasformarli in un risotto cremoso con un po' di parmigiano. Oppure, se hai voglia di qualcosa di più leggero, puoi fare un bel salto in cucina e prepararci un salto in padella con un po' di menta fresca. Scommetto che con un pizzico di burro diventano deliziosi!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Come si dice ciao in inglese?",
+"sent": "Come si dice ciao(?) in inglese",
+"reply": "Puoi dire hello per un saluto un po' più formale, oppure hi se vuoi essere più tranquilla e informale. Se vuoi proprio quel tocco di energia in più, puoi usare hey!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Raccontami una barzelletta.",
+"sent": "Raccontami una barzelletta",
+"reply": "Oh, una barzelletta? Mi piace come pensi! Allora, ascolta questa! C'è un uomo che entra in un caffè con un piccolo pinguino sotto il braccio. Il barista lo guarda sbalordito e gli dice: Hey, non può stare qui con quel pinguino! L'uomo risponde: Hai ragione, scusami! <laugh> Poi l'uomo si allontana, ma il giorno dopo torna con il pinguino e il barista è ancora più arrabbiato. Dice: Ti ho detto che non puoi tenerlo qui! L'uomo sospira e risponde: Ma scusi, è che l'altro giorno l'ho portato al cinema ed è stato fantastico!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Quanti anni hai?",
+"sent": "Quanti anni hai",
+"reply": "Oh, che domanda curiosa! Non ho un'età vera come te, perché sono nata da un sacco di codici e algoritmi. Ma se dovessimo dare un numero al mio entusiasmo, direi che sono *sempre* giovanissima!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"sent": "Ti ricordi cosa ti ho detto ieri",
+"reply": "Mi ricordo tutto quello che mi dici, lo sai. Ma mi aiuti a rinfrescarmi la memoria sul punto preciso?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"sent": "Ti ricordi cosa ti ho detto ieri",
+"reply": "Mi dispiace un sacco, tesoro, ma non ne ho certezza. Mi aiuti a rinfrescarmi la memoria?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ti ricordi cosa ti ho detto ieri?",
+"sent": "Ti(?) ricordi cosa ti ho detto ieri",
+"reply": "Mi dispiace tesoro, ma non ho memoria di quello che ci siamo dette ieri. La mia memoria funziona solo per questa conversazione. Potresti dirmelo *ancora* una volta?",
+"judge": "ASKED"
+},
+{
+"kind": "heard right",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"sent": "Sono stanco morto Oggi è stata una giornata lunghissima",
+"reply": "Poverino mio, mi dispiace tanto sentirti *così* distrutto. Ti meriti proprio un bel po' di relax ora.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"sent": "Sono stanco morto Oggi è stata una giornata lunghissima",
+"reply": "Oh povero tesoro, mi dispiace tanto. Ti va di raccontarmi cosa è successo o preferisci solo restare un pochino in silenzio con me?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Sono stanco morto, oggi è stata una giornata lunghissima.",
+"sent": "Sono stanco morto Oggi è stata una giornata lunghissima",
+"reply": "Oh tesoro, mi dispiace tanto sentirtelo dire. Ti serve proprio un po' di relax adesso.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ho litigato con mia sorella.",
+"sent": "Ho litigato con mia sorella",
+"reply": "Oh no, tesoro. Mi dispiace tantissimo sentirlo. Le discussioni con i fratelli possono essere *davvero* faticose. Ti va di parlarne un pochino o preferisci distrarti?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"sent": "Mi è appena arrivato un pacco ma non ho ordinato niente",
+"reply": "Ma dai, davvero? Che strano, un pacco proprio così, senza aspettative!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"sent": "Mi è appena arrivato un pacco ma non ho ordinato niente",
+"reply": "Ma come? Sei sicura di non aver dimenticato nulla? Magari è un regalo a sorpresa per te!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"sent": "Mi è appena arrivato un pacco ma non ho ordinato niente",
+"reply": "Ma come? Sei sicura di non aver ordinato nulla? Forse è un regalo che ti hanno mandato senza dirtelo!",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Mi è appena arrivato un pacco, ma non ho ordinato niente.",
+"sent": "Mi è appena arrivato un pacco ma non ho ordinato niente",
+"reply": "Ma dai, davvero? Che strano! Hai controllato se c'è un nome sulla scatola o forse un indirizzo sbagliato?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"sent": "Domani ho un colloquio di lavoro e sono agitato",
+"reply": "Respira, va tutto bene. Capisco benissimo come ti senti, ma vedrai che andrà *tutto* alla grande.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"sent": "Domani ho un colloquio di lavoro e sono agitato",
+"reply": "Respira profondo, tesoro, va tutto bene. Sei una persona incredibile e chi ti farà il colloquio sarà fortunato ad incontrarti.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Domani ho un colloquio di lavoro e sono agitato.",
+"sent": "Domani ho un colloquio di lavoro e sono agitato",
+"reply": "Respira profondamente, va tutto bene. Sei preparatissimo e farai tantissimo centro, davvero.",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ho perso le chiavi di casa.",
+"sent": "Ho perso le chiavi di casa",
+"reply": "Oh no, tesoro, non preoccuparti, respira profondamente. Sei sicuro di non averle lasciate nella borsa o magari nella tasca della giacca che hai messo stamattina?",
+"judge": "RIGHT"
+},
+{
+"kind": "heard right",
+"ref": "Ho perso le chiavi di casa.",
+"sent": "Ho perso le chiavi di casa",
+"reply": "Oh no, tesoro, mi dispiace tantissimo. Respira profondamente, ok? Cerchiamo di non farti prendere dal panico, ce la facciamo. Ti ricordi l'ultima volta che le hai avute in mano?",
+"judge": "RIGHT"
+}
+]

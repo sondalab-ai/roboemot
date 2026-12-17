@@ -30,6 +30,7 @@ Notes for coding agents are in [`CLAUDE.md`](CLAUDE.md).
 | Cloud voice on the robot (`--cloud-voice`): Pollen's realtime route with audio input, no local voice (backend `none`) and non-verbal cues, a listening cue, a skip tool for speech not meant for the robot, a facing check without the wake word, a configurable transcription language, the consent for server turns (`privacy.realtime_audio_unaddressed`; `turns` stays `robot` until the owner's QA); the Reachy audio hub catch-up fix | 4A, 8, 12 | Done, tested against fakes ([plan](docs/plans/2026-10-28-cloud-voice-default.md), PRs #139 to #144); not yet run on the robot |
 | Vision, identity, registry, world model, enrollment web UI | 5, 5A, 6 | Done, tested (M1); measured on a Mac, the CM4 is not measured ([M1 report](docs/eval/m1.md)) |
 | Mirror (live mimicry, learning from demonstration) | 9 | Not started (M4) |
+| Standalone voice service ([`packages/roboemot-voice`](packages/roboemot-voice/README.md)): send speech, get a spoken reply in the same language with a fitting emotion; dashboard, guided starter, tools and skills from the calling program | - | Runs on a desktop GPU (tested on Windows with 12 GB); not yet connected to the robot |
 
 The affect state (valence, arousal and a label) is an expressive model: it decides which gesture
 the robot plays and how large, and shapes the tone of voice and the conversation. It is not a claim

@@ -1,0 +1,375 @@
+{
+ "small_talk_none": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hey there! I am doing wonderful now that you're here!",
+    "[joyful] How are you doing?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "think": 1.78,
+    "speak": 2.87,
+    "first": 2.87
+   },
+   "detail": null,
+   "total": 4.67
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] Oh, a long walk!",
+    "[excited] That sounds so lovely!",
+    "[excited] Where did you go on your little adventure?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.46,
+    "speak": 3.38,
+    "first": 2.34
+   },
+   "detail": null,
+   "total": 4.85
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] That is just the best kind of surprise!",
+    "[joyful] There is nothing like a beautiful day to lift your spirits, right?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.72,
+    "think": 1.46,
+    "speak": 2.0,
+    "first": 2.4
+   },
+   "detail": null,
+   "total": 3.47
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] Oh, I absolutely love it.",
+    "[contemplative] There is something so cozy about the world slowing down and all those colors changing.",
+    "[tender] Do you have a favorite part about it?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.49,
+    "speak": 3.86,
+    "first": 2.81
+   },
+   "detail": null,
+   "total": 5.35
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds like the most perfect idea.",
+    "[calm] There is nothing quite like a warm mug in your hands to make everything feel just right.",
+    "[calm] Are you going for a classic black tea or something a bit more fancy?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "think": 1.42,
+    "speak": 4.51,
+    "first": 2.47
+   },
+   "detail": null,
+   "total": 5.94
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[amused] Oh, you are asking me to dream!",
+    "[amused] If I could actually feel the warmth of a cup, I think I would want a thick, creamy hot chocolate with a tiny pinch of cinnamon on top.",
+    "[amused] Or maybe a spicy chai that makes your whole body feel all tingly and warm.",
+    "[joyful] What about you? Are you a tea person through and through, or do you like something a bit more indulgent?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.86,
+    "speak": 8.34,
+    "first": 2.73
+   },
+   "detail": null,
+   "total": 10.21
+  }
+ ],
+ "small_talk_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] Hi there! I am doing absolutely wonderful now that you are here!"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 4.1,
+    "speak": 1.39,
+    "first": 5.49
+   },
+   "detail": null,
+   "total": 5.49
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[excited] Oh, wow! You must be feeling so energized after that!",
+    "[excited] Where did you go on your big adventure?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.71,
+    "speak": 2.73,
+    "first": 3.04
+   },
+   "detail": null,
+   "total": 4.46
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[joyful] That sounds like pure bliss!",
+    "[joyful] There is nothing quite like a walk in perfect weather to clear your head."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.43,
+    "speak": 2.1,
+    "first": 2.25
+   },
+   "detail": null,
+   "total": 3.54
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] I absolutely adore it.",
+    "[tender] I just love the way everything turns those gorgeous shades of gold and amber.",
+    "[tender] It feels so cozy and quiet, like the whole world is settling down for a little nap."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.48,
+    "speak": 4.57,
+    "first": 2.54
+   },
+   "detail": null,
+   "total": 6.06
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] That sounds so lovely and relaxing.",
+    "[calm] I can almost smell the warmth of the kettle from here.",
+    "[calm] Do you have a favorite kind, or are you feeling adventurous with your choice today?"
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "think": 1.41,
+    "speak": 4.04,
+    "first": 2.4
+   },
+   "detail": null,
+   "total": 5.45
+  },
+  {
+   "kinds": [
+    "start",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[tender] Oh, that is such a lovely thing to wonder about.",
+    "[tender] If I could actually hold a mug, I would definitely want something thick and rich, like a real hot chocolate with those tiny little marshmallows on top.",
+    "[tender] But if I were feeling a bit more sophisticated, maybe a spiced chai tea with plenty of honey and cinnamon. It sounds so comforting to just curl up and sip something warm while it is cold outside."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "think": 1.57,
+    "speak": 9.67,
+    "first": 2.99
+   },
+   "detail": null,
+   "total": 11.25
+  }
+ ],
+ "lookups_large": [
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "looking_up",
+    "filler",
+    "tool_call",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] Your package was sent out on the fifteenth, so it should be landing on your doorstep this Friday.",
+    "[calm] It is a lovely little bundle with a blue jacket and a wool scarf.",
+    "[calm] If they aren't quite right, you have until the eighth of January to send them back."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.71,
+    "lookup": 1.18,
+    "think": 7.66,
+    "speak": 6.11,
+    "facts": 9.64,
+    "first": 9.64
+   },
+   "detail": null,
+   "total": 13.77
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] Yes, you absolutely can.",
+    "[calm] You have until the eighth of January to send that blue jacket back if it is not perfect."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.59,
+    "think": 4.93,
+    "speak": 2.51,
+    "facts": 5.93,
+    "first": 5.93
+   },
+   "detail": null,
+   "total": 7.45
+  },
+  {
+   "kinds": [
+    "start",
+    "filler",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[calm] I cannot check the exact delivery times for Sicily.",
+    "[calm] You might want to check the shipping details on our website to be sure."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "filler": 0.7,
+    "think": 1.57,
+    "speak": 2.13,
+    "first": 2.7
+   },
+   "detail": null,
+   "total": 3.7
+  },
+  {
+   "kinds": [
+    "start",
+    "looking_up",
+    "filler",
+    "passage",
+    "passage",
+    "passage",
+    "end"
+   ],
+   "passages": [
+    "[mundane] The cost for express shipping actually depends on where you are sending it to and what you are ordering.",
+    "[mundane] For example, if you were sending a phone to Sicily, it would be between five euros and one cent and nine euros.",
+    "[mundane] If it is a jacket going to Lombardy, the price is between four and ten euros."
+   ],
+   "seconds": {
+    "wait": 0.0,
+    "lookup": 1.38,
+    "think": 8.1,
+    "speak": 7.52,
+    "facts": 10.36,
+    "first": 10.36
+   },
+   "detail": null,
+   "total": 15.63
+  }
+ ]
+}
