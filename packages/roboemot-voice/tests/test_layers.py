@@ -100,7 +100,7 @@ class TwoLayersTest(unittest.TestCase):
 
     def test_lookup(self):
         model = FakeModel(voice, lambda body: {"role": "assistant", "content": "Order 4711: shipped, arrives 18 December."})
-        found, memory = self.run_turn(model, "Where is my order 4711?")
+        found, memory = self.run_turn(model, "Where is my order 4711?", built_in_tools="clock")
         kinds = [e["type"] for e in found]
         self.assertEqual(kinds, ["start", "passage", "looking_up", "passage", "end"], found)
         self.assertEqual(found[1]["text"], "Let me check that.")
@@ -118,7 +118,7 @@ class TwoLayersTest(unittest.TestCase):
 
         asked = model.helper_bodies[-1]
         self.assertIn("Orders ship within two days", asked["messages"][0]["content"])
-        self.assertEqual([t["function"]["name"] for t in asked["tools"]], ["find_order", "clock"])
+        self.assertEqual([t["function"]["name"] for t in asked["tools"]], ["find_order", "clock", "date_math"])
         question = json.loads(asked["messages"][1]["content"])
         self.assertEqual(question["find_out"], "status of order 4711")
         self.assertEqual(question["said"], "Where is my order 4711?")
@@ -176,10 +176,10 @@ class TwoLayersTest(unittest.TestCase):
                 {"id": "c1", "type": "function", "function": {"name": "clock", "arguments": "{}"}}]}
 
         model = FakeModel(voice, helper)
-        found, _ = self.run_turn(model, "Is my order 4711 late today?")
+        found, _ = self.run_turn(model, "Is my order 4711 late today?", built_in_tools="clock")
         self.assertNotIn("tool_call", [e["type"] for e in found])  # it never leaves the service
         facts = json.loads(model.asked()[1]["messages"][-1]["content"])["facts"]
-        self.assertRegex(facts, r"It is \w+day \d+ \w+ 20\d\d, \d\d:\d\d")
+        self.assertRegex(facts, r"\"now\": \"\w+day \d+ \w+ 20\d\d, \d\d:\d\d\", \"date\": \"20\d\d-\d\d-\d\d\"")
 
     def test_helper_finds_nothing(self):
         model = FakeModel(voice, lambda body: {"role": "assistant", "content": ""})
@@ -194,7 +194,7 @@ class TwoLayersTest(unittest.TestCase):
             return {"role": "assistant", "content": '{"call": "clock", "arguments": {}}'}
 
         model = FakeModel(voice, helper)
-        self.run_turn(model, "Is my order 4711 late?", info_tools="text")
+        self.run_turn(model, "Is my order 4711 late?", info_tools="text", built_in_tools="clock")
         asked = model.helper_bodies[-1]
         self.assertNotIn("tools", asked)
         self.assertIn('"name": "clock"', asked["messages"][0]["content"])
@@ -202,10 +202,10 @@ class TwoLayersTest(unittest.TestCase):
 
     def test_wav_also_looks_up(self):
         model = FakeModel(voice, lambda body: {"role": "assistant", "content": "Shipped."})
-        found, memory = self.run_turn(model, "Where is my order 4711?", fmt="wav")
+        found, memory = self.run_turn(model, "Where is my order 4711?", fmt="wav", built_in_tools="clock")
         self.assertTrue(found[0].startswith(b"RIFF"))
         self.assertIn(">> status of order 4711", memory[-1][1])
-        self.assertEqual([t["function"]["name"] for t in model.helper_bodies[-1]["tools"]], ["clock"])
+        self.assertEqual([t["function"]["name"] for t in model.helper_bodies[-1]["tools"]], ["clock", "date_math"])
 
 
 if __name__ == "__main__":

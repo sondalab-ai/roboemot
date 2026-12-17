@@ -91,7 +91,8 @@ class FakeModel:
 def settings(**changes) -> Settings:
     folder = tempfile.mkdtemp(prefix="roboemot-test-")
     base = Settings(profile_file=os.path.join(folder, "profile.json"), llm_url="http://127.0.0.1:9/v1", llm_key="", api_key="",
-                    llm_extra={}, info_llm_url="", info_llm_extra=None, persona="You are Neve.", voices=dict(VOICES))
+                    llm_extra={}, info_llm_url="", info_llm_extra=None, persona="You are Neve.", voices=dict(VOICES),
+                    built_in_tools="")  # tests that want the built-in tools turn them on
     return replace(base, **changes)
 
 

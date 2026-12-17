@@ -1,11 +1,15 @@
 {
- "verdict": "fits with warnings: misheard lines, stress",
+ "verdict": "fits with warnings: format, misheard lines, stress",
  "parts": [
   {
    "name": "Format",
-   "state": "ok",
-   "detail": "12 of 12 answers in the right form",
-   "failures": []
+   "state": "warn",
+   "detail": "9 of 12 answers in the right form",
+   "failures": [
+    "'Tell me something nice.': a line without [tone]",
+    "'Erzähl mir einen Witz.': a line without [tone]",
+    "'¿Me cuentas algo curioso?': a line without [tone]"
+   ]
   },
   {
    "name": "Mood",
@@ -18,14 +22,14 @@
    "state": "warn",
    "detail": "understood 4 of 6",
    "failures": [
-    "'I need to buy a new pear of shoes.': oh, how fun! you are definitely getting some new treats for your feet!",
-    "'My son broke his arm playing foot bowl.': oh no, poor little guy! that sounds so painful. i hope he is okay and not in too much pain right now?"
+    "'My son broke his arm playing foot bowl.': oh no, that sounds so painful! poor little guy. is he doing okay now?",
+    "'How do I get rid of ants in my kitten?': wait, what? did you say ants are in your kitten?"
    ]
   },
   {
    "name": "Stress",
    "state": "warn",
-   "detail": "stressed words in 87% of answers, 3 with more than one, on praise: incredible",
+   "detail": "stressed words in 74% of answers, 2 with more than one, on praise: incredible, lovely, super",
    "failures": []
   },
   {
@@ -37,13 +41,13 @@
   {
    "name": "Time to first words",
    "state": "ok",
-   "detail": "1.01 s median until the first words are written (the voice adds its own time)",
+   "detail": "1.07 s median until the first words are written (the voice adds its own time)",
    "failures": []
   },
   {
    "name": "Tool calls",
    "state": "ok",
-   "detail": "8 of 8 right, with the facts in the answer, 2.0 s each (median)",
+   "detail": "8 of 8 right, with the facts in the answer, 2.1 s each (median)",
    "failures": []
   }
  ]

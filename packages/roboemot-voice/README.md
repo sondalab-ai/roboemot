@@ -322,6 +322,9 @@ Send that id as `X-Context-Id`, or as `"context"` in the live `hello`.
   the wait. Then it speaks the facts in its own tone.
 - **Your tools run in your program.** The service sends a `tool_call` event and waits for a `tool_result`, so data and secrets
   stay with you. A clock is built in. With `"helper": "client"`, your own agent finds the facts instead of a model.
+- **Exact dates and sums, built in.** The voice asks a built-in clock and calculator whenever an answer needs a count of days, a
+  weekday, a sum, a percentage or a unit conversion, also without any registration. Programs can add low-level tools of their own
+  the same way: section 11 of the spec shows how.
 - **Your own helper model, if you like.** With `"helper_model": {"url", "model", "api_key"}`, lookups go to an OpenAI-compatible
   model your program chooses, such as a faster one in the cloud or one your side runs. The voice stays on the service's model.
   `HELPER_MODEL_URLS` says which addresses are allowed.
@@ -369,6 +372,7 @@ startup. `roboemot.py` asks for the first few when they are not set.
 | `INFO_LLM_EXTRA_JSON` | `LLM_EXTRA_JSON` without `INFO_LLM_URL`, else `{}` | Extra request fields for the helper |
 | `INFO_TOOLS` | `native` | `text` describes tools in the prompt instead, for servers without tool calls |
 | `INFO_DIRECT_RESULTS` | `auto` | Short tool results go straight to the voice, without the helper writing them up first, which saves a request. `auto`: when no skill has documents to apply. `on` or `off` |
+| `BUILT_IN_TOOLS` | `clock,calculator` | Tools the service runs itself, in every conversation: exact dates (`clock`) and sums, percentages and units (`calculator`). Empty: none, and without a context the voice's prompt is as before |
 | `HELPER_MODEL_URLS` | `https://*` | Where a program may send its own helper's requests (`helper_model`): comma-separated patterns with `*`. Empty: nowhere. Add an `http://` address on your network explicitly |
 | `MAX_CONTEXT_CHARS` | `16000` | Skills and tool definitions of one context together |
 | `TOOL_TIMEOUT`, `MAX_TOOL_ROUNDS` | `20`, `4` | Seconds to wait for a program's tool result, and rounds of tool calls per answer |

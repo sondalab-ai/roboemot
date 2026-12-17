@@ -331,6 +331,43 @@ OpenAI-compatible server. The voice itself always stays on the service's model, 
 - Tested with stand-in models (`tests/test_helper_model.py`) and with Gemma behind the field (its lookups went to the given URL with the
   given key and model name, apart from the service's own helper). Not measured with a real cloud model.
 
+### Implementation notes: built-in clock and calculator
+
+Asked for after Gemma said 14 days to Christmas when it was 8: it gets `local_time` but counts badly. `voice_service/builtins.py`
+has four tools that the service runs itself, in two groups (`BUILT_IN_TOOLS`, default `clock,calculator`):
+
+- `clock` (now, with an ISO date) and `date_math` (`from`, `to`, `add_days`; dates as `YYYY-MM-DD`, `MM-DD` for the next such day,
+  or today, tomorrow, yesterday). One tool for all date questions, because one clear tool is easier for a model than four.
+- `calculate`, which parses the expression with `ast` and evaluates only numbers, `+ - * / // ^`, unary signs, `pi`, `e` and ten
+  functions. Percentages are rewritten first: `15% of 80`, `80 + 15%`, `200 - 25%`, other `N%` as `N/100`. Long expressions, huge
+  powers and results above 1e100 are refused. And `convert` for length, weight, volume, speed, temperature and time.
+
+**Without a registered context** the voice now gets a menu of these alone (`Contexts.default`), so every conversation can use them.
+The first try reused the topic menu, and with it Gemma sent general questions to the helper too ("how to boil an egg", "who wrote
+Romeo and Juliet"), because that menu says "when in doubt, ask". So a menu with no program entries uses its own short head
+(`WORK_OUT` in `context.py`): ask only when an answer needs a date or a number worked out, answer everything else yourself. That
+follows from the registration being empty, not from any topic.
+
+Checked on Gemma with `research/probe_builtins.py` (the real app, a stand-in voice, no context), three times each:
+
+| Question | Right |
+|---|---|
+| "Quanti giorni mancano a Natale?" (on 17 December) | 3 of 3, "Mancano solo otto giorni" |
+| "How many days until Christmas?" | 3 of 3 |
+| "Quanto fa il 15% di 80?" | 3 of 3, "dodici" |
+| "What's 18 percent of 245?" | 3 of 3, "forty-four point one" |
+| "A jacket costs 120 euros with 25% off. What do I pay?" | 3 of 3, "ninety euros" |
+| "What day of the week is the first of March 2027?" | 3 of 3, Monday |
+| "How many kilometres are 10 miles?" | 3 of 3, about sixteen |
+| Small talk, feelings, "What's your favourite season?" (12 turns) | 0 lookups |
+| General knowledge: guitar, egg, Shakespeare, the misheard kitten (12 turns) | 0 lookups |
+
+The routing probe with registered contexts stayed at 96 of 96 and 0 of 24 needless, and the full model check, which now includes the
+built-in menu as the service does, fits with the same warnings as before this work (format 9 of 12, misheard lines 4 of 6, stress).
+
+Seen in the answers, not fixed: Italian waiting lines are not filtered (`STOCK` and `GUESS` read English), so once "Mancano solo otto
+giorni!" was said before the facts and then again with them; and once a tone name was spoken as a word ("mundane That is...").
+
 ## Decisions
 
 Approved as proposed: the call is `POST /v1/context` with `X-Context-Id`, the helper is the voice's own model unless `INFO_LLM_URL`

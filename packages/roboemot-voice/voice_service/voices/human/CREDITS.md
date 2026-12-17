@@ -12,7 +12,7 @@ these recordings: bright and afraid for both, and sad for the man.
 
 ## English
 
-The EARS dataset, speakers p026 (female) and p091 (male): https://github.com/facebookresearch/ears_dataset
+The EARS dataset, speakers p026 (female) and p007 (male): https://github.com/facebookresearch/ears_dataset
 
 J. Richter, Y.-C. Wu, S. Krenn, S. Welker, B. Lay, S. Watanabe, A. Richard, T. Gerkmann: "EARS: An Anechoic Fullband Speech
 Dataset Benchmarked for Speech Enhancement and Dereverberation", Interspeech 2024.

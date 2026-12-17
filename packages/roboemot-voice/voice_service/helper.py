@@ -8,13 +8,12 @@ from datetime import datetime
 
 import httpx
 
-from .brain import BrainError, clock
+from . import builtins
+from .brain import BrainError
 
 MAX_FACTS_CHARS = 2000
 MAX_RESULT_CHARS = 16_000
 MAX_TOKENS = 160  # facts are short. A runaway answer would keep the listener waiting
-CLOCK = {"type": "function", "function": {"name": "clock", "description": "The weekday, date and time where you are.",
-                                          "parameters": {"type": "object", "properties": {}}}}
 # With helper "client", the program's own agent finds the facts, through this one tool.
 ASK = {"type": "function", "function": {"name": "ask", "description": "Ask the program itself.", "parameters": {
     "type": "object", "properties": {"find_out": {"type": "string"}, "said": {"type": "string"}, "answer_in": {"type": "string"}},
@@ -23,7 +22,8 @@ ASK = {"type": "function", "function": {"name": "ask", "description": "Ask the p
 RULES = """You find facts for a voice assistant. It tells them to a person in its own words. You never talk to the person yourself.
 - Answer with the facts only, exact and in at most 60 words: only what answers "find_out". When the answer depends on something you \
 do not know, say on what, with one or two examples. Markdown is fine. No greeting, no feelings, no persona, no offer of help.
-- Use the skills below and your tools. Call a tool whenever it can give the answer, instead of guessing.
+- Use the skills below and your tools. Call a tool whenever it can give the answer, instead of guessing. Dates, days between dates \
+and arithmetic: always with a tool when you have one, never counted yourself.
 - When something cannot be found out, say so plainly in one sentence. Never make facts up.
 - Write in English. Keep names, numbers and quotes as they are.
 - You get "find_out", what the assistant needs. "said" is what the person said, from speech recognition, so a word can be misheard. \
@@ -61,21 +61,21 @@ class Calls:
 class Tools:
     """What one request may call: the built-in ones, and the program's own when events can reach it."""
 
-    def __init__(self, calls: Calls, owner: str, client: list[dict], timeout: float, cancelled=None):
+    def __init__(self, calls: Calls, owner: str, client: list[dict], timeout: float, cancelled=None, built_in=("clock",)):
         self.calls, self.owner, self.client, self.timeout = calls, owner, client, timeout
         self.cancelled = cancelled or (lambda call_id: None)
         self.client_names = {t["function"]["name"] for t in client}
+        self.built_in = built_in  # groups from builtins.GROUPS. A program's tool of the same name wins
 
     def definitions(self) -> list[dict]:
-        return [*self.client, *(t for t in (CLOCK,) if t["function"]["name"] not in self.client_names)]
+        return [*self.client, *(t for t in builtins.definitions(self.built_in) if t["function"]["name"] not in self.client_names)]
 
     async def run(self, name: str, arguments):
         """Yields events for the program, and last {"type": "result", "content", "error"}."""
         if name not in self.client_names:
-            if name == "clock":
-                yield {"type": "result", "content": clock(datetime.now()), "error": False}
-            else:
-                yield {"type": "result", "content": f"There is no tool called {name}.", "error": True}
+            content, error = (builtins.run(name, arguments, datetime.now()) if name in builtins.names(self.built_in) else
+                              (f"There is no tool called {name}.", True))
+            yield {"type": "result", "content": content, "error": error}
             return
         call_id, future = self.calls.open(self.owner)
         over = False  # answered, or given up on

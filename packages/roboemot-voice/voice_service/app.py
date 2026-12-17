@@ -186,7 +186,10 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         except ValueError as exc:
             app.state.speech.close()
             raise SystemExit(f"{app.state.profiles.path}: {exc}") from exc
-        warm(Session(0), app.state.profiles.current)
+        warm(Session(0), app.state.profiles.current, menu_of(app.state.contexts.default, True))
+        if app.state.contexts.default:
+            chore(app.state.helper.warm(app.state.contexts.default, Tools(app.state.calls, "", [], s.tool_timeout,
+                                                                          built_in=s.built_in_groups)))
         log.info("ready")
         yield
         for task in app.state.chores:
@@ -217,10 +220,14 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             raise HTTPException(403, "Without VOICE_API_KEY, open it at 127.0.0.1 or localhost.")
 
     def context_for(context_id: str | None):
+        """The registered context, or without an id the built-in tools alone (or None when there are none)."""
         try:
-            return app.state.contexts.get(context_id)
+            return app.state.contexts.get(context_id) or app.state.contexts.default
         except KeyError:
             raise HTTPException(404, UNKNOWN_CONTEXT) from None
+
+    def menu_of(context, events: bool) -> str:
+        return context.menu(events, s.built_in_groups) if context else ""
 
     def register(registration: Registration):
         try:
@@ -229,7 +236,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             raise HTTPException(403, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        tools = Tools(app.state.calls, "", context.tools(), s.tool_timeout)
+        tools = Tools(app.state.calls, "", context.tools(), s.tool_timeout, built_in=s.built_in_groups)
         chore(app.state.helper.warm(context, tools))
         return context
 
@@ -551,12 +558,13 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
 
     def lookup_for(job, context, session, said: dict, language: str, events: bool, owner: str | None, cancelled):
         """(menu, find_out) for this turn, or ("", None) without a helper."""
-        menu = context.menu(events) if context else ""
+        menu = menu_of(context, events)
         if not menu:
             return "", None
         client = [*context.tools(), *([ASK] if context.r.helper == "client" else [])] if events else []
         tools = Tools(app.state.calls, owner or job.id, client, s.tool_timeout,
-                      cancelled and (lambda call_id: cancelled({"type": "tool_cancel", "call_id": call_id, "request_id": job.id})))
+                      cancelled and (lambda call_id: cancelled({"type": "tool_cancel", "call_id": call_id, "request_id": job.id})),
+                      s.built_in_groups)
         before = earlier(session)
 
         def find_out(what: str):
@@ -689,7 +697,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
     async def add_context(registration: Registration):
         """Register skills and tools once. Send the id as X-Context-Id, or as "context" in the hello of /v1/live."""
         context = register(registration)
-        return {"context": context.id, "menu_tokens": len(context.menu(True)) // 4,
+        return {"context": context.id, "menu_tokens": len(menu_of(context, True)) // 4,
                 "helper_tokens": (len(instructions(context)) + len(json.dumps(context.tools()))) // 4}
 
     @app.post("/v1/tool-result", status_code=204, dependencies=[Depends(authorise)])
@@ -824,7 +832,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
 
             conversation = Conversation(hello.rate, hello.play_rate, s.max_audio_seconds - 1, hello.interrupt, tell, send, text_of, reply)
             await tell({"type": "ready", "session": session_id, "rate": hello.rate, "play_rate": hello.play_rate,
-                        **({"context": context.id} if context else {})})
+                        **({"context": context.id} if context and context is not app.state.contexts.default else {})})
             while (message := await socket.receive())["type"] != "websocket.disconnect":
                 if piece := message.get("bytes"):
                     await conversation.feed(piece)
@@ -876,7 +884,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         try:
             app.state.profiles.check(profile, app.state.speech.voices)
             app.state.profiles.save(profile)
-            warm(Session(0), profile)
+            warm(Session(0), profile, menu_of(app.state.contexts.default, True))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except OSError as exc:

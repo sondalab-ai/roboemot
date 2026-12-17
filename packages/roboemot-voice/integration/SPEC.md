@@ -409,7 +409,7 @@ The service never runs your tools. It asks your program, which keeps its data an
 - Answer within 20 seconds (`TOOL_TIMEOUT`), but the faster the better: the listener hears at most a few words and two thinking sounds meanwhile.
 - Calls come one at a time. At most 4 rounds of calls per answer (`MAX_TOOL_ROUNDS`).
 - `format=wav` and `json` cannot carry events. There your tools are left out of the menu, and only skills and the built-in tools work.
-- **Built in:** `clock`, the date and time where the service runs. A tool of yours with the same name is used instead.
+- **Built in:** see [Built-in tools](#built-in-tools) below. A tool of yours with the same name is used instead.
 - **`helper: "client"`:** no model looks things up. Your program gets a `tool_call` named `ask`, with `{"find_out", "said", "answer_in"}`,
   and answers with the facts as `content`. Use this when your program has its own agent.
 
@@ -420,6 +420,47 @@ elif event["type"] == "tool_call":
     content = await my_tools[event["name"]](**event["arguments"])   # your code, your data
     await service.send(json.dumps({"type": "tool_result", "call_id": event["call_id"], "content": content}))
 ```
+
+### Built-in tools
+
+Language models count days and do sums badly: Gemma once said 14 days to Christmas when it was 8. So the service runs a few exact
+tools itself, in every conversation, even without a registered context. They never leave the service and need nothing from you.
+
+| Group (`BUILT_IN_TOOLS`) | Tools the helper gets | For questions such as |
+|---|---|---|
+| `clock` | `clock` (now), `date_math` (`from`, `to`, `add_days`: days between dates, a weekday, a date some days ahead or back) | "How many days until Christmas?", "What weekday is 1 March?", "What's the date in 90 days?" |
+| `calculator` | `calculate` (`expression`: `+ - * / ^`, brackets, `15% of 80`, `80 + 15%`, `sqrt`, `round`...), `convert` (`value`, `from`, `to`: length, weight, volume, speed, temperature, time) | "What's 18% of 245?", "120 euros with 25% off?", "10 miles in km?" |
+
+- Without a context, the voice gets a short menu of these alone and asks the helper only when an answer needs a date or a number
+  worked out. With a context, they are listed after your skills and tools.
+- `calculate` reads the expression as numbers and operators and refuses anything else: it never runs code.
+- The service owner turns them off with `BUILT_IN_TOOLS=` (empty). Then the voice's prompt without a context is exactly as before.
+
+### Low-level tools of your own
+
+Your program can add tools of the same kind for what it knows better than any model: exact rules, live numbers, its own
+calculations. Register them as ordinary tools (above); the voice sees each tool's name and the first line of its description in
+its menu, and asks the helper when an answer needs it. Good low-level tools:
+
+- **Do one exact thing** and say so in the first line of the description, in words a person would use: "VAT and prices with tax for
+  our countries", not "compute(x)". That line decides when the voice asks.
+- **Have a small JSON schema** with clear names, types and `required`, and an example in the description.
+- **Return plain facts**, short JSON or a sentence, with units: `{"price": 24.4, "currency": "EUR", "vat_rate": 0.22}`.
+- **Fail with a reason** (`"error": true` and why), never with a guess.
+
+```json
+{"type": "function", "function": {
+  "name": "shipping_cost",
+  "description": "Shipping cost and delivery days for one parcel, by country and weight. Example: {\"country\": \"IT\", \"kg\": 2.5}",
+  "parameters": {"type": "object", "properties": {
+    "country": {"type": "string", "description": "ISO country code, such as IT or DE"},
+    "kg": {"type": "number", "description": "weight in kilograms"}},
+  "required": ["country", "kg"]}}}
+```
+
+When it is called, your program gets `{"type": "tool_call", "name": "shipping_cost", "arguments": {"country": "IT", "kg": 2.5}, ...}`
+and answers with `{"type": "tool_result", "call_id": ..., "content": {"eur": 7.9, "days": 3}}`. The voice says "seven euros ninety,
+in about three days" in its own tone. To replace a built-in tool with your own (another calendar, say), give yours the same name.
 
 ### Your own helper model
 

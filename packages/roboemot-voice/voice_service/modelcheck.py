@@ -113,14 +113,15 @@ class Check:
         self.s, self.profile, self.say = settings, profile, say
         self.brain = Brain(settings, transport)
         self.helper = Helper(replace(settings, info_direct_results="off"), transport)  # so the model writes the facts itself
-        self.menu_context = menu_context  # with --context: a program's menu is present in every voice case
+        # As in the service: a program's menu with --context, otherwise the built-in tools' (BUILT_IN_TOOLS), in every voice case
+        self.menu_context = menu_context or Contexts(settings).default
 
     async def close(self):
         await self.brain.close()
         await self.helper.close()
 
     async def ask(self, text: str, language: str = "English", menu: str | None = None) -> Answer:
-        menu = menu if menu is not None else (self.menu_context.menu(True) if self.menu_context else "")
+        menu = menu if menu is not None else (self.menu_context.menu(True, self.s.built_in_groups) if self.menu_context else "")
         written, replies, started, first, lookup = [], [], time.perf_counter(), None, None
 
         async def nothing(what):
@@ -190,7 +191,7 @@ class Check:
                     + (f", on praise: {', '.join(praise)}" if praise else ""))
 
     async def check_routing(self) -> tuple[Part, list[Answer]]:
-        menu = Contexts(replace(self.s, max_context_chars=10**6)).add(MENU).menu(True)
+        menu = Contexts(replace(self.s, max_context_chars=10**6)).add(MENU).menu(True, self.s.built_in_groups)
         need = await self.many(NEEDS_FACTS, menu=menu)
         plain = await self.many(NO_FACTS, menu=menu)
         asked = [a for a in need if a.lookup]

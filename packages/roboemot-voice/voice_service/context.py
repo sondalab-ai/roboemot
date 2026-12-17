@@ -8,6 +8,7 @@ import time
 from collections import OrderedDict
 from typing import Literal
 
+from . import builtins
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 MAX_TOOLS = 32
@@ -15,7 +16,6 @@ MAX_DESCRIPTION = 200  # characters per menu entry, so the voice's prompt stays 
 NAME = r"^[A-Za-z0-9_-]{1,64}$"
 # Markers that end a turn in common chat templates. In a skill they could pass as the service's own words.
 MARKERS = re.compile(r"<\|[a-z_]+\|?>|<[a-z_]+\|>|<(?:start|end)_of_turn>|\[/?INST\]|<</?SYS>>", re.I)
-BUILT_IN = ("clock",)
 
 
 def _clean(text: str, what: str) -> str:
@@ -118,16 +118,19 @@ class Context:
         """Whether a helper can work. Without events (wav, json) nothing can reach the program."""
         return events or self.r.helper == "service"
 
-    def menu(self, events: bool) -> str:
-        """What the voice gets to know: one line per skill and tool. Empty when there is no helper to ask."""
+    def menu(self, events: bool, built_in=()) -> str:
+        """What the voice gets to know: one line per skill and tool, and per group of built-in tools. Empty without a helper."""
         if not self.usable(events):
             return ""
         lines = [f"  - {s.name}: {s.description}" for s in self.r.skills]
         if events:
             lines += [f"  - {t.function.name}: {_first_line(t.function.description) or t.function.name}" for t in self.r.tools]
+        if self.r.helper == "service":
+            lines += [f"  - {builtins.MENU[group]}" for group in built_in]
         if self.r.helper == "client":
             lines.append("  - anything else this program knows about")
-        return MENU.format(entries="\n".join(lines))
+        head = WORK_OUT if not (self.r.skills or self.r.tools) and self.r.helper == "service" else MENU
+        return head.format(entries="\n".join(lines)) + AFTER
 
 
 def _first_line(text: str) -> str:
@@ -143,9 +146,19 @@ English exactly what to find out, with every detail they gave, such as ">> statu
 documents behind each topic, so ask it about anything that touches them, general questions too, such as prices, times, places, \
 rules or whether something is offered, even when earlier questions were about one particular case. Never decide yourself that it \
 will not know, and never guess such facts, not even a number that sounds likely: when in doubt, ask, and it tells you if it \
-cannot find out. Only for small talk, feelings, facts already said in this conversation, and what plainly none of these topics \
-covers, such as the weather or the news, the line is ">> -".
-  After a >> line that asks something, you may write one short spoken line, while the helper works, but only what a person would really say there: \
+cannot find out. Only for small talk, feelings, facts already said in this conversation, general knowledge that has nothing to do \
+with these topics, such as how to boil an egg or who wrote a famous book, which you answer yourself, and what plainly none of \
+these topics covers, such as the weather or the news, the line is ">> -".
+"""
+# With nothing registered, only the built-in tools: they work things out, they know no documents. So ask only for those.
+WORK_OUT = """- A helper can work things out exactly for you:
+{entries}
+  Every answer now starts, after the round brackets, with one line that starts with >>, which nobody hears. When the answer needs \
+one of these, such as how many days until a date, the weekday of a date, a sum, a percentage or a conversion, it says in English \
+exactly what to work out, with every number and date they gave, such as ">> days from today until 25 December". Never work these \
+out yourself, not even roughly. For everything else the line is ">> -", and you answer as you always do.
+"""
+AFTER = """  After a >> line that asks something, you may write one short spoken line, while the helper works, but only what a person would really say there: \
 a reaction to what they told you, such as sympathy for a lost parcel, or a few words when the question takes a moment. That line \
 never answers: no facts, no numbers, no yes or no, and no guess whether it can be found. Never a stock phrase, and never the same \
 words as last time. For a plain quick question, write nothing more. Then stop.
@@ -163,6 +176,9 @@ class Contexts:
 
     def __init__(self, settings, clock=time.monotonic):
         self.s, self.clock, self.all = settings, clock, OrderedDict()
+        # Without a registered context, the built-in tools alone (BUILT_IN_TOOLS), or nothing.
+        self.default = (Context("c_built_in", Registration.model_construct(skills=[], tools=[], helper="service", helper_model=None))
+                        if settings.built_in_groups else None)
 
     def add(self, registration: Registration) -> Context:
         if (model := registration.helper_model) and not self.allowed(model.url):

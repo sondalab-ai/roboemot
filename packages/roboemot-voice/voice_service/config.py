@@ -49,6 +49,9 @@ class Settings:
     info_tools: str = os.getenv("INFO_TOOLS", "native")  # or "text", for servers without tool calls
     # Tool results straight to the voice, without the helper writing them up: auto (when no skill has documents), on or off
     info_direct_results: str = os.getenv("INFO_DIRECT_RESULTS", "auto")
+    # Tools the service runs itself, in every conversation (see voice_service/builtins.py): clock, calculator. Empty: none, and
+    # without a registered context the voice's prompt is then the same as before 1.15.
+    built_in_tools: str = os.getenv("BUILT_IN_TOOLS", "clock,calculator")
     # Where a program may send its own helper's requests (helper_model): comma-separated patterns, * as wildcard. Empty: nowhere.
     helper_model_urls: str = os.getenv("HELPER_MODEL_URLS", "https://*")
     max_context_chars: int = int(os.getenv("MAX_CONTEXT_CHARS", "16000"))
@@ -74,11 +77,17 @@ class Settings:
     session_minutes: float = float(os.getenv("SESSION_MINUTES", "30"))
     max_sessions: int = int(os.getenv("MAX_SESSIONS", "1000"))
 
+    @property
+    def built_in_groups(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(g.strip().lower() for g in self.built_in_tools.split(",") if g.strip()))
+
     def check(self):
         if self.tts_engine not in ("higgs", "kitten"):
             raise SystemExit("TTS_ENGINE must be higgs or kitten.")
         if self.host not in ("127.0.0.1", "localhost", "::1") and not self.api_key:
             raise SystemExit("Set VOICE_API_KEY before listening on a network address (HOST).")
+        if unknown := set(self.built_in_groups) - {"clock", "calculator"}:
+            raise SystemExit(f"BUILT_IN_TOOLS: unknown {', '.join(sorted(unknown))}. Use clock, calculator or nothing.")
         if self.info_tools not in ("native", "text"):
             raise SystemExit("INFO_TOOLS must be native or text.")
         if self.info_direct_results not in ("auto", "on", "off"):
