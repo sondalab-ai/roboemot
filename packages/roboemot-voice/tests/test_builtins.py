@@ -147,5 +147,47 @@ class WithoutContextTest(unittest.TestCase):
         self.assertEqual([t["function"]["name"] for t in tools.definitions()], ["calculate", "convert"])
 
 
+class SaidOnceTest(unittest.TestCase):
+    def test_what_was_said_while_waiting_is_not_said_again(self):
+        def voice(body):
+            last = json.loads(body["messages"][-1]["content"])
+            if "facts" in last:
+                return "[joyful] Mancano solo otto giorni! Non vedo l'ora, e tu?"
+            return "(excited; counting down)\n>> days from today until 25 December\n[excited] Mancano solo otto giorni!\n"
+        model = FakeModel(voice, calling("date_math", {"to": "12-25"}))
+        with TestClient(make_app(model, built_in_tools="clock")) as client:
+            with client.stream("POST", "/v1/reply?format=stream", json={"text": "Quanti giorni mancano a Natale?", "language": "Italian"}) as r:
+                found = events(r)
+        said = [e["text"] for e in found if e["type"] == "passage"]
+        self.assertEqual(" ".join(said).count("otto giorni"), 1, said)
+        self.assertIn("Non vedo l'ora, e tu?", " ".join(said))
+
+    def test_only_built_in_tools_no_waiting_line(self):
+        from voice_service.config import Settings
+        from voice_service.context import Contexts
+        settings = Settings(llm_url="", llm_key="", info_llm_url="", info_llm_extra=None, built_in_tools="clock,calculator")
+        menu = Contexts(settings).default.menu(True, settings.built_in_groups)
+        self.assertIn("write nothing more and stop", menu)
+        self.assertNotIn("you may write one short spoken line", menu)
+
+
+class BareToneTest(unittest.TestCase):
+    def test_a_tone_without_brackets_is_not_spoken(self):
+        from voice_service.brain import SOUNDS, Passages
+        from voice_service.config import VOICES
+        from voice_service.profile import Profile
+        emotions = Profile(voices=VOICES).emotions
+        for line, emotion, text in (("mundane That is going to be a Monday.", "mundane", "That is going to be a Monday."),
+                                    ("<calm> Oh, honey, wait.", "calm", "Oh, honey, wait."),
+                                    ("tender: Oh sweetie.", "tender", "Oh sweetie."),
+                                    ("mundane tender Mancano otto giorni!", "tender", "Mancano otto giorni!"),
+                                    ("[joyful] calm Okay.", "calm", "Okay."),
+                                    ("calm and tender words.", "joyful", "calm and tender words."),
+                                    ("Calm down, it is fine.", "joyful", "Calm down, it is fine."),
+                                    ("sigh Okay then.", "joyful", "sigh Okay then.")):
+            found = Passages(emotions, SOUNDS, "joyful", True, False, False).read(line)
+            self.assertEqual([(r.emotion, r.text) for r in found], [(emotion, text)], line)
+
+
 if __name__ == "__main__":
     unittest.main()

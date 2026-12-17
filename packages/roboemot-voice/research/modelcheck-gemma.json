@@ -1,14 +1,12 @@
 {
- "verdict": "fits with warnings: format, misheard lines, stress",
+ "verdict": "fits with warnings: misheard lines, stress",
  "parts": [
   {
    "name": "Format",
-   "state": "warn",
-   "detail": "9 of 12 answers in the right form",
+   "state": "ok",
+   "detail": "11 of 12 answers in the right form",
    "failures": [
-    "'Tell me something nice.': a line without [tone]",
-    "'Erzähl mir einen Witz.': a line without [tone]",
-    "'¿Me cuentas algo curioso?': a line without [tone]"
+    "'Tell me something nice.': a line without [tone]"
    ]
   },
   {
@@ -22,14 +20,14 @@
    "state": "warn",
    "detail": "understood 4 of 6",
    "failures": [
-    "'My son broke his arm playing foot bowl.': oh no, that sounds so painful! poor little guy. is he doing okay now?",
-    "'How do I get rid of ants in my kitten?': wait, what? did you say ants are in your kitten?"
+    "'I need to buy a new pear of shoes.': oh, how fun! are we talking sparkly heels or just some comfy sneakers for walking around?",
+    "'My son broke his arm playing foot bowl.': oh no, that sounds so painful! poor little guy. i really hope he is okay and not in too much pain."
    ]
   },
   {
    "name": "Stress",
    "state": "warn",
-   "detail": "stressed words in 74% of answers, 2 with more than one, on praise: incredible, lovely, super",
+   "detail": "stressed words in 63% of answers, 2 with more than one",
    "failures": []
   },
   {
@@ -41,7 +39,7 @@
   {
    "name": "Time to first words",
    "state": "ok",
-   "detail": "1.07 s median until the first words are written (the voice adds its own time)",
+   "detail": "1.05 s median until the first words are written (the voice adds its own time)",
    "failures": []
   },
   {

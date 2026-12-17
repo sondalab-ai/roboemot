@@ -46,6 +46,8 @@ ALMOST = {
     "angry": "indignant indignated outraged furious annoyed frustrated", "stern": "serious firm determined",
     "ashamed": "embarrassed guilty", "longing": "nostalgic", "mundane": "neutral"}
 MEANT = {word: tone for tone, words in ALMOST.items() for word in words.split()}
+# A tone the model forgot to bracket: "mundane That is..." or "<confused> Oh...". Only before a capital, so "Calm down" stays words.
+BARE_TONE = re.compile(r"[-*\s]*<?([a-z]+)>?(?::\s*|\s+)")
 
 # Nothing in here depends on the question, not even the language. Servers remember a prompt that stays the same, and
 # reading it again takes seconds.
@@ -374,8 +376,19 @@ class Passages:
             emotion = found[1].lower()
             emotion = MEANT.get(emotion, emotion)
             self.emotion, line = emotion if emotion in self.emotions else "mundane", line[found.end():]
+        # Tones it forgot to bracket, one or more: "mundane That is..." or "<confused> Oh...". The last one counts.
+        bare, at = [], 0
+        while (word := BARE_TONE.match(line, at)) and word[1] not in self.sounds and (
+                word[1] in self.emotions or word[1] in MEANT):
+            bare, at = bare + [MEANT.get(word[1], word[1])], word.end()
+        if bare and re.match(r"[A-ZÀ-ÖØ-Þ*<\"“¡¿]", line[at:]):
+            self.emotion, line = bare[-1] if bare[-1] in self.emotions else "mundane", line[at:]
         return [Reply(self.emotion, text) for part in split(line)
                 if re.search(r"\w", re.sub(r"<[a-z]+>", "", text := clean(part, self.sounds, self.stress)))]
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))
 
 
 def _from_json(content: str) -> list[tuple[str, str]]:
@@ -429,7 +442,7 @@ class Brain:
         With a `menu`, the model may ask for facts. `find_out(what)` then yields events for the program (dicts, passed on
         as they are) and last {"type": "facts", "text"}, and the model is asked again with those facts."""
         body = self._body(question, session, profile, menu)
-        count, mine = 0, []
+        count, mine, said = 0, [], []
         for attempt in range(2):  # small models sometimes miss the format once
             reader = self._reader(profile, eager, bool(menu and find_out))
             mine = []
@@ -437,8 +450,10 @@ class Brain:
                 written.append("\n\n--- not usable, so it was asked again ---\n\n")
             async for reply in self._read(body, reader, session, written, mine):
                 yield reply
-                if isinstance(reply, Reply) and (count := count + 1) >= MAX_PASSAGES * (3 if eager else 1):
-                    return
+                if isinstance(reply, Reply):
+                    said.append(reply.plain)
+                    if (count := count + 1) >= MAX_PASSAGES * (3 if eager else 1):
+                        return
             if count or reader.lookup:
                 break
         else:
@@ -464,7 +479,10 @@ class Brain:
             written.append(f"\n\n--- facts ---\n{facts or '(nothing found)'}\n--- answer ---\n\n")
         reader, note = self._reader(profile, eager, "drop", reader.emotion), reader.note  # a second >> is left out
         reader.note = note
+        before = _words(" ".join(said))
         async for reply in self._read(body, reader, session, written, []):
+            if isinstance(reply, Reply) and len(words := _words(reply.plain)) >= 3 and f" {words} " in f" {before} ":
+                continue  # it said that already, while the facts were found
             yield reply
             if (count := count + 1) >= MAX_PASSAGES * (3 if eager else 1):
                 return
