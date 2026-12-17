@@ -48,6 +48,13 @@ const STRINGS = {
   live_dance_state_active: "dancing",
   live_dance_state_idle: "still",
   live_dance_source_room: "room music",
+  live_imu: "IMU",
+  live_imu_off: "This robot has no IMU.",
+  live_imu_tilted: "tilted",
+  live_imu_level: "level",
+  live_imu_picked_up: "picked up",
+  live_imu_on_base: "on its base",
+  live_imu_errors: "Read errors",
 };
 
 async function livePage(t, extra = {}) {
@@ -85,13 +92,32 @@ const visibility = (page, value) => {
   page.document.dispatchEvent(new page.window.Event("visibilitychange"));
 };
 
+// The IMU card (CDR-0013): its flags and read errors, or an off hint where the robot has none or an
+// older server sends no `imu` block.
+const imuCard = (page) =>
+  [...page.document.querySelector("#live-cards").children].find((c) => c.textContent.includes("IMU"));
+
+test("the IMU card says the robot has no IMU when the state has no imu block", async (t) => {
+  const page = await livePage(t);
+  await openLive(page);
+  assert.ok(imuCard(page).textContent.includes("This robot has no IMU."));
+});
+
+test("the IMU card shows the tilt and picked-up flags and the read errors", async (t) => {
+  const page = await livePage(t, { "GET /api/live/state": { ...STATE, imu: { tilted: true, picked_up: false, errors: 3 } } });
+  await openLive(page);
+  const text = imuCard(page).textContent;
+  for (const expected of ["tilted", "on its base", "Read errors", "3"]) assert.ok(text.includes(expected), expected);
+  assert.ok(!text.includes("This robot has no IMU."));
+});
+
 test("the Live tab sits next to the others and draws one card per group", async (t) => {
   const page = await livePage(t);
   const tabs = [...page.document.querySelectorAll("#tabs button")].map((b) => b.dataset.tab);
   assert.deepEqual(tabs, ["enroll", "registry", "catalogue", "routes", "settings", "live", "emotions", "tools", "debug"]);
   await openLive(page);
   const grid = page.document.querySelector("#live-cards");
-  assert.equal(grid.children.length, 9);
+  assert.equal(grid.children.length, 10);
   const text = grid.textContent;
   for (const expected of ["joy", "0.25", "lan", "Mia", "startle", "writing", "51.2"]) {
     assert.ok(text.includes(expected) || text.toLowerCase().includes(expected), expected);
@@ -262,7 +288,7 @@ test("an old snapshot without the rest field draws the modes card with no rest b
   const text = page.document.querySelector("#live-cards").textContent;
   assert.ok(text.includes("MOTORS ON"));
   for (const label of ["DROWSY BADGE", "REST BADGE", "NAP BADGE", "undefined"]) assert.ok(!text.includes(label), label);
-  assert.equal(page.document.querySelector("#live-cards").children.length, 9);
+  assert.equal(page.document.querySelector("#live-cards").children.length, 10);
 });
 
 test("it polls at the interval the server names, and not before the tab is opened", async (t) => {
@@ -397,7 +423,7 @@ test("a disabled Live tab asks again when it is entered again or the page comes 
   visibility(page, "hidden");
   visibility(page, "visible");
   await settle();
-  assert.equal(page.document.querySelector("#live-cards").children.length, 9, "back in view: on again");
+  assert.equal(page.document.querySelector("#live-cards").children.length, 10, "back in view: on again");
   assert.ok(page.document.querySelector("#live-levels"), "the audio cards too");
   visibility(page, "hidden");
 });
@@ -425,7 +451,7 @@ test("coming back into view keeps the last cards until the next reply", async (t
   hold = true;
   visibility(page, "visible");
   await settle();
-  assert.equal(page.document.querySelector("#live-cards").children.length, 9, "cards kept while the poll is pending");
+  assert.equal(page.document.querySelector("#live-cards").children.length, 10, "cards kept while the poll is pending");
   release();
   await settle();
   visibility(page, "hidden");
@@ -612,7 +638,7 @@ test("a malformed or partial beat block renders the empty state and keeps the ca
     await openLive(page);
     const node = beatCard(page);
     assert.ok(node, "the card is drawn");
-    assert.equal(page.document.querySelector("#live-cards").children.length, 9);
+    assert.equal(page.document.querySelector("#live-cards").children.length, 10);
     assert.ok(!node.querySelector("#live-pulse").classList.contains("live-pulse--on"));
     assert.ok(node.textContent.includes("live_none"));
     assert.equal(page.document.querySelector("#notice").textContent, "");
@@ -648,7 +674,7 @@ test("a failed poll marks the cards as old with the time of the last good update
   assert.ok(note.classList.contains("sl-callout--warning"));
   assert.equal(note.textContent, `Last updated at ${goodAt}.`);
   assert.equal(page.document.querySelectorAll("#live-stale").length, 1, "one callout");
-  assert.equal(grid.children.length, 9, "the last values stay");
+  assert.equal(grid.children.length, 10, "the last values stay");
   const toast = page.document.querySelector("#notice .sl-toast");
   assert.equal(toast.textContent, "Cannot reach the robot.");
   await sleep(POLL_MS * 3);
@@ -747,7 +773,7 @@ test("a poll with equal data keeps every card node; a changed value replaces onl
   valence = 0.5;
   await pollsReach(page, polls(page) + 1); // one poll asked after the change
   const now = [...grid.children];
-  assert.equal(now.length, 9);
+  assert.equal(now.length, 10);
   assert.notEqual(now[0], first[0], "the mood card is new");
   assert.ok(now[0].textContent.includes("0.50"));
   assert.ok(now.slice(1).every((node, i) => node === first[i + 1]), "the other cards are the same nodes");

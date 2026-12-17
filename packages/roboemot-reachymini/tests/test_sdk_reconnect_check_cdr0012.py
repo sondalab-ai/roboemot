@@ -8,8 +8,8 @@ from importlib.metadata import PackageNotFoundError
 import pytest
 from roboemot_reachymini import ReachyMiniDriver
 from roboemot_reachymini import sdk as sdk_module
-from test_driver_reconnect_cdr0009 import DeadClient, SelfHealingClient, YawMini, ws_factory  # noqa: F401
 from test_driver import FakeClient
+from test_driver_reconnect_cdr0009 import DeadClient, SelfHealingClient, YawMini, ws_factory  # noqa: F401
 
 
 def _not_installed(name):

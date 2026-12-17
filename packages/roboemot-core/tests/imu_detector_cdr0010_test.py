@@ -1,7 +1,8 @@
 """CDR-0010: tilt and picked-up detection from IMU samples (simulated time, no clock).
 
-API under test (``roboemot.imu``): ``ImuSample(stamp, accel, gyro, quat)`` (m/s^2, rad/s, (w, x, y, z);
-``quat`` may be None), ``HeadMotion(quat, gyro)`` (the head motion RoboEmot commands itself),
+API under test (``roboemot.imu``): ``ImuSample(stamp, accel, gyro, quat)``
+(m/s^2, rad/s, (w, x, y, z); ``quat`` may be None), ``HeadMotion(quat, gyro)``
+(the head motion RoboEmot commands itself),
 ``ImuEvent(kind, stamp)`` with kinds ``TILT`` = "imu.tilt" and ``PICKED_UP`` = "imu.picked_up",
 ``ImuDetector(cfg).update(sample, commanded=None) -> list[ImuEvent]`` with ``at_rest``, ``level``,
 ``tilted``, ``picked_up`` and ``hold(pose, now) -> Command | None``, ``load_imu_source``.
@@ -53,7 +54,11 @@ def sample(t, *, tilt=0.0, accel_g=1.0, gyro=(0.0, 0.0, 0.0), quat="auto"):
     q = rot("x", tilt) if quat == "auto" else quat
     return ImuSample(
         stamp=t,
-        accel=(0.0, G * accel_g * math.sin(math.radians(tilt)), G * accel_g * math.cos(math.radians(tilt))),
+        accel=(
+            0.0,
+            G * accel_g * math.sin(math.radians(tilt)),
+            G * accel_g * math.cos(math.radians(tilt)),
+        ),
         gyro=gyro,
         quat=q,
     )
@@ -219,7 +224,11 @@ def test_picked_up_and_tilt_are_bus_topics_and_picked_up_is_an_appraisal_event()
 def test_picked_up_is_a_reflex_trigger():
     assert "picked_up" in REFLEX_TRIGGERS
     assert "startle" in REFLEX_TRIGGER_PRIMITIVES["picked_up"]
-    rig = Rig(cfg_with(rule(name="p", trigger="picked_up", primitive="startle", threshold=1.0, cooldown_s=0)))
+    rig = Rig(
+        cfg_with(
+            rule(name="p", trigger="picked_up", primitive="startle", threshold=1.0, cooldown_s=0)
+        )
+    )
     rig.tick(3)
     assert rig.stats("p")["fired"] == 0
     rig.bus.publish("imu.picked_up", ImuEvent(PICKED_UP, rig.t), rig.t)
