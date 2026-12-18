@@ -1,0 +1,41 @@
+id: CDR-0018
+type: refactor
+title: 'Voice service 2a: runtime readers use one decided voice object'
+intent: 'Add to `packages/roboemot-core/src/roboemot/config/voice_provider.py` one function that takes the effective `RoboEmotConfig` and returns a frozen dataclass, the decided voice. It is the only runtime code that reads the old keys `voice.realtime_route.enabled/route/mode/input/turns/audio_gate` and `voice.backend`/`voice.fallback_backend`. The object answers: provider and `llm_routes` entry (if any); whether the realtime route runs and its mode (direct or platform); whether audio or text leaves the robot, who ends turns (robot or server), and the audio gate; which local speech backend speaks (if any) and whether Piper is behind it. Switch the readers to it: `realtime/route.py` (session provider choice, `server_turns`/stream gate helpers, `enabled`/`input`/`audio_gate` checks, the status dict with mode/input/gate), `realtime/input.py` (the `rt.enabled`/`rt.input`/`rt.audio_gate` checks), `realtime/check.py`, `runtime/startup.py` (`realtime_route.enabled` near line 187), `runtime/live.py` (line ~249), `voice/factory.py` (`voice.backend` and `fallback_backend`), `webui/routes.py` (`rt.enabled`, `mode == "direct"`), `conversation/worker.py` (`realtime_route.enabled` near line 1092, plus any turns/input reads), `config/schema.py` `active_realtime_route` (the helper that reads `voice.realtime_route.route`; validators keep reading the keys) and `roboemot_reachymini/settings.py`. Tuning keys of `voice.realtime_route` (timeouts, retry, tone_labels, etc.) stay read as they are. Search for further readers (including code that does `rt = cfg.voice.realtime_route` then reads an old key) and list in the report any left, with the reason. No setting is removed or renamed and behaviour is identical for every config, custom mixes included.'
+rationale: Step 1 added voice.provider and voice.route, but runtime code still reads the six old realtime_route keys and the two backend keys at many places. Step 3 can delete those keys only if one module owns their reading.
+scope:
+  - packages/roboemot-core/src/roboemot/config/voice_provider.py
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/realtime/route.py
+  - packages/roboemot-core/src/roboemot/realtime/input.py
+  - packages/roboemot-core/src/roboemot/realtime/check.py
+  - packages/roboemot-core/src/roboemot/realtime/preview.py
+  - packages/roboemot-core/src/roboemot/runtime/startup.py
+  - packages/roboemot-core/src/roboemot/runtime/live.py
+  - packages/roboemot-core/src/roboemot/voice/factory.py
+  - packages/roboemot-core/src/roboemot/webui/routes.py
+  - packages/roboemot-core/src/roboemot/conversation/worker.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/settings.py
+constraints:
+  - No setting is removed or renamed; the old keys keep their schema, defaults and validators.
+  - The installer and Settings switch (`cloud_voice.py`, `install/**`, `webui/voice_switch.py`) and the schema validators are not changed; they are the guard's exceptions.
+  - No SPEC change; robot behaviour does not change.
+  - Existing tests pass without a change of their expectations.
+  - The decided voice is a frozen object computed from the effective configuration; it does not read files or raise on a bad value.
+acceptance_criteria:
+  - For each of today's choices (Piper local, openai_speech, the platform's cloud voice, Gemini Live) the function returns a voice whose provider, route entry, run flag, mode, input, turns, audio gate, local backend and Piper-fallback match what the old keys gave.
+  - 'For custom mixes (`input: text`, `turns: server`, a cloud route with `voice.fallback_backend: piper`, `voice.backend: none`) the decided voice equals what the old keys meant, and the readers behave as before.'
+  - 'The returned object is frozen: assigning to a field raises.'
+  - 'No module under the package source other than `config/voice_provider.py` reads the old keys, except a short listed set with a reason each: the schema validators, `cloud_voice.py`, `install/web_voice.py` and `webui/voice_switch.py`.'
+  - Realtime route status, input gating, startup wiring, live payload, speech backend building and the web UI realtime status give the same results as before for every configuration.
+  - The full existing test suite of roboemot-core and roboemot-reachymini passes with unchanged expectations.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#375
+side_effects:
+  - none
+rollback_plan: Revert the commit; the old keys are untouched so the previous readers work again.
+author: assessor
+created_at: "2026-12-18T20:07:45.548Z"
