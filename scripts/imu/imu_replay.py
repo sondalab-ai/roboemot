@@ -1,32 +1,34 @@
-"""Replay an imu_record.py JSONL file through RoboEmot's landed tilt code (issue #350).
+"""Replay an imu_record.py recording through RoboEmot's landed tilt code (issue #350).
 
 Prints per phase the tilt the detector computes after it subtracts the measured head pose,
 once from the quaternion and once from the accelerometer, against level_tolerance_deg.
-Usage: python3 imu_replay.py FILE REPO_ROOT
+Usage: python3 imu_replay.py FILE (.jsonl or .jsonl.gz)
 """
 
-import json
 import sys
 from collections import defaultdict
 
+from imu_io import add_repo_paths, read_rows
 
-def main(path: str, repo: str) -> None:
-    """Load the landed detector code from REPO_ROOT and print tilt ranges per phase."""
-    sys.path[:0] = [f"{repo}/packages/roboemot-core/src", f"{repo}/packages/roboemot-reachymini/src"]
+
+def main(path: str) -> None:
+    """Load the landed detector code from this checkout and print tilt ranges per phase."""
+    add_repo_paths()
     from roboemot.imu.detector import HeadMotion, ImuSample, tilt_deg
     from roboemot_reachymini.imu import head_quaternion
 
     tilts: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
-    for line in open(path):
-        row = json.loads(line)
+    for row in read_rows(path):
         imu, pose = row.get("imu"), row.get("head_pose")
         if not imu or not pose:
             continue
         head = HeadMotion(quat=head_quaternion(pose["roll"], pose["pitch"], pose["yaw"]))
         for name, quat in (("quat", tuple(imu["quaternion"])), ("accel", None)):
             sample = ImuSample(
-                stamp=row["t"], accel=tuple(imu["accelerometer"]),
-                gyro=tuple(imu["gyroscope"]), quat=quat,
+                stamp=row["t"],
+                accel=tuple(imu["accelerometer"]),
+                gyro=tuple(imu["gyroscope"]),
+                quat=quat,
             )
             for label, motion in ((f"{name}-raw", None), (f"{name}-minus-head", head)):
                 t = tilt_deg(sample, motion)
@@ -38,4 +40,4 @@ def main(path: str, repo: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

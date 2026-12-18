@@ -3,13 +3,14 @@
 A lift accelerates up (smoothed world-vertical acceleration above +T) and then slows down
 (below -T) within WINDOW_S; a put-down does the opposite. Prints, per threshold T (g), the
 number of up-then-down pairs in each phase.
-Usage: python3 imu_pulse.py FILE [FILE ...]
+Usage: python3 imu_pulse.py FILE [FILE ...] (.jsonl or .jsonl.gz)
 """
 
-import json
 import math
 import sys
 from collections import defaultdict
+
+from imu_io import read_rows
 
 G = 9.80665
 SMOOTH_S = 0.3
@@ -22,7 +23,11 @@ def rotate(q: tuple, v: tuple) -> tuple:
     w, x, y, z = q
     vx, vy, vz = v
     tx, ty, tz = 2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)
-    return (vx + w * tx + y * tz - z * ty, vy + w * ty + z * tx - x * tz, vz + w * tz + x * ty - y * tx)
+    return (
+        vx + w * tx + y * tz - z * ty,
+        vy + w * ty + z * tx - x * tz,
+        vz + w * tz + x * ty - y * tx,
+    )
 
 
 def pairs(ts: list[float], az: list[float], thr: float) -> int:
@@ -48,8 +53,7 @@ def main(paths: list[str]) -> None:
     print(f"{'phase':14s} " + " ".join(f"T={t:.2f}g" for t in THRESHOLDS))
     for path in paths:
         by: dict[str, list[dict]] = defaultdict(list)
-        for line in open(path):
-            r = json.loads(line)
+        for r in read_rows(path):
             if r.get("imu"):
                 by[r["phase"]].append(r)
         for phase, rows in by.items():
@@ -57,7 +61,8 @@ def main(paths: list[str]) -> None:
             for r in rows:
                 q = r["imu"]["quaternion"]
                 n = math.sqrt(sum(c * c for c in q)) or 1.0
-                raw.append(rotate(tuple(c / n for c in q), tuple(r["imu"]["accelerometer"]))[2] / G - 1)
+                unit = tuple(c / n for c in q)
+                raw.append(rotate(unit, tuple(r["imu"]["accelerometer"]))[2] / G - 1)
                 ts.append(r["t"])
             sm = []
             for i, t in enumerate(ts):
