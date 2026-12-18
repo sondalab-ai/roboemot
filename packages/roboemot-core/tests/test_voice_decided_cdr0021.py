@@ -68,7 +68,7 @@ SCENARIOS = {
         "voice": {
             "backend": "none",
             "fallback_backend": "none",
-            "realtime_route": rt(input="audio", turns="server", audio_gate="stream"),
+            "realtime_route": rt(input="audio", turns="server", audio_gate="server_gates"),
         },
     },
     "cloud_with_piper_fallback": {
