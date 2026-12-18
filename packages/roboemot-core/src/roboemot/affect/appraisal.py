@@ -26,7 +26,8 @@ appraisal rules decide what it means. Events (payload fields usable in a rule's 
   realtime route's tone tool, ``voice.realtime_route.tone_labels``, emitted by the conversation
   worker once per utterance, SPEC 8). Payload: ``language``.
 - ``imu.picked_up``: the IMU detector saw the robot lifted (``roboemot.imu``; never on a robot
-  without an IMU). Payload: empty. No default rule: the pick-up thresholds are unmeasured.
+  without an IMU). Payload: empty. No default rule. The pick-up thresholds were measured on
+  the robot.
 
 Person ids travel in payloads for rules but are never logged at info level (SPEC 12).
 """
