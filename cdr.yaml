@@ -1,0 +1,31 @@
+id: CDR-0016
+type: feature
+title: Add Reachy Mini IMU tuning scripts, recordings and a replay test
+intent: 'Bring the IMU tuning tools into the repo: copy imu_record.py, imu_analyze.py, imu_replay.py, imu_detector_replay.py, imu_signals.py and imu_pulse.py into `scripts/imu/`, and the number-only recordings imu-350.jsonl.gz and imu-365.jsonl.gz into `tests/data/imu/`. The scripts read .jsonl.gz, pass ruff and take the repo root from their own path (`Path(__file__)`). Add `scripts/imu/README.md` on how to record a session and replay it. Add a test under `packages/roboemot-core/tests/runtime/` that replays imu-350.jsonl.gz through `ImuDetector` (`packages/roboemot-core/src/roboemot/imu/detector.py`) with the default `ImuConfig`. For each sample it builds a `HeadMotion` from the recorded head pose, as imu_detector_replay.py does: orientation from the pose''s roll, pitch and yaw, angular speed from the change between consecutive samples. It computes this inside the test, without importing code from the Reachy packages or from scripts/imu. Without this a drooped head reads as a tilt of up to 31.8 degrees while the robot sits still.'
+rationale: No scripts/imu or tests/data/imu exist yet. `ImuDetector.update` takes an optional `HeadMotion` to subtract commanded head motion from tilt and gyro, so a faithful replay needs it. The root pyproject testpaths cover only the package test dirs, so the test goes in roboemot-core's tests. The recordings are read from the repo-root tests/data/imu/ by path from the test file.
+scope:
+  - scripts/imu/**
+  - tests/data/imu/*.jsonl.gz
+  - packages/roboemot-core/tests/runtime/test_imu_recordings.py
+constraints:
+  - The test imports nothing from Reachy code or scripts/imu; the head-motion computation is written in the test.
+  - Recordings contain no audio or image data.
+  - No change to ImuDetector or any source under packages/*/src.
+acceptance_criteria:
+  - Replaying the rest_awake, head_moves and table_bump segments of imu-350.jsonl.gz through ImuDetector with the default ImuConfig and the recorded head pose as HeadMotion raises no imu.tilt and no imu.picked_up event.
+  - The fast_lift and held_walk segments raise imu.picked_up.
+  - The tilt_10 and tilt_30 segments raise imu.tilt.
+  - 'The recordings hold numbers only: no audio and no camera frames.'
+  - Each script in scripts/imu/ opens a .jsonl.gz recording and finds the repo root from its own file path, not the working directory.
+  - ruff check and ruff format --check pass on scripts/imu/ and the new test.
+  - scripts/imu/README.md describes how to record a session and how to replay it.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - text:abdf25e3c408
+side_effects:
+  - none
+rollback_plan: 'Revert the commit: it only adds scripts/imu, tests/data/imu and one test file.'
+author: assessor
+created_at: "2026-12-18T15:19:49.559Z"
