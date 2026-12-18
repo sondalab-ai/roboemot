@@ -5433,6 +5433,21 @@ class VoiceConfig(Strict):
         "speaker is created (SPEC 8)",
         restart=True,
     )
+    # None only in a file or layer: ``config.voice_provider`` fills in the derived one.
+    provider: Literal["local", "cloud"] | None = param(
+        None,
+        "How the robot speaks. local: the speech backend on the robot; cloud: the realtime route "
+        "named by voice.route. It decides voice.fallback_backend and the enabled, route, mode, "
+        "input, turns and audio_gate of voice.realtime_route; it never turns on a privacy opt-in. "
+        "null: derived from those keys",
+        restart=True,
+    )
+    route: str = param(
+        "",
+        "Name of the llm_routes entry (kind: realtime) the cloud voice provider speaks through; "
+        "used only when voice.provider is set to cloud",
+        restart=True,
+    )
     echo_tail_ms: float = param(
         300.0,
         "The robot counts as speaking this long after its playback ends: the startle reflex and "

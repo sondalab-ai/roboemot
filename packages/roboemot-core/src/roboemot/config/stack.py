@@ -36,6 +36,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..fileio import replace_file
 from ..redact import scrub, scrub_text, shown
+from . import voice_provider
 from .schema import (
     DEFAULT_ROUTE_PROTOCOL,
     SCHEMA_VERSION,
@@ -1196,6 +1197,7 @@ class ConfigStack:
         self.last_error: str | None = None
         # Listener calls that raised; a writer compares it before and after (R3 SF3)
         self.listener_failures = 0
+        self._voice_notes: set[voice_provider.Note] = set()  # already logged
         self._last = self.effective()
         self._check_route_budgets(self._last)
         # The configuration installed by the owner is the initial approved baseline.
@@ -1295,7 +1297,7 @@ class ConfigStack:
                     raise GuardrailError(
                         "manifest behaviour would loosen: " + "; ".join(map(str, found))
                     )
-                tree = self.merged_tree(include_runtime=False)
+                tree = self._base_tree()
                 check_manifest_body_fits(behaviour, tree)
                 baseline = RoboEmotConfig.model_validate(tree)
                 self._check_channels(baseline)
@@ -1408,8 +1410,28 @@ class ConfigStack:
             self._cached, self._cached_until = cfg, min(pending, default=None)
             return cfg
 
+    def _base_tree(self) -> dict:
+        """The merged tree without the runtime layer, its voice decided (``voice_provider``) as in
+        the effective configuration, so the two compare alike."""
+        tree = self.merged_tree(include_runtime=False)
+        voice_provider.apply(tree)
+        return tree
+
+    def _decide_voice(self, tree: dict) -> None:
+        """Apply the voice provider to ``tree`` in place and log what it reports, each key once
+        per stack and by name only. An overridden key that no layer sets is only the schema's
+        default, nothing anyone chose: not logged."""
+        for key, why in voice_provider.apply(tree):
+            if (key, why) in self._voice_notes:
+                continue
+            if why == voice_provider.OVERRIDDEN and self.source_of(key, tree) == "schema":
+                continue
+            self._voice_notes.add((key, why))
+            log.warning("setting %s: %s", key, why)
+
     def _build(self, person: dict | None) -> RoboEmotConfig:
         tree = self.merged_tree(person)
+        self._decide_voice(tree)
         version = tree.get("schema_version", SCHEMA_VERSION)
         if version != SCHEMA_VERSION:
             raise ConfigError(
@@ -1750,7 +1772,7 @@ class ConfigStack:
             base: RoboEmotConfig | None = (
                 cfg  # no runtime override: both are the same configuration
                 if not self._runtime
-                else RoboEmotConfig.model_validate(self.merged_tree(include_runtime=False))
+                else RoboEmotConfig.model_validate(self._base_tree())
             )
             self._check_route_budgets(cfg)
         except (ConfigError, ValidationError) as exc:
@@ -1893,7 +1915,7 @@ class ConfigStack:
         the state is invalid: the effective one without the first runtime override whose removal
         makes it valid (an override that cannot be in effect anyway), else ``None``."""
         try:
-            base = RoboEmotConfig.model_validate(self.merged_tree(include_runtime=False))
+            base = RoboEmotConfig.model_validate(self._base_tree())
         except ValidationError:
             base = None
         saved = dict(self._runtime)

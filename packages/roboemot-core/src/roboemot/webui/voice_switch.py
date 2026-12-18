@@ -7,8 +7,10 @@ state before it, and the page saves it as one batch (``SettingsEditor.change_man
 platform's own route takes its keys from the robot's settings plugin (``VoiceProfile``); any
 other route gets the core direct-mode keys, with the extra ones of its protocol.
 
-No config key holds the choice: the current one is computed from the effective configuration,
-so a robot set up before the switch existed shows its choice as it is, or ``custom``.
+Every choice also writes ``voice.provider`` and ``voice.route`` (``config.voice_provider``), so a
+provider already set never overrides the switch. The current choice is still computed from the
+effective keys, so a robot set up before the switch existed shows its choice as it is, or
+``custom``.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ import yaml
 
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import get_path
+from roboemot.config.voice_provider import CLOUD, PROVIDER_KEY
+from roboemot.config.voice_provider import ROUTE_KEY as PROVIDER_ROUTE_KEY
 from roboemot.redact import endpoint, is_private, origin
 from roboemot.secret_store import SECRET_REF
 
@@ -137,7 +141,7 @@ def choices(cfg: RoboEmotConfig, platform: VoiceProfile | None) -> list[Choice]:
     for route in cfg.llm_routes:
         if route.kind != REALTIME_KIND:
             continue
-        named = {ROUTE_KEY: route.name}
+        named = {PROVIDER_KEY: CLOUD, PROVIDER_ROUTE_KEY: route.name, ROUTE_KEY: route.name}
         if platform is not None and is_platform(route.name, route.base_url, platform):
             kind, label, audio_to = KIND_PLATFORM, platform.label, platform.label
             values = full(data.common, platform.keys, named)

@@ -65,6 +65,7 @@ from roboemot.redact import (
     secret_shaped,
 )
 
+from . import voice_provider
 from .schema import (
     APPRAISAL_EVENTS,
     ATTENTION_CATEGORIES,
@@ -144,6 +145,7 @@ REFERENCES: dict[str, tuple[str | None, Callable[[RoboEmotConfig], list[Any]]]] 
     "soothe.variants.*.label": ("enum", _labels),
     "voice.openai_speech.route": ("enum", _routes("chat")),
     "voice.realtime_route.route": ("enum", _routes("realtime")),
+    "voice.route": ("enum", _routes("realtime")),
     "attention.priority_order": ("enum_list", lambda cfg: list(ATTENTION_CATEGORIES)),
     # every chat route, not only those with images on: a save keeps working beside a switch
     "surroundings.image_route_order": (
@@ -581,7 +583,9 @@ def build_catalogue(
     ``merged_tree(include_runtime=False)`` and ``source_of(path, tree)``."""
     cfg = stack.effective()
     values = cfg.model_dump(mode="json")
-    layered = RoboEmotConfig.model_validate(stack.merged_tree(include_runtime=False))
+    lower = stack.merged_tree(include_runtime=False)
+    voice_provider.apply(lower)  # as in the effective configuration: a reset gives this value
+    layered = RoboEmotConfig.model_validate(lower)
     walker = _Walker(
         values,
         layered.model_dump(mode="json"),
