@@ -81,6 +81,8 @@ def test_the_platform_keys_are_the_installer_cloud_voice_keys():
     written = {c["path"]: c["value"] for c in mine["changes"]}
     installed = {".".join(path): v for path, v in install.leaves(frozen).items()}
     defaults = vs.schema_defaults()
+    # the provider and its route are the choice itself (CDR-0017), not an installer key
+    installed |= {"voice.provider": "cloud", "voice.route": platform_route()}
     assert written == {key: installed.get(key, defaults[key]) for key in SWITCH_KEYS}
 
 

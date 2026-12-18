@@ -1,0 +1,43 @@
+id: CDR-0017
+type: feature
+title: 'Voice service, step 1: one provider setting (voice.provider, voice.route)'
+intent: Add `voice.provider` (`local` or `cloud`) and `voice.route` to `VoiceConfig` in `packages/roboemot-core/src/roboemot/config/schema.py`, and one new module `packages/roboemot-core/src/roboemot/config/voice_provider.py` that holds the whole decision. When the provider is not set, the module derives the provider and the route from the merged old keys (`voice.realtime_route.enabled/route/mode`, `voice.backend`, `voice.fallback_backend`) with the conversion table of the design doc, and writes nothing to a file. When it is set, it wins and gives the values of `voice.realtime_route.enabled/route/mode/input/turns/audio_gate` and `voice.fallback_backend`, so the readers of those keys work unchanged. `ConfigStack._build` in `config/stack.py` applies it to the merged tree before validation. A set provider that overrides an old key with another value logs the key name once, never the value. A route that names no usable realtime route blocks the route with `no_route` and never stops the load; a provider whose privacy opt-in is off stays blocked with `no_opt_in`; the provider never sets a `privacy.*` key. `choices` and the switch in `webui/voice_switch.py` (with `webui/voice_profiles.yaml`) write `voice.provider` and `voice.route` in the same batch as today's keys, so a set provider does not override the switch. SPEC 11A in `docs/specs/kickoff.md` describes what this step built; the rest stays planned.
+rationale: 'Today the voice is the sum of 17 keys and nothing holds the choice. Design step 1 puts one decision in one module, and keeps every old key and reader. `voice.provider: voice_service`, removal of old keys, installer flags and a new Settings card are later steps.'
+scope:
+  - packages/roboemot-core/src/roboemot/config/voice_provider.py
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/config/stack.py
+  - packages/roboemot-core/src/roboemot/config/catalogue.py
+  - packages/roboemot-core/src/roboemot/webui/voice_switch.py
+  - packages/roboemot-core/src/roboemot/webui/voice_profiles.yaml
+  - packages/roboemot-core/src/roboemot/webui/descriptions_it.json
+  - packages/roboemot-core/src/roboemot/webui/static/**
+  - docs/specs/kickoff.md
+  - packages/roboemot-core/tests/**
+constraints:
+  - Do not change the decisions of docs/specs/2026-12-18-voice-service-design.md.
+  - Nothing is written to `app.yaml` or the saved web settings by the conversion.
+  - Names in the provider log are keys only, never values or secrets.
+acceptance_criteria:
+  - '`voice.provider` and `voice.route` exist in the schema with a description and a default; `voice.provider` accepts `local` and `cloud` and refuses `voice_service`.'
+  - '`config/voice_provider.py` imports nothing from the web UI, the installer or a robot package.'
+  - With no `voice.provider` set, for each of local with Piper, `openai_speech`, the platform's cloud voice, Gemini Live and a custom mix, the effective voice settings are identical to those of the code before this change, and the resolved provider and route are the expected ones.
+  - The old keys in `app.yaml` only, in the saved web settings only, and in both resolve to the same effective settings and the same provider and route.
+  - With `voice.provider` set to `local`, the realtime route is off, `voice.backend` speaks, and Piper is the fallback of `openai_speech`.
+  - With `voice.provider` set to `cloud`, the realtime route is on with the named route, `voice.backend` and `voice.fallback_backend` resolve to `none`, and mode and turns equal what the Settings voice switch writes today for that route.
+  - A set provider wins over old keys that disagree; the log names each overridden key once and never contains its value.
+  - No old voice key is removed and no reader of the old keys changes; no `privacy.*` key is set or changed by the provider.
+  - A provider whose privacy opt-in is off stays blocked with `no_opt_in`.
+  - A `voice.route` that names no usable realtime route loads without error and the route is blocked with `no_route`.
+  - 'The Settings voice switch changes the voice when `voice.provider` is already set: its batch of changes includes `voice.provider` and `voice.route` beside today''s keys, and its look and confirmation are unchanged.'
+  - SPEC 11A describes what this step built for the provider and route settings and the conversion; the other voice-service items remain marked as planned.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#369
+side_effects:
+  - config
+rollback_plan: 'Revert the commit: the old keys are untouched, so a configuration without the new keys behaves as before. A `voice.provider` already saved in a file would then be an unknown key, so remove it from `app.yaml` and the saved web settings.'
+author: assessor
+created_at: "2026-12-18T17:08:39.289Z"

@@ -10,7 +10,14 @@
 # does not compare `unmatched_direct`. The private keys (the privacy opt-ins) are compared only
 # after the PIN. The other keys are tuning: a hand-tuned timeout or wake policy keeps the choice,
 # and a switch writes them all again. `input: text` on a realtime route is a hand edit: Custom.
+#
+# voice.provider and voice.route are the choice itself (roboemot.config.voice_provider): every
+# choice writes them beside the keys they decide, so a provider already set never overrides a
+# switch. A route's choice gets both from the code. They are not `match` keys: the keys they
+# decide are.
 keys:
+  - voice.provider
+  - voice.route
   - voice.enabled
   - voice.realtime_route.enabled
   - voice.realtime_route.route
@@ -47,6 +54,7 @@ common:
   voice.enabled: true
 # Piper speaks and Vosk listens on the robot; nothing leaves it.
 local:
+  voice.provider: local
   voice.realtime_route.enabled: false
   voice.backend: piper
   voice.fallback_backend: piper
