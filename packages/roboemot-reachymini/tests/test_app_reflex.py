@@ -67,7 +67,12 @@ def test_the_debug_report_has_a_reflex_section_with_the_audio_state(data):  # no
         section = app.diagnostics.report()["sections"]["roboemot.reflexes"]
         assert section["ok"]
         body = section["data"]
-        assert set(body["rules"]) == {"startle-loud", "withdraw-close", "turn-to-voice"}
+        assert set(body["rules"]) == {
+            "startle-loud",
+            "startle-lift",
+            "withdraw-close",
+            "turn-to-voice",
+        }
         assert body["audio"]["state"] == "no_data" and body["audio"]["reason"]
         assert body["latency"] == {}
     finally:
