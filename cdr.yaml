@@ -1,0 +1,34 @@
+id: CDR-0019
+type: feature
+title: Default startle and mood reaction when the robot is lifted or tilted
+intent: 'Add default rules so a lift or a tilt changes the robot''s behavior. In `packages/roboemot-core/src/roboemot/config/schema.py`: add a default `startle-lift` rule (trigger `picked_up`, primitive `startle`) to the `rules` default of `ReflexConfig`, in the range of `startle-loud`; add `imu.tilt` to `APPRAISAL_EVENTS`; add two default `AppraisalConfig` rules, `imu.picked_up` (label surprise, positive arousal, cooldown) and `imu.tilt` (slightly negative valence, small arousal, cooldown). In `packages/roboemot-core/src/roboemot/affect/appraisal.py`, subscribe the appraisal class (the one with `_on_picked_up`) to the bus topic `imu.tilt` and emit the appraisal event `imu.tilt` once per tilt edge. The tilt hold (`Priority.SAFETY` from `ImuDetector` in `imu/detector.py`) is unchanged and wins over the startle. Update Italian descriptions in `webui/descriptions_it.json` and the SPEC sections for events, reflexes and the IMU.'
+rationale: '`imu.picked_up` is an allowed event and `reflex/engine.py` handles `picked_up` rules, but no default rule uses them. `imu.tilt` is published on the bus but appraisal does not subscribe to it and it is not an allowed event, so no rule can use it.'
+scope:
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/affect/appraisal.py
+  - packages/roboemot-core/src/roboemot/webui/descriptions_it.json
+  - packages/roboemot-core/src/roboemot/webui/static/settings.js
+  - docs/SPEC.md
+  - packages/roboemot-core/tests/**
+constraints:
+  - 'No magic numbers (SPEC 11A): every new value is a default in config/schema.py.'
+  - The tilt hold stays unchanged; a startle never overrides it.
+  - 'A robot without an IMU (Lite, simulator) behaves exactly as before: no imu events, so the new rules never fire.'
+  - Tilt appraisal fires on the tilt edge only, not on every tick.
+acceptance_criteria:
+  - A published `imu.picked_up` bus message fires the default `startle-lift` reflex once per cooldown and moves the affect toward surprise.
+  - A published `imu.tilt` edge emits the appraisal event `imu.tilt` once and moves the affect toward uneasy (slightly negative valence); a second edge within the cooldown does not stack.
+  - '`imu.tilt` is accepted as an appraisal rule event by config validation.'
+  - With the tilt hold active, a lift does not start a startle move.
+  - Without an IMU source, no imu bus messages exist and the default imu rules never fire.
+  - Default config validates, and every new field has an Italian description.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#376
+side_effects:
+  - config
+rollback_plan: 'Revert the commit: remove the default rules, the `imu.tilt` event and the subscription.'
+author: assessor
+created_at: "2026-12-18T20:22:06.481Z"
