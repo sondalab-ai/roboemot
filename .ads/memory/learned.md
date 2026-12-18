@@ -4,3 +4,5 @@
 - A new config section also needs settings.js tab registration and descriptions_it.json entries for each field description. [ads:CDR-0010 2026-12-09]
 - A new entry-point group must be registered in roboemot/plugins.py GroupContract table; new bus topics in bus/__init__.py. [ads:CDR-0010 2026-12-09]
 - sdk.py alone owns the private _numbers version parser; driver.py checks SDK versions only through the public sdk.self_reconnecting helper. [ads:CDR-0012 2026-12-09]
+- voice_service: passage emotion is the robot's own tone and must never become a speech.tone event; only emotions in heard do. [ads:CDR-0014 2026-12-18]
+- voice_service: the robot gates each speech segment itself, because on 2026-11-09 it answered a private conversation. [ads:CDR-0014 2026-12-18]
