@@ -153,6 +153,7 @@ APPRAISAL_EVENTS = frozenset(
         "self.soothe",
         "object.shown",
         "imu.picked_up",
+        "imu.tilt",
     }
 )
 # connectivity: link.<name>.lost / .restored (SPEC 12A); the realtime model's tone of voice:
@@ -358,6 +359,10 @@ class AppraisalConfig(Strict):
                 "label": "curiosity",
                 "cooldown_s": 20,
             },
+            # IMU (SPEC 7, 12A): lifted is a surprise; a tilt edge is a mild unease. A robot
+            # without an IMU never emits these events.
+            {"event": "imu.picked_up", "arousal": 0.5, "label": "surprise", "cooldown_s": 10},
+            {"event": "imu.tilt", "valence": -0.15, "arousal": 0.1, "cooldown_s": 10},
         ],
         "Event to impulse rules (SPEC 7, Affect state)",
     )
@@ -1880,6 +1885,17 @@ class ReflexConfig(Strict):
                 "amplitude_deg": 40,
                 "cooldown_s": 8,
                 "duration_ms": 800,
+            },
+            # Lifted (SPEC 10, IMU): a startle in the range of startle-loud. The threshold is
+            # not read for picked_up (the IMU settings decide); the tilt hold (SAFETY) wins.
+            {
+                "name": "startle-lift",
+                "trigger": "picked_up",
+                "primitive": "startle",
+                "threshold": 3.0,
+                "amplitude_deg": 10,
+                "cooldown_s": 10,
+                "duration_ms": 400,
             },
         ],
         "Reflex rules (SPEC 10)",
