@@ -1520,8 +1520,8 @@ class MotionConfig(Strict):
 class ImuConfig(Strict):
     """Tilt and picked-up detection from the robot's IMU (``roboemot.imu``). Off on a robot
     without one (no ``roboemot.imu`` source for its ``robot.id``, or a null IMU). The rest and
-    level defaults are the platform maker's measurements; the pick-up defaults are unmeasured
-    and need tuning on the robot."""
+    level defaults are the platform maker's measurements; the pick-up defaults were measured on
+    the robot."""
 
     rest_gyro_rad_s: float = param(
         0.007,
@@ -1544,19 +1544,19 @@ class ImuConfig(Strict):
     pickup_accel_g: float = param(
         0.15,
         "Departure of the accelerometer magnitude from 1 g that, with gyroscope motion over "
-        "moving_gyro_rad_s, is a lift signature (unmeasured default: tune on the robot)",
+        "moving_gyro_rad_s, is a lift signature (default measured on the robot)",
         unit="g", ge=0.01, le=2, advanced=True,
     )  # fmt: skip
     pickup_hold_s: float = param(
-        0.5,
-        "How long the lift signature must last before the robot counts as picked up (unmeasured "
-        "default: tune on the robot)",
+        0.15,
+        "How long the lift signature must last before the robot counts as picked up (default "
+        "measured on the robot)",
         unit="s", ge=0.05, le=10, advanced=True,
     )  # fmt: skip
     putdown_rest_s: float = param(
         2.0,
-        "How long the robot must be at rest near 1 g before picked up clears (unmeasured default: "
-        "tune on the robot)",
+        "How long the robot must be at rest near 1 g before picked up clears (default measured "
+        "on the robot)",
         unit="s", ge=0.1, le=60, advanced=True,
     )  # fmt: skip
 
