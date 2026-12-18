@@ -1,0 +1,28 @@
+id: CDR-0015
+type: bug
+title: Pick-up hold default 0.15 s, pick-up values marked measured
+intent: 'In `ImuConfig` in `packages/roboemot-core/src/roboemot/config/schema.py`, change the default of `pickup_hold_s` from 0.5 to 0.15 (seconds) and change the field descriptions of `pickup_hold_s`, `pickup_accel_g` and `putdown_rest_s`, and the class docstring, so they no longer say ''unmeasured default: tune on the robot''; they now say the values were measured on the robot. Update the doc comment in `packages/roboemot-core/src/roboemot/affect/appraisal.py` (''the pick-up thresholds are unmeasured'') and the line of `docs/specs/kickoff.md` that quotes `pickup_hold_s`. `pickup_accel_g` (0.15) and `putdown_rest_s` (2.0) keep their values. Slow-lift detection is out of scope and goes to a separate issue.'
+rationale: The owner answered that the hold time was measured on the robot and should be 0.15 s. The detector in `roboemot/imu/detector.py` reads `cfg.pickup_hold_s` when it decides a lift, so the default change takes effect there without code changes. IMU mounting and frame measurement in the issue cannot be produced by code and are not part of this change.
+scope:
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/affect/appraisal.py
+  - docs/specs/kickoff.md
+constraints:
+  - Do not change detector logic, the rest, moving or level thresholds, or the field ranges.
+  - Do not add slow-lift detection.
+acceptance_criteria:
+  - A default `ImuConfig()` has `pickup_hold_s` equal to 0.15, and `pickup_accel_g` 0.15 and `putdown_rest_s` 2.0 are unchanged.
+  - The `pickup_hold_s` range check still accepts 0.05 to 10 and rejects values outside it.
+  - A detector built with the default config raises `imu.picked_up` once after a lift signature that lasts 0.15 s, and does not raise it for a signature shorter than that.
+  - A detector built with an explicit `pickup_hold_s=0.5` still needs 0.5 s of lift signature before it raises `imu.picked_up`.
+  - The descriptions of the three pick-up fields no longer call the defaults unmeasured.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#350
+side_effects:
+  - config
+rollback_plan: 'Revert the commit: the default returns to 0.5 s and the descriptions to the unmeasured wording.'
+author: assessor
+created_at: "2026-12-18T10:27:26.686Z"
