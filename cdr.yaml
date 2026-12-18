@@ -1,0 +1,32 @@
+id: CDR-0020
+type: feature
+title: 'Finish IMU tuning tools: gz input, ruff clean, README, replay test'
+intent: 'Finish the raw IMU tools from cd357171. (1) In scripts/imu/ (`imu_analyze.py`, `imu_detector_replay.py` with `main`, `imu_pulse.py`, `imu_record.py`, `imu_replay.py`, `imu_signals.py`) read `.jsonl.gz` as well as plain `.jsonl`, take the repo root from the script''s own path (`Path(__file__)`) instead of a REPO_ROOT argument, and pass `ruff check` and `ruff format`, with the same output as now. (2) Add scripts/imu/README.md: record a session against the robot daemon with `imu_record.py`, then replay it through `ImuDetector`. (3) Add a test that replays tests/data/imu/imu-350.jsonl.gz through `ImuDetector` (`roboemot/imu/detector.py`) with default `ImuConfig`, feeding `HeadMotion` from head_pose via `head_quaternion` and `head_rates` in `roboemot_reachymini/imu.py` (rates from pose differences), reusing the logic of `imu_detector_replay.py`. Detector code and defaults stay unchanged.'
+rationale: Requested as plain text
+scope:
+  - scripts/imu/**
+  - packages/roboemot-reachymini/tests/**
+  - tests/data/imu/**
+constraints:
+  - Do not change detector code or ImuConfig defaults.
+  - Each phase uses a fresh ImuDetector, as in imu_detector_replay.py.
+acceptance_criteria:
+  - Each script in scripts/imu/ opens a .jsonl.gz recording and a plain .jsonl file and gives the same rows.
+  - Each script finds the repo root from its own path and runs from any working directory without a REPO_ROOT argument.
+  - ruff check and ruff format --check pass on scripts/imu/.
+  - imu_detector_replay.py still prints per phase the residual spin, at-rest share, tilted time, events and picked_up state, and still accepts ImuConfig field=value overrides.
+  - scripts/imu/README.md describes recording a session against the robot daemon and replaying it through ImuDetector.
+  - Replaying imu-350 with default ImuConfig gives no tilt and no picked_up event in rest_awake, head_moves and table_bump.
+  - Replaying imu-350 gives a picked_up event in fast_lift and in held_walk.
+  - Replaying imu-350 gives a tilt event in tilt_10 and in tilt_30.
+  - ImuConfig defaults and the detector code are unchanged.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - text:281ce15f7e79
+side_effects:
+  - none
+rollback_plan: Revert the commit; only scripts, one README and one test file change.
+author: assessor
+created_at: "2026-12-18T21:29:52.168Z"
