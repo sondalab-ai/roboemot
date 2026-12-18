@@ -7007,11 +7007,12 @@ def image_routes(cfg: RoboEmotConfig) -> list[LLMRoute]:
 
 
 def active_realtime_route(cfg: RoboEmotConfig) -> LLMRoute | None:
-    """The ``llm_routes`` entry ``voice.realtime_route.route`` names, or None when it names
-    none (SPEC 8, Realtime speech route). The load checks make it a ``kind: realtime`` route
-    whenever it is set."""
-    name = cfg.voice.realtime_route.route
-    return next((r for r in cfg.llm_routes if r.name == name), None)
+    """The ``llm_routes`` entry of the decided voice's realtime route (``voice_provider.decide``),
+    or None when it names none (SPEC 8, Realtime speech route). The load checks make it a
+    ``kind: realtime`` route whenever it is set."""
+    from .voice_provider import decide  # lazy: it imports this module
+
+    return decide(cfg).entry
 
 
 def realtime_voice(route: LLMRoute | None, settings: RealtimeRouteConfig) -> str:
@@ -8342,7 +8343,7 @@ with warnings.catch_warnings():
             turns: Gemini has no session allocator here and no server VAD events the route
             maps (SPEC 8, Gemini Live wire)."""
             rt = self.voice.realtime_route
-            route = active_realtime_route(self)
+            route = next((r for r in self.llm_routes if r.name == rt.route), None)
             if route is None or route.protocol != "gemini_live":
                 return self
             if rt.mode != "direct":

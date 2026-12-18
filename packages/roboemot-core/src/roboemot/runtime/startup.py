@@ -19,6 +19,7 @@ from roboemot import paths, timezones
 from roboemot.bus import Message
 from roboemot.circadian.model import CircadianState
 from roboemot.config import ConfigStack
+from roboemot.config.voice_provider import decide
 from roboemot.conversation import ConversationWorker
 from roboemot.conversation.phase import SPEAKING, THINKING
 from roboemot.conversation.preferences import RegistryPreferences
@@ -184,7 +185,7 @@ def start_voice_output(
             p.realtime_provider,
             upload_path=paths.realtime_upload_path(p.cfg.data_dir),
         )
-        if p.cfg.voice.realtime_route.enabled
+        if decide(p.cfg).realtime
         else None
     )
     if realtime is not None:

@@ -9,17 +9,23 @@
 Nothing here reads or writes a file, sets a ``privacy.*`` key or raises on a bad value: what is
 malformed is left for the schema's validation to refuse. A route that cannot be used leaves
 ``voice.realtime_route.route`` empty, so the route is blocked with ``no_route``.
+
+At runtime :func:`decide` turns the effective configuration into one :class:`DecidedVoice`. It is
+the only runtime code that reads the old keys (``voice.backend``, ``voice.fallback_backend`` and
+``voice.realtime_route``'s ``enabled``, ``route``, ``mode``, ``input``, ``turns`` and
+``audio_gate``): every other module asks it.
 """
 
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from functools import cache
 from importlib.metadata import entry_points
 from typing import Any
 
 from ..redact import origin
-from .schema import RoboEmotConfig
+from .schema import LLMRoute, RoboEmotConfig
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +72,43 @@ CLOUD_VALUES: dict[str, Any] = {
 ROUTE_KEYS = (f"{RT}.mode", f"{RT}.input", f"{RT}.turns", f"{RT}.audio_gate")
 
 Note = tuple[str, str]  # (key, why): a key to report by name, never its value
+
+
+@dataclass(frozen=True)
+class DecidedVoice:
+    """How the robot speaks under one configuration. The values are the configured ones: the
+    ``privacy.*`` opt-ins that can still block a route, or turn server turns into robot turns,
+    are the realtime route's to check (``realtime.route``)."""
+
+    provider: str  # LOCAL or CLOUD: cloud while the realtime route is on
+    route: str  # the realtime route's name, "" for none; kept while the route is off
+    entry: LLMRoute | None = field(repr=False)  # its llm_routes entry (it may hold a key)
+    realtime: bool  # the realtime route runs
+    mode: str  # direct or platform: which session provider it uses
+    input: str  # audio or text: what leaves the robot
+    turns: str  # robot or server: who ends a turn
+    audio_gate: str  # which utterances' audio may go
+    backend: str  # the local speech backend, "none" for no local voice
+    fallback: str  # the backend behind it, "none" for none
+    piper: bool  # Piper is the local backend or the one behind it
+
+
+def decide(cfg: RoboEmotConfig) -> DecidedVoice:
+    """The voice the effective configuration ``cfg`` amounts to (cheap: no I/O, no lock)."""
+    voice, rt = cfg.voice, cfg.voice.realtime_route
+    return DecidedVoice(
+        provider=CLOUD if rt.enabled else LOCAL,
+        route=rt.route,
+        entry=next((r for r in cfg.llm_routes if r.name == rt.route), None),
+        realtime=rt.enabled,
+        mode=rt.mode,
+        input=rt.input,
+        turns=rt.turns,
+        audio_gate=rt.audio_gate,
+        backend=voice.backend,
+        fallback=voice.fallback_backend,
+        piper=PIPER in (voice.backend, voice.fallback_backend),
+    )
 
 
 def apply(tree: dict[str, Any]) -> list[Note]:

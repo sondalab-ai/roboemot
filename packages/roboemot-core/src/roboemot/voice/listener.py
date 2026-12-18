@@ -1721,10 +1721,10 @@ class VoiceListener:
         server's transcript until ``transcript_timeout_s``. ``wake_word``: the wake gate's wake
         decision held for it (its burst then says the conversation is open)."""
         rate = self._cfg.voice.sample_rate_hz
-        rt = self._cfg.voice.realtime_route
+        rt_cfg = self._cfg.voice.realtime_route
         now = self._clock()
-        p.deadline = now + rt.transcript_timeout_s
-        p.filler_at = now + rt.retry.filler_after_s if rt.retry.enabled else math.inf
+        p.deadline = now + rt_cfg.transcript_timeout_s
+        p.filler_at = now + rt_cfg.retry.filler_after_s if rt_cfg.retry.enabled else math.inf
         # past its deadline it is never sent: the listener has decoded it locally by then
         p.rt = self._realtime.submit(
             self._speech_audio(p.ev),
@@ -1748,11 +1748,11 @@ class VoiceListener:
         so far are kept after each (``_DecodeProgress``), so a decode out of time still gives
         them. ``wake``: the decode looks for the wake word (a voice-at-face reject); it stops
         after the first piece unless that piece wakes the robot (counted ``decodes_capped``)."""
-        rt = self._cfg.voice.realtime_route
+        rt_cfg = self._cfg.voice.realtime_route
         rate = self._cfg.voice.sample_rate_hz
         language, audio, state = p.language, self._speech_audio(p.ev), p.state
         first = max(0, round((p.ev.start_stamp - p.ev.audio_stamp) * rate))
-        step = max(1, round(rt.wake_decode_max_s * rate))
+        step = max(1, round(rt_cfg.wake_decode_max_s * rate))
         bounds = list(range(first + step, audio.size, step)) + [audio.size]
         progress = p.progress = _DecodeProgress()
 
@@ -1775,7 +1775,7 @@ class VoiceListener:
             progress.heard = (text, start)
             return text
 
-        p.deadline = self._clock() + rt.local_decode_timeout_s
+        p.deadline = self._clock() + rt_cfg.local_decode_timeout_s
         p.decode = self._decoder.submit(run, p.deadline)
         self._count_audio("decodes")
 

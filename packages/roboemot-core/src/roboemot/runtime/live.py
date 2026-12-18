@@ -39,6 +39,7 @@ from typing import Any
 import psutil
 
 from roboemot.config.schema import RoboEmotConfig
+from roboemot.config.voice_provider import decide
 from roboemot.conversation.sources import entry_name
 from roboemot.diag import ROUTE_REASONS, code
 
@@ -246,7 +247,7 @@ class LiveState:
         if not self._p.network.online:
             notes.append({"code": "offline", "reason": None})
         route = self._host.realtime_route
-        if route is not None and cfg.voice.realtime_route.enabled:
+        if route is not None and decide(cfg).realtime:
             state, reason = route.state, route.reason
             if state in ROUTE_DOWN and reason not in ROUTE_UP_REASONS:
                 notes.append({"code": "cloud_down", "reason": code(reason, ROUTE_REASONS)})
