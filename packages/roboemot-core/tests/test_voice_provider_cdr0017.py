@@ -48,7 +48,13 @@ OPT_INS = {"realtime_audio": True, "realtime_audio_unaddressed": True}
 SCENARIOS = {
     "local_piper": ({"voice": {"enabled": True}}, "local", ""),
     "openai_speech": (
-        {"voice": {"enabled": True, "backend": "openai_speech", "openai_speech": {"route": "chat"}}},
+        {
+            "voice": {
+                "enabled": True,
+                "backend": "openai_speech",
+                "openai_speech": {"route": "chat"},
+            }
+        },
         "local",
         "",
     ),

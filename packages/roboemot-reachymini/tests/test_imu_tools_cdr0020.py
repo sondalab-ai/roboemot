@@ -23,7 +23,10 @@ ONE_FILE_SCRIPTS = [
 def run(script: str, *args: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(SCRIPTS / script), *args],
-        cwd=cwd, capture_output=True, text=True, timeout=300,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
 
 
@@ -65,13 +68,17 @@ def test_detector_replay_prints_per_phase_summary_and_takes_overrides(tmp_path):
 
 
 def test_ruff_check_and_format_pass():
-    probe = subprocess.run([sys.executable, "-m", "ruff", "--version"], capture_output=True, text=True)
+    probe = subprocess.run(
+        [sys.executable, "-m", "ruff", "--version"], capture_output=True, text=True
+    )
     if probe.returncode != 0:
         pytest.skip("ruff is not installed")
     for args in (["check"], ["format", "--check"]):
         result = subprocess.run(
             [sys.executable, "-m", "ruff", *args, str(SCRIPTS)],
-            cwd=ROOT, capture_output=True, text=True,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
         )
         assert result.returncode == 0, result.stdout + result.stderr
 
@@ -87,7 +94,10 @@ def phase_events() -> dict[str, list[str]]:
     """Replay imu-350 with default ImuConfig: the kinds of event per phase."""
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "imu_detector_replay.py"), str(GZ)],
-        cwd=ROOT.parent, capture_output=True, text=True, timeout=300,
+        cwd=ROOT.parent,
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
     assert result.returncode == 0, result.stderr
     out: dict[str, list[str]] = {}
