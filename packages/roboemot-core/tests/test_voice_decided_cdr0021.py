@@ -2,11 +2,11 @@
 
 ``roboemot.config.voice_provider.decide(cfg)`` returns a frozen ``DecidedVoice`` with the fields
 ``provider`` (``local``/``cloud``), ``route`` (name, ``""`` for none), ``entry`` (the
-``llm_routes`` entry or None), ``realtime`` (bool), ``mode`` (``direct``/``platform``), ``input``
-(``audio``/``text``), ``turns`` (``robot``/``server``), ``audio_gate``, ``backend`` (the local speech
-backend that speaks) and ``piper`` (Piper is behind it). The values equal what the readers decide
-from the old keys today. A guard test fails if a module outside ``voice_provider.py`` reads the old
-keys.
+``llm_routes`` entry or None), ``realtime`` (bool), ``mode`` (``direct``/``platform``),
+``input`` (``audio``/``text``), ``turns`` (``robot``/``server``), ``audio_gate``, ``backend``
+(the local speech backend that speaks) and ``piper`` (Piper is behind it). The values equal what
+the readers decide from the old keys today. A guard test fails if a module outside
+``voice_provider.py`` reads the old keys.
 """
 
 from __future__ import annotations
@@ -61,7 +61,11 @@ SCENARIOS = {
         },
     },
     "text_input": {
-        "voice": {"backend": "none", "fallback_backend": "none", "realtime_route": rt(input="text")},
+        "voice": {
+            "backend": "none",
+            "fallback_backend": "none",
+            "realtime_route": rt(input="text"),
+        },
     },
     "server_turns": {
         "privacy": OPT_INS,
@@ -197,9 +201,9 @@ def old_key_reads(tree: ast.Module) -> list[int]:
     for n in ast.walk(tree):
         if not isinstance(n, ast.Attribute) or not isinstance(n.ctx, ast.Load):
             continue
-        if n.attr in RT_KEYS and _is_rt(n.value, rt_names):
-            hits.append(n.lineno)
-        elif n.attr in VOICE_KEYS and _is_voice(n.value):
+        if (n.attr in RT_KEYS and _is_rt(n.value, rt_names)) or (
+            n.attr in VOICE_KEYS and _is_voice(n.value)
+        ):
             hits.append(n.lineno)
     return hits
 
@@ -212,10 +216,11 @@ def test_only_voice_provider_reads_the_old_keys():
             if any(posix.endswith(s) for s in EXCEPTIONS):
                 continue
             offenders += [
-                f"{path.relative_to(SRC)}:{line}" for line in old_key_reads(ast.parse(path.read_text()))
+                f"{path.relative_to(SRC)}:{line}"
+                for line in old_key_reads(ast.parse(path.read_text()))
             ]
-    assert not offenders, "read the decided voice (voice_provider.decide) instead:\n" + "\n".join(
-        offenders
+    assert not offenders, (
+        "read the decided voice (voice_provider.decide) instead:\n" + "\n".join(offenders)
     )
 
 
