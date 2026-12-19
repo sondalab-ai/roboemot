@@ -3374,21 +3374,37 @@ def test_start_names_the_stuck_stopping_state_and_the_reboot(daemon):
 HF_TOKEN = "hf_installer_7c1a"
 CLOUD_KEYS = [
     "llm_routes[pollen]",
-    "voice.realtime_route.enabled=true",
-    "voice.realtime_route.route=pollen",
-    "voice.realtime_route.mode=platform",
-    "voice.realtime_route.input=audio",
+    "voice.provider=cloud",
+    "voice.route=pollen",
     "voice.realtime_route.skip_tool=true",
     "voice.realtime_route.tone_tool=true",
     "voice.realtime_route.transcript_timeout_s=10.0",
     "privacy.realtime_audio=true",
     "privacy.realtime_audio_unaddressed=true",
-    "voice.backend=none",
-    "voice.fallback_backend=none",
     "voice.wake_word_policy=never",
     "voice.direction.enabled=true",
     "voice.facing.enabled=true",
 ]
+# What an installer before voice.provider recorded as its profile keys (app_config_keys).
+OLDER_PROFILE_KEYS = sorted(
+    [
+        ["llm_routes", "pollen"],
+        ["privacy", "realtime_audio"],
+        ["privacy", "realtime_audio_unaddressed"],
+        ["voice", "backend"],
+        ["voice", "direction", "enabled"],
+        ["voice", "facing", "enabled"],
+        ["voice", "fallback_backend"],
+        ["voice", "wake_word_policy"],
+        ["voice", "realtime_route", "enabled"],
+        ["voice", "realtime_route", "input"],
+        ["voice", "realtime_route", "mode"],
+        ["voice", "realtime_route", "route"],
+        ["voice", "realtime_route", "skip_tool"],
+        ["voice", "realtime_route", "tone_tool"],
+        ["voice", "realtime_route", "transcript_timeout_s"],
+    ]
+)
 CLOUD_PRIVACY = {"realtime_audio": True, "realtime_audio_unaddressed": True}  # one consent
 OWNER_ROUTE = {
     "name": "cloud",
@@ -3430,29 +3446,32 @@ def test_the_reachy_platform_supplies_the_pollen_route():
     assert route.mode == "platform" and route.secret == "hf_token"
 
 
-def test_the_profile_keys_are_listed_in_full():
-    keys = inst.cloud_voice_config(ReachyMiniWireless.cloud_voice)
-    assert sorted(inst.key_text(k, v) for k, v in keys.items()) == sorted(CLOUD_KEYS)
-    assert keys[("voice", "realtime_route", "transcript_timeout_s")] == 10.0  # the owner's
+def test_the_profile_keys_are_listed_in_full(offline, robot, daemon, monkeypatch):
+    key_prompts(monkeypatch, HF_TOKEN)
+    cloud_install()
+    app = yaml.safe_load(robot.app_yaml)
+    keys = [tuple(k) for k in json.loads(robot.files[RECORD])["app_config_keys"]]
+    written = [inst.key_text(k, inst.config_value(app, k)) for k in keys]
+    assert sorted(written) == sorted(CLOUD_KEYS)
+    assert app["voice"]["realtime_route"]["transcript_timeout_s"] == 10.0  # the owner's
 
 
-def cloud_app_config(existing: dict | None = None) -> dict:
-    wanted, owned = inst.owned_app_config(ROOT, dev=False, voice=True)
-    cloud = inst.cloud_voice_config(ReachyMiniWireless.cloud_voice)
-    return inst.merge_app_config(existing or {}, {**wanted, **cloud}, owned | set(cloud))
-
-
-def test_the_merged_cloud_voice_app_config_validates_against_the_schema():
-    from roboemot.config import ConfigStack
-
-    cfg = ConfigStack(app=cloud_app_config({"llm_routes": [OWNER_ROUTE]})).effective()
+def test_the_merged_cloud_voice_app_config_validates_against_the_schema(
+    offline, robot, daemon, monkeypatch
+):
+    key_prompts(monkeypatch, HF_TOKEN)
+    robot.dirs |= {f"{HOME}/.local", f"{HOME}/.local/share", DATA}
+    robot.files[APP_YAML] = yaml.safe_dump({"llm_routes": [OWNER_ROUTE]})
+    cloud_install()
+    app = yaml.safe_load(robot.app_yaml)
+    cfg = ConfigStack(app=app).effective()
     assert cfg.voice.realtime_route.enabled and cfg.voice.realtime_route.route == "pollen"
     assert cfg.voice.realtime_route.input == "audio" and cfg.privacy.realtime_audio
     assert cfg.voice.backend == "none" and cfg.voice.fallback_backend == "none"
     assert cfg.voice.wake_word_policy == "never"
     assert cfg.voice.facing.enabled and cfg.voice.direction.enabled
     assert [r.name for r in cfg.llm_routes] == ["cloud", "pollen"]
-    broken = cloud_app_config()
+    broken = copy.deepcopy(app)
     broken["voice"]["direction"]["enabled"] = False  # facing needs direction
     with pytest.raises(Exception, match="voice.facing.enabled needs voice.direction.enabled"):
         ConfigStack(app=broken).effective()
@@ -3990,14 +4009,21 @@ def fixture_file(name: str, file: str) -> str:
     return (COMPAT_DIR / name / file).read_text()
 
 
-def gemini_robot(monkeypatch, robot) -> None:
-    """The robot of fixture ``gemini_switch``: a real ``--cloud-voice`` install (its record lists
-    the profile keys), whose ``app.yaml`` is fixture ``cloud_voice``'s, then the web switch."""
+def older_cloud_install(monkeypatch, robot) -> None:
+    """A robot as a ``--cloud-voice`` install before ``voice.provider`` left it: ``app.yaml`` is
+    fixture ``cloud_voice``'s and the record lists the old profile keys."""
     key_prompts(monkeypatch, HF_TOKEN)
     cloud_install()
-    frozen = yaml.safe_load(fixture_file("cloud_voice", "app.yaml"))
-    assert yaml.safe_load(robot.app_yaml) == frozen
-    assert json.loads(robot.files[RECORD])["app_config_keys"]
+    robot.files[APP_YAML] = fixture_file("cloud_voice", "app.yaml")
+    record = json.loads(robot.files[RECORD])
+    record["app_config_keys"] = OLDER_PROFILE_KEYS
+    robot.files[RECORD] = json.dumps(record)
+
+
+def gemini_robot(monkeypatch, robot) -> None:
+    """The robot of fixture ``gemini_switch``: an older ``--cloud-voice`` install, then the web
+    switch."""
+    older_cloud_install(monkeypatch, robot)
     robot.files[SETTINGS] = fixture_file("gemini_switch", "webui_settings.json")
 
 
