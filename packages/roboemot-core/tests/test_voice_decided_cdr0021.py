@@ -219,9 +219,8 @@ def test_only_voice_provider_reads_the_old_keys():
                 f"{path.relative_to(SRC)}:{line}"
                 for line in old_key_reads(ast.parse(path.read_text()))
             ]
-    assert not offenders, (
-        "read the decided voice (voice_provider.decide) instead:\n" + "\n".join(offenders)
-    )
+    listing = "\n".join(offenders)
+    assert not offenders, f"read the decided voice (voice_provider.decide) instead:\n{listing}"
 
 
 def test_the_exception_list_is_short_and_each_has_a_reason():
