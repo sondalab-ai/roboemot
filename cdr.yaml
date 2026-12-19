@@ -1,0 +1,50 @@
+id: CDR-0022
+type: feature
+title: 'Voice service 2b: the installer writes voice.provider and voice.route'
+intent: |-
+  Make `--cloud-voice` write `voice.provider: cloud` and `voice.route: <platform route>` into `app.yaml` instead of the old voice keys, and make the installer's checks understand the new keys (issue 384).
+
+  Today `cloud_voice_config` in `packages/roboemot-core/src/roboemot/cloud_voice.py` writes `voice.realtime_route.enabled`, `.route`, `.mode`, `.input`, `voice.backend` and `voice.fallback_backend`. It is the one source for both the installer and `voice_profile` in `packages/roboemot-reachymini/src/roboemot_reachymini/settings.py`. `voice_profile` feeds the Settings switch and `_platform_keys` in `config/voice_provider.py`. So the installer keys and the profile keys must be separated: the profile keeps the old keys (including `mode` and `input`), while `app.yaml` gets the two new keys.
+
+  In `packages/roboemot-core/src/roboemot/install/__init__.py`, `privacy_conflicts` looks only at old keys and must also judge saved `voice.provider` and `voice.route`. Check `check_saved_overrides`, `web_voice_choice`, `profile_app_config` and the dry-run plan against the new keys, together with `install/web_voice.py`. Update the docs that list the keys the profile writes (`docs/specs/kickoff.md`, SPEC 4A Installer, and the table in `docs/guides/configuration.md`).
+rationale: Step 1 added `voice.provider` and `voice.route`, and step 2a made runtime readers use `decide()`. The installer is still a writer of the old keys, which must stop before step 3 removes them.
+scope:
+  - packages/roboemot-core/src/roboemot/cloud_voice.py
+  - packages/roboemot-core/src/roboemot/install/__init__.py
+  - packages/roboemot-core/src/roboemot/install/web_voice.py
+  - packages/roboemot-reachymini/src/roboemot_reachymini/settings.py
+  - docs/specs/kickoff.md
+  - docs/guides/configuration.md
+  - docs/realtime-voice-setup.md
+  - packages/roboemot-core/tests/**
+  - packages/roboemot-reachymini/tests/**
+constraints:
+  - '`app.yaml` no longer receives from the installer: `voice.realtime_route.enabled`, `.route`, `.mode`, `.input`, `.turns`, `.audio_gate`, `voice.backend`, `voice.fallback_backend`. The route entry, both privacy opt-ins, `transcript_timeout_s`, `skip_tool`, `tone_tool`, `wake_word_policy`, `voice.direction.enabled` and `voice.facing.enabled` are written as today.'
+  - The platform profile from `voice_profile` keeps every key and value it gives today, including `voice.realtime_route.enabled`, `.route`, `.mode`, `.input`, `voice.backend` and `voice.fallback_backend`. The Settings switch writes the same keys with the same values for every choice. An existing test that compares the profile with the installer keys may change for this.
+  - 'While a voice chosen in the web UI is kept, the installer must not newly add `voice.provider` or `voice.route` to `app.yaml`: a set provider overrides old keys, including old keys held only in the saved web settings. Profile keys recorded by an earlier install stay as they are.'
+  - A hand-written old key (not recorded by an install) is left in `app.yaml`. Once `voice.provider` is set, it has no effect on the keys the provider decides, as SPEC 11A already says. The same-`decide()` requirement is about the keys the installer writes.
+  - No setting is removed from the schema. The Settings switch, `voice_profiles.yaml`, the removal of old keys (step 3) and `--voice-provider` are out of scope.
+  - Messages about saved settings name keys and never a value.
+  - '`ruff check .` and `ruff format --check .` pass for every changed file.'
+acceptance_criteria:
+  - 'After an install with `--cloud-voice`, `app.yaml` has `voice.provider: cloud` and `voice.route` equal to the platform route name, and the installer has written none of `voice.realtime_route.enabled`, `.route`, `.mode`, `.input`, `.turns`, `.audio_gate`, `voice.backend` or `voice.fallback_backend`.'
+  - After the same install, `app.yaml` holds the platform `llm_routes` entry, `privacy.realtime_audio`, `privacy.realtime_audio_unaddressed`, `voice.realtime_route.transcript_timeout_s`, `skip_tool`, `tone_tool`, `voice.wake_word_policy`, `voice.direction.enabled` and `voice.facing.enabled` with the values written today.
+  - '`decide()` returns the same result for the `app.yaml` written after this change and the one written by the current installer, including the platform route''s `mode` and `input`.'
+  - '`voice_profile` still returns the platform''s `mode` and `input`, and the Settings switch changes (paths and values) for every choice are unchanged.'
+  - A `--cloud-voice` reinstall over an older install removes the old keys that the older install recorded and keeps an old key that the owner wrote by hand.
+  - After `--no-cloud-voice` on a reinstall, the `voice.provider` and `voice.route` written by the installer are gone. `--uninstall` removes them too.
+  - 'A reinstall keeps a Gemini Live choice saved in the web settings with only the old keys: the effective voice after the reinstall is still Gemini Live.'
+  - 'A reinstall keeps a local voice choice saved in the web settings with only the old keys: the effective voice after the reinstall is still local.'
+  - 'With cloud voice, a saved `voice.provider: local` or a saved `voice.route` other than the platform route is reported as a privacy conflict by `privacy_conflicts`, and the conflicts found from the old keys are still reported.'
+  - 'Without cloud voice, a saved `voice.provider: cloud` is reported as a privacy conflict, and the conflicts found from the old keys are still reported. A saved `voice.provider: local` is not one.'
+  - A dry run with `--cloud-voice` writes nothing on the robot and its plan names `voice.provider` and `voice.route`.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#384
+side_effects:
+  - config
+rollback_plan: 'Revert the commit and run the installer again with `--cloud-voice`: it writes the old keys and removes the recorded `voice.provider` and `voice.route`. Code from step 1 or later accepts the new keys meanwhile.'
+author: assessor
+created_at: "2026-12-19T15:58:12.881Z"
