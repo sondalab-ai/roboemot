@@ -1,4 +1,4 @@
-"""Compare candidate slow-lift signals per phase of an imu_record.py JSONL file (issue #365).
+"""Compare candidate slow-lift signals per phase of an imu_record.py recording (issue #365).
 
 Signals per phase:
 - spin: residual gyro (head rates subtracted) p50 / p90 in rad/s; hand tremor raises it.
@@ -6,13 +6,14 @@ Signals per phase:
 - vz: leaky integral of az (time constant TAU_S), peak abs in m/s.
 - dz: leaky double integral (vertical displacement estimate), peak abs in cm.
 - tremor: share of 1 s windows where the residual spin stays above TREMOR_RAD_S all window.
-Usage: python3 imu_signals.py FILE REPO_ROOT
+Usage: python3 imu_signals.py FILE (.jsonl or .jsonl.gz)
 """
 
-import json
 import math
 import sys
 from collections import defaultdict
+
+from imu_io import add_repo_paths, read_rows
 
 G = 9.80665
 TAU_S = 1.0
@@ -24,17 +25,20 @@ def rotate(q: tuple, v: tuple) -> tuple:
     w, x, y, z = q
     vx, vy, vz = v
     tx, ty, tz = 2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)
-    return (vx + w * tx + y * tz - z * ty, vy + w * ty + z * tx - x * tz, vz + w * tz + x * ty - y * tx)
+    return (
+        vx + w * tx + y * tz - z * ty,
+        vy + w * ty + z * tx - x * tz,
+        vz + w * tz + x * ty - y * tx,
+    )
 
 
-def main(path: str, repo: str) -> None:
+def main(path: str) -> None:
     """Print one line of signal statistics per phase."""
-    sys.path[:0] = [f"{repo}/packages/roboemot-reachymini/src"]
+    add_repo_paths()
     from roboemot_reachymini.imu import head_rates
 
     by: dict[str, list[dict]] = defaultdict(list)
-    for line in open(path):
-        r = json.loads(line)
+    for r in read_rows(path):
         if r.get("imu") and r.get("head_pose"):
             by[r["phase"]].append(r)
     for phase, rows in by.items():
@@ -48,8 +52,11 @@ def main(path: str, repo: str) -> None:
                 dt = max(r["t"] - prev["t"], 1e-3)
                 pp = prev["head_pose"]
                 rates = head_rates(
-                    p["roll"], p["pitch"], (p["roll"] - pp["roll"]) / dt,
-                    (p["pitch"] - pp["pitch"]) / dt, (p["yaw"] - pp["yaw"]) / dt,
+                    p["roll"],
+                    p["pitch"],
+                    (p["roll"] - pp["roll"]) / dt,
+                    (p["pitch"] - pp["pitch"]) / dt,
+                    (p["yaw"] - pp["yaw"]) / dt,
                 )
                 spins.append(math.dist(imu["gyroscope"], rates))
                 k = math.exp(-dt / TAU_S)
@@ -62,13 +69,13 @@ def main(path: str, repo: str) -> None:
         windows, held = 0, 0
         for i in range(0, len(rows) - 30, 15):
             windows += 1
-            held += all(x > TREMOR_RAD_S for x in spins[i:i + 30])
+            held += all(x > TREMOR_RAD_S for x in spins[i : i + 30])
         print(
-            f"{phase:12s} spin p50={s[len(s) // 2]:.3f} p90={s[int(.9 * len(s))]:.3f}"
-            f" | az p99={a[int(.99 * len(a))]:.3f} g | vz peak={vpk:.2f} m/s"
+            f"{phase:12s} spin p50={s[len(s) // 2]:.3f} p90={s[int(0.9 * len(s))]:.3f}"
+            f" | az p99={a[int(0.99 * len(a))]:.3f} g | vz peak={vpk:.2f} m/s"
             f" | dz peak={100 * dpk:.1f} cm | tremor windows {held}/{windows}"
         )
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

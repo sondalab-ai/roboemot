@@ -6,3 +6,4 @@
 - sdk.py alone owns the private _numbers version parser; driver.py checks SDK versions only through the public sdk.self_reconnecting helper. [ads:CDR-0012 2026-12-09]
 - voice_service: passage emotion is the robot's own tone and must never become a speech.tone event; only emotions in heard do. [ads:CDR-0014 2026-12-18]
 - voice_service: the robot gates each speech segment itself, because on 2026-11-09 it answered a private conversation. [ads:CDR-0014 2026-12-18]
+- scripts/imu/*.py import the sibling imu_io.py, so they need their own folder on sys.path (python -I breaks them). [ads:CDR-0020 2026-12-19]
