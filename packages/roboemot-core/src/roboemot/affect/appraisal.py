@@ -26,8 +26,10 @@ appraisal rules decide what it means. Events (payload fields usable in a rule's 
   realtime route's tone tool, ``voice.realtime_route.tone_labels``, emitted by the conversation
   worker once per utterance, SPEC 8). Payload: ``language``.
 - ``imu.picked_up``: the IMU detector saw the robot lifted (``roboemot.imu``; never on a robot
-  without an IMU). Payload: empty. No default rule. The pick-up thresholds were measured on
-  the robot.
+  without an IMU). Payload: empty. Default rule: surprise. The pick-up thresholds were
+  measured on the robot.
+- ``imu.tilt``: the IMU detector saw the robot become tilted (the edge, once per tilt; never on
+  a robot without an IMU). Payload: empty. Default rule: a slightly negative valence.
 
 Person ids travel in payloads for rules but are never logged at info level (SPEC 12).
 """
@@ -84,6 +86,7 @@ class AppraisalAdapter:
             ("sound.loud", self._on_loud),
             ("percept.utterance", self._on_utterance),
             ("imu.picked_up", self._on_picked_up),
+            ("imu.tilt", self._on_tilt),
         ):
             self._unsubscribe.append(self.bus.subscribe(topic, handler))
 
@@ -161,6 +164,11 @@ class AppraisalAdapter:
 
     def _on_picked_up(self, msg: Message) -> None:
         self.emit("imu.picked_up", msg.stamp, {})
+
+    def _on_tilt(self, msg: Message) -> None:
+        """One event per tilt edge: the IMU monitor publishes ``imu.tilt`` only when the robot
+        becomes tilted, never while the hold lasts."""
+        self.emit("imu.tilt", msg.stamp, {})
 
     def _on_utterance(self, msg: Message) -> None:
         """Speech addressed to the robot (SPEC 8) is interaction and re-arms ``idle.long``;

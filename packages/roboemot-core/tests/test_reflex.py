@@ -133,7 +133,12 @@ def test_the_noise_floor_is_readable_for_the_live_tab():
 
 def test_defaults_are_valid_and_inside_the_spec_ranges():
     cfg = ReflexConfig()
-    assert {r.name for r in cfg.rules} == {"startle-loud", "withdraw-close", "turn-to-voice"}
+    assert {r.name for r in cfg.rules} == {
+        "startle-loud",
+        "withdraw-close",
+        "turn-to-voice",
+        "startle-lift",
+    }
     assert all(100 <= r.duration_ms <= 800 for r in cfg.rules)
     assert RoboEmotConfig().reflexes == cfg
 

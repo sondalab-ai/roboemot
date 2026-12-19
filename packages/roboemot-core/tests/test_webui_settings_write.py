@@ -486,7 +486,7 @@ def test_a_non_protective_reflex_field_loosening_goes_to_the_app_layer_by_name(e
     new = get_path(stack.effective(), path) + 1
     assert editor.change(path, new)["layer"] == "app"
     rules = {r["name"]: r for r in stack.app["reflexes"]["rules"]}
-    assert rules["startle-loud"]["amplitude_deg"] == new and len(rules) == 3
+    assert rules["startle-loud"]["amplitude_deg"] == new and len(rules) == 4
 
 
 def test_locality_stays_refused_on_both_layers(editor, stack):
