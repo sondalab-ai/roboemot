@@ -138,7 +138,7 @@ The cloud voice is off by default. Audio leaving the robot is an admin opt-in (S
    The installer asks for the token (`hf_token`) when the robot has none. It reads it without
    echo. With no token, it stops and changes nothing.
 
-Passing `--cloud-voice` accepts the `privacy.realtime_audio` opt-in, and with it `privacy.realtime_audio_unaddressed`: once `voice.realtime_route.turns` is `server`, every speech segment the robot hears while awake can stream to the server, not only speech meant for the robot. The profile does not set `turns`. `-y` alone never turns the
+Passing `--cloud-voice` accepts the `privacy.realtime_audio` opt-in, and with it `privacy.realtime_audio_unaddressed`: once `voice.realtime_route.turns` is `server`, every speech segment the robot hears while awake can stream to the server, not only speech meant for the robot. The profile does not set `turns`, and `turns: server` has no effect while `voice.provider` is set. `-y` alone never turns the
 profile on. An unattended run must say `--cloud-voice` or `--no-cloud-voice`.
 
 A reinstall keeps a voice provider chosen in the Settings voice switch (local voice, Pollen or
@@ -153,25 +153,29 @@ The installer refuses `--cloud-voice` together with `--no-voice` or `--piper`, b
 robot.
 
 The profile writes these keys into `app.yaml`. The values come from `cloud_voice_config` in
-`packages/roboemot-core/src/roboemot/install/__init__.py` and from
-`packages/roboemot-reachymini/src/roboemot_reachymini/install.py`.
+`packages/roboemot-core/src/roboemot/cloud_voice.py` and from
+`packages/roboemot-reachymini/src/roboemot_reachymini/cloud_voice.py`.
 
 | Key | Value written | Default |
 | --- | --- | --- |
 | `llm_routes[pollen]` | `kind: realtime`, `base_url: https://pollen-robotics-reachy-mini-realtime-url.hf.space/session`, `api_key: ${secret:hf_token}`, `model: s2s` | no route |
-| `voice.realtime_route.enabled` | `true` | `false` |
-| `voice.realtime_route.route` | `pollen` | `""` |
-| `voice.realtime_route.mode` | `platform` | `direct` |
-| `voice.realtime_route.input` | `audio` | `text` |
+| `voice.provider` | `cloud` | null (derived from the old keys) |
+| `voice.route` | `pollen` | `""` |
 | `voice.realtime_route.skip_tool` | `true` | `false` |
+| `voice.realtime_route.tone_tool` | `true` | `false` |
 | `voice.realtime_route.transcript_timeout_s` | `10.0` | `9.0` |
 | `privacy.realtime_audio` | `true` | `false` |
 | `privacy.realtime_audio_unaddressed` | `true` | `false` |
-| `voice.backend` | `none` | `piper` |
-| `voice.fallback_backend` | `none` | `piper` |
 | `voice.wake_word_policy` | `never` | `unless_enrolled_in_view` |
 | `voice.direction.enabled` | `true` | `true` |
 | `voice.facing.enabled` | `true` | `false` |
+
+`voice.provider` and `voice.route` decide the old voice keys: the realtime route is on through
+`pollen` in `platform` mode with `input: audio`, `turns: robot` and `audio_gate: addressed`, and
+`voice.backend` and `voice.fallback_backend` are `none`. An older installer wrote
+`voice.realtime_route.enabled`, `route`, `mode` and `input`, `voice.backend` and
+`voice.fallback_backend` instead. A reinstall with `--cloud-voice` removes the ones it recorded. One
+that you wrote by hand stays in the file and has no effect while `voice.provider` is set.
 
 The profile also skips Piper, removes a Piper virtualenv that the installer added earlier, and
 deletes the local text-to-speech voice files. The step-by-step manual setup is in
@@ -201,7 +205,7 @@ voce**), picks how the robot speaks in one save:
   Vosk models of the page language or the Piper interpreter are missing (a `--cloud-voice` install
   removes Piper; reinstall with `--piper`).
 - **One choice per `kind: realtime` route.** The robot's own route (Reachy Mini: `pollen`, at its
-  own address) writes the installer's cloud-voice keys. Any other route, a route that only borrows
+  own address) sets the same voice as the installer's cloud-voice profile. Any other route, a route that only borrows
   that name included, runs in direct mode; a `gemini_live` route also with `turns: robot` and
   `privacy.realtime_audio_unaddressed` off. A route is greyed out while its `${secret:name}` key is missing from the
   secret store.
@@ -235,7 +239,7 @@ Pick **Local voice** in **Voice provider** (above), or:
    text-to-speech voices again.
 2. If the web UI holds a saved value that keeps audio leaving the robot
    (`privacy.realtime_audio: true`, `privacy.realtime_audio_unaddressed: true`,
-   `voice.realtime_route.enabled: true` or
+   `voice.provider: cloud`, `voice.realtime_route.enabled: true` or
    `voice.realtime_route.input: audio`), the installer stops and names it. Reset it in the web UI
    and run the installer again.
 3. Restart RoboEmot (`python scripts/run_on_robot.py --restart`), if the installer did not start

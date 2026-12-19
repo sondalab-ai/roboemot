@@ -1,13 +1,14 @@
 """The cloud-voice profile (SPEC 4A, Installer; SPEC 8, Realtime speech route; SPEC 11A): the
-platform's realtime route and the keys the profile sets. A light module with no installer
-dependency: the installer writes the keys into ``app.yaml`` and the web UI's voice switch offers
-them as the platform's choice, from this one source."""
+platform's realtime route, the keys the installer writes into ``app.yaml``
+(``cloud_voice_config``) and the keys of the platform's choice in the web UI's voice switch
+(``cloud_voice_profile``). A light module with no installer dependency."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 ROUTES_KEY = "llm_routes"  # a list keyed by route name: merged per entry, never whole
+CLOUD_PROVIDER = "cloud"  # the voice.provider value (config.voice_provider.CLOUD)
 
 
 @dataclass(frozen=True)
@@ -38,30 +39,51 @@ class CloudVoiceRoute:
         }
 
 
-def cloud_voice_config(route: CloudVoiceRoute) -> dict[tuple[str, ...], object]:
-    """The keys the cloud-voice profile sets in ``app.yaml`` (SPEC 4A, Installer; SPEC 8, 12):
-    the platform's route entry; the realtime route through it, with the utterance's audio as its
-    input (``privacy.realtime_audio``, the admin opt-in), the skip tool and the tone tool; no local
-    voice; wake policy ``never`` with the voice-at-face and facing checks (facing needs
-    direction). The one cloud-voice consent also covers audio the robot did not judge addressed
-    (``privacy.realtime_audio_unaddressed``, owner decision 2026-11-05), so server turns can be
-    switched on after QA; ``voice.realtime_route.turns`` is not the profile's. The transcript
-    timeout is the platform's (``CloudVoiceRoute.transcript_timeout_s``)."""
+def _common_keys(route: CloudVoiceRoute) -> dict[tuple[str, ...], object]:
+    """The keys ``cloud_voice_config`` and ``cloud_voice_profile`` share: the skip tool and the
+    tone tool; the platform's transcript timeout; the admin opt-in ``privacy.realtime_audio``;
+    wake policy ``never`` with the voice-at-face and facing checks (facing needs direction). The
+    one cloud-voice consent also covers audio the robot did not judge addressed
+    (``privacy.realtime_audio_unaddressed``, owner decision 2026-11-05)."""
     rt = ("voice", "realtime_route")
     return {
-        (ROUTES_KEY, route.name): route.entry(),
-        (*rt, "enabled"): True,
-        (*rt, "route"): route.name,
-        (*rt, "mode"): route.mode,
-        (*rt, "input"): "audio",
         (*rt, "skip_tool"): True,
         (*rt, "tone_tool"): True,
         (*rt, "transcript_timeout_s"): route.transcript_timeout_s,
         ("privacy", "realtime_audio"): True,
         ("privacy", "realtime_audio_unaddressed"): True,
-        ("voice", "backend"): "none",
-        ("voice", "fallback_backend"): "none",
         ("voice", "wake_word_policy"): "never",
         ("voice", "direction", "enabled"): True,
         ("voice", "facing", "enabled"): True,
+    }
+
+
+def cloud_voice_config(route: CloudVoiceRoute) -> dict[tuple[str, ...], object]:
+    """The keys the installer sets in ``app.yaml`` (SPEC 4A, Installer; SPEC 8, 12): the
+    platform's route entry, the voice provider ``cloud`` through that route, and the common keys.
+    The old keys the provider decides (the realtime route's switch, name, mode and input, the
+    local backends) are not written: ``config.voice_provider`` gives them their values, the
+    platform's from ``cloud_voice_profile``."""
+    return {
+        (ROUTES_KEY, route.name): route.entry(),
+        ("voice", "provider"): CLOUD_PROVIDER,
+        ("voice", "route"): route.name,
+        **_common_keys(route),
+    }
+
+
+def cloud_voice_profile(route: CloudVoiceRoute) -> dict[str, object]:
+    """The platform route's keys by dotted path, as the settings plugin's ``voice_profile`` gives
+    them to the web UI's voice switch and to ``config.voice_provider``: the realtime route on
+    through ``route`` in its mode, with the utterance's audio as its input, no local voice, and
+    the common keys. ``voice.realtime_route.turns`` is not the profile's."""
+    rt = "voice.realtime_route"
+    return {
+        f"{rt}.enabled": True,
+        f"{rt}.route": route.name,
+        f"{rt}.mode": route.mode,
+        f"{rt}.input": "audio",
+        "voice.backend": "none",
+        "voice.fallback_backend": "none",
+        **{".".join(path): value for path, value in _common_keys(route).items()},
     }
