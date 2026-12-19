@@ -7,8 +7,9 @@ checks:
   test_paths: ["**/test_*.py", "**/*_test.py"]
   test_support_paths: ["**/conftest.py", "**/tests/fixtures/**"]
   by_risk:
-    trivial: [test]
+    trivial: [lint, test]
   commands:
+    lint: ".venv/bin/ruff check . && .venv/bin/ruff format --check ."
     test: ".venv/bin/pip install -q pytest-rerunfailures && .venv/bin/python -m pytest -n 4 --reruns 2"
 risk_rules:
   - paths: [
