@@ -28,6 +28,7 @@ from typing import Any
 from roboemot.cloud_voice import ROUTES_KEY, cloud_voice_config
 from roboemot.config.catalogue import FieldDescriptor, descriptor
 from roboemot.config.schema import RoboEmotConfig
+from roboemot.config.voice_provider import decide
 from roboemot.manifest import Manifest
 from roboemot.realtime.session import route_origin
 from roboemot.webui.robot_section import PATH_ROOT, RobotSection, RoutePreset, VoiceProfile
@@ -282,9 +283,9 @@ class ReachySettings:
         """The allocator host and whether the identifier is sent, in platform mode (SPEC 12,
         Data); with the route off or in direct mode the provider is not used: no host, nothing
         sent."""
-        rt = cfg.voice.realtime_route
-        platform = rt.enabled and rt.mode == PLATFORM_MODE
-        route = next((r for r in cfg.llm_routes if r.name == rt.route), None) if platform else None
+        voice = decide(cfg)
+        platform = voice.realtime and voice.mode == PLATFORM_MODE
+        route = voice.entry if platform else None
         origin = route_origin(route) if route is not None else None
         prefix = f"{base}.realtime_session"
         return [

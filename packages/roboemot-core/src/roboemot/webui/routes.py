@@ -29,8 +29,9 @@ from typing import Any
 import httpx
 
 from .. import paths
-from ..config.schema import LLMRoute, RoboEmotConfig, active_realtime_route, image_routes
+from ..config.schema import LLMRoute, RoboEmotConfig, image_routes
 from ..config.stack import NO_KEY
+from ..config.voice_provider import decide
 from ..llm.conformance import (
     RouteBudgetExhausted,
     RouteKeyUnavailable,
@@ -132,7 +133,7 @@ class RouteChecker:
         cfg = self.cfg()
         session = self._session(cfg)  # outside the lock: the route takes its own
         images = self._images_status() if self._images_status is not None else None
-        active = active_realtime_route(cfg)
+        active = decide(cfg).entry
         with self._lock:
             running = self._running
             store = SecretStore.for_data_dir(cfg.data_dir)
@@ -342,8 +343,8 @@ class RouteChecker:
         the codec's non-zero counts (``wire``: this session and all). None while realtime is
         off, no realtime route is active, no route runs or its snapshot fails (logged by type
         only)."""
-        rt = cfg.voice.realtime_route
-        if self._realtime_status is None or not rt.enabled or active_realtime_route(cfg) is None:
+        voice = decide(cfg)
+        if self._realtime_status is None or not voice.realtime or voice.entry is None:
             return None
         try:
             snap = self._realtime_status()
@@ -363,7 +364,7 @@ class RouteChecker:
         """The session provider of the realtime check (see the class docstring)."""
         if self._realtime_provider is not None:
             return self._realtime_provider()
-        return DirectSession() if cfg.voice.realtime_route.mode == "direct" else None
+        return DirectSession() if decide(cfg).mode == "direct" else None
 
     def _current_report(self, route: LLMRoute) -> dict[str, Any] | None:
         report = self._reports.get(route.name)

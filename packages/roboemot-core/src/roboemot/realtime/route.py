@@ -121,6 +121,7 @@ from ..config.schema import (
     realtime_connect_timeout_s,
     realtime_voice,
 )
+from ..config.voice_provider import decide
 from ..diag import EventSink, no_events
 from ..health.network import route_endpoint
 from ..llm.prompt import CHARS_PER_TOKEN, CONVERSATION_STATES
@@ -249,7 +250,7 @@ def select_provider(cfg: RoboEmotConfig, robot_id: str, manifest: Any) -> Sessio
     :class:`DirectSession` (even when the robot registers a provider); platform mode needs the
     robot's registered provider, and None (the route is blocked, ``provider``) when there is
     none or it cannot be built. Never direct mode in its place (SPEC 8)."""
-    if cfg.voice.realtime_route.mode == "direct":
+    if decide(cfg).mode == "direct":
         return DirectSession()
     try:
         factory = load_session_provider(robot_id)
@@ -290,7 +291,7 @@ def session_update(
     it sets one (``realtime_voice``). The route and the realtime check (``realtime.check``, no
     hint) send the same one."""
     rt, vad = cfg.voice.realtime_route, cfg.voice.vad
-    audio = rt.input == "audio"
+    audio = decide(cfg).input == "audio"
     return protocol.session_update(
         instructions=instructions,
         input_rate_hz=None  # the server's native rate (protocol.NATIVE_INPUT_RATE_HZ)
@@ -320,8 +321,8 @@ def server_turns(cfg: RoboEmotConfig) -> bool:
     the ``privacy.realtime_audio_unaddressed`` opt-in (SPEC 12: the robot streams audio it did
     not judge addressed). The audio streams live and the robot sends no commit. Text input, or
     no such opt-in, has robot turns."""
-    rt = cfg.voice.realtime_route
-    return turns_fallback(cfg) is None and rt.turns == "server" and rt.input == "audio"
+    voice = decide(cfg)
+    return turns_fallback(cfg) is None and voice.turns == "server" and voice.input == "audio"
 
 
 def close_samples(rate_hz: int, cfg: RoboEmotConfig) -> int:
@@ -334,15 +335,15 @@ def streams_allowed(cfg: RoboEmotConfig) -> bool:
     """Whether live streams may go (server turns, the ``privacy.realtime_audio`` opt-in and
     ``audio_gate: server_gates``): only then is a response the server created on its own one
     of a stream's (``RealtimeInput.claim``)."""
-    rt = cfg.voice.realtime_route
-    return server_turns(cfg) and cfg.privacy.realtime_audio and rt.audio_gate == STREAM_GATE
+    gate = decide(cfg).audio_gate
+    return server_turns(cfg) and cfg.privacy.realtime_audio and gate == STREAM_GATE
 
 
 def turns_fallback(cfg: RoboEmotConfig) -> str | None:
     """Why ``turns: server`` (with ``input: audio``) runs as robot turns, None when it does
     not: the ``privacy.realtime_audio_unaddressed`` opt-in is off (``NO_UNADDRESSED``)."""
-    rt = cfg.voice.realtime_route
-    asked = rt.turns == "server" and rt.input == "audio"
+    voice = decide(cfg)
+    asked = voice.turns == "server" and voice.input == "audio"
     return NO_UNADDRESSED if asked and not cfg.privacy.realtime_audio_unaddressed else None
 
 
@@ -653,22 +654,23 @@ class RealtimeRoute:
                     return fn(cfg)
 
     def settings(self, cfg: RoboEmotConfig | None = None) -> Any:
+        """The route's tuning settings (timeouts, retry, voice); what selects the voice comes
+        from ``voice_provider.decide``."""
         return (cfg or self.stack.effective()).voice.realtime_route
 
     def route(self, cfg: RoboEmotConfig | None = None) -> LLMRoute | None:
-        name = self.settings(cfg).route
-        return next((r for r in (cfg or self.stack.effective()).llm_routes if r.name == name), None)
+        return decide(cfg or self.stack.effective()).entry
 
     def blocked(self, cfg: RoboEmotConfig, extra: bool | None = None) -> str | None:
         """Why the route cannot answer now (a ``BLOCKS`` code), or None when it may; ``extra``
         is whether the realtime extra is installed (looked up when None)."""
-        rt = cfg.voice.realtime_route
-        if not rt.enabled:
+        voice = decide(cfg)
+        if not voice.realtime:
             return "off"
         route = self.route(cfg)
         if route is None:
             return "no_route"
-        if rt.input == "audio" and not cfg.privacy.realtime_audio:
+        if voice.input == "audio" and not cfg.privacy.realtime_audio:
             return "no_opt_in"  # audio input needs its own admin opt-in: fail closed
         if not (self._extra() if extra is None else extra):
             return "no_extra"
@@ -1084,7 +1086,7 @@ class RealtimeRoute:
         whisper-1, free text for gpt-4o-transcribe, and no sentence in one language biases the
         transcript of another."""
         rt = cfg.voice.realtime_route
-        if not rt.transcription_name_hint or rt.input != "audio":
+        if not rt.transcription_name_hint or decide(cfg).input != "audio":
             return None
         return self.transcription_name() or None
 
@@ -1324,7 +1326,7 @@ class RealtimeRoute:
         connect is ``ready``'s, with the close count read here: a close after this call (sleep,
         shutdown) means no session."""
         cfg = self.stack.effective()  # never under _lock
-        if cfg.voice.realtime_route.input != "audio":
+        if decide(cfg).input != "audio":
             return False  # text input: the turn's own connect is soon enough (no audio waits)
         if self.blocked(cfg, self._extra_ok) is not None:
             return False
@@ -2148,7 +2150,7 @@ class RealtimeRoute:
         reads where that session's input buffer ends in the same step, under its own lock)."""
 
         def burst(cfg: RoboEmotConfig) -> tuple[str | None, Any]:
-            rt = cfg.voice.realtime_route
+            rt, voice = cfg.voice.realtime_route, decide(cfg)
             client = self._client
             if client is None or client.state != "connected":
                 return "no_session", None
@@ -2156,7 +2158,7 @@ class RealtimeRoute:
                 self._counts["sends_refused"] += 1
                 return "refused", self._detach()
             seconds = len(pcm) / PCM_SAMPLE_BYTES / cfg.voice.sample_rate_hz
-            if rt.input != "audio":
+            if voice.input != "audio":
                 why = "input"
             elif (held := hold()) is not None:
                 why = held
@@ -2166,7 +2168,7 @@ class RealtimeRoute:
                 why = "no_opt_in"
             elif server_turns(cfg):
                 why = "turns"  # the server ends the turns: audio only streams (stream_audio)
-            elif rt.audio_gate not in (gate, STREAM_GATE):  # robot turns run: either gate
+            elif voice.audio_gate not in (gate, STREAM_GATE):  # robot turns run: either gate
                 why = "gate"
             elif self._uploaded() + seconds > rt.daily_upload_budget_s:
                 why = "upload_budget"
@@ -2252,7 +2254,7 @@ class RealtimeRoute:
                 why: str | None = turns_fallback(cfg) or "turns"
             elif not cfg.privacy.realtime_audio:
                 why = "no_opt_in"
-            elif rt.audio_gate != STREAM_GATE:
+            elif decide(cfg).audio_gate != STREAM_GATE:
                 why = "gate"
             elif not closing and (held := hold()) is not None:
                 why = held
@@ -2469,8 +2471,8 @@ class RealtimeRoute:
         return self._egress
 
     def _note_egress(self, cfg: RoboEmotConfig, reason: str | None) -> None:
-        rt = cfg.voice.realtime_route
-        self._egress = rt.input == "audio" and cfg.privacy.realtime_audio and reason is None
+        audio = decide(cfg).input == "audio"
+        self._egress = audio and cfg.privacy.realtime_audio and reason is None
 
     def _wire_report(self, current: dict[str, Any] | None) -> dict[str, Any] | None:
         """The Gemini codec's counts: the current session's and the totals of every session
@@ -2485,7 +2487,7 @@ class RealtimeRoute:
         """The ``roboemot.realtime_route`` debug section (SPEC 12A): states, reason codes,
         counts and numbers only; the endpoint as ``scheme://host:port``."""
         cfg = self.stack.effective()
-        rt = cfg.voice.realtime_route
+        rt, voice = cfg.voice.realtime_route, decide(cfg)
         with self._lock:
             client = self._client
         snap = client.snapshot() if client is not None else None
@@ -2498,13 +2500,13 @@ class RealtimeRoute:
                 f"{kind}_by_state": {s: n[s] for s in CONVERSATION_STATES}
                 for kind, n in self._by_state.items()
             }
-            audio = rt.input == "audio"
+            audio = voice.input == "audio"
             out = {
                 "state": self.state,
                 "reason": self.reason,
-                "mode": rt.mode,
-                "input": rt.input,
-                "gate": rt.audio_gate if audio else None,  # text input: no audio gate
+                "mode": voice.mode,
+                "input": voice.input,
+                "gate": voice.audio_gate if audio else None,  # text input: no audio gate
                 "turns": "server" if server_turns(cfg) else "robot",  # who ends a turn
                 "turns_fallback": turns_fallback(cfg),  # why turns: server runs as robot turns
                 "endpoint": snap.get("endpoint"),

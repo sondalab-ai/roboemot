@@ -8,6 +8,7 @@ from pathlib import Path
 from .. import paths
 from ..bus import Bus
 from ..config.schema import RoboEmotConfig
+from ..config.voice_provider import PIPER, decide
 from ..llm.router import Router
 from . import models as voice_models
 from .openai_speech import OpenAISpeechBackend
@@ -28,16 +29,16 @@ def build_backend(cfg: RoboEmotConfig, router: Callable[[], Router]) -> TTSBacke
     Voice files come from the voice model registry, so only verified files are loaded.
     ``none`` builds no Piper and reads no voice file: as the backend, a :class:`NoVoice` (the
     output refuses sentences); as the fallback, a remote backend without one (SPEC 8, CV-2)."""
-    voice = cfg.voice
-    if "kokoro" in {voice.backend, voice.fallback_backend}:
+    voice, decided = cfg.voice, decide(cfg)
+    if "kokoro" in {decided.backend, decided.fallback}:
         raise ValueError("the kokoro TTS backend is not implemented")
-    if voice.backend == NO_VOICE:
+    if decided.backend == NO_VOICE:
         return NoVoice()
     local: TTSBackend | None = None
-    if voice.backend == "piper" or voice.fallback_backend == "piper":
+    if decided.piper:
         root = voice_models.models_dir(voice.models_dir, cfg.data_dir)
         local = PiperBackend(voice.piper, piper_python(cfg), manifest_voice_files(root))
-    if voice.backend == "piper":
+    if decided.backend == PIPER:
         assert local is not None
         return local
     return FallbackTTS(OpenAISpeechBackend(voice.openai_speech, router), local)

@@ -103,7 +103,8 @@ from typing import Any
 import numpy as np
 
 from .. import shutdown
-from ..config.schema import RoboEmotConfig, active_realtime_route, realtime_connect_timeout_s
+from ..config.schema import RoboEmotConfig, realtime_connect_timeout_s
+from ..config.voice_provider import decide
 from ..voice.asr import to_int16
 from . import protocol
 from .route import (
@@ -340,7 +341,7 @@ def reopen_limit_s(cfg: RoboEmotConfig) -> float:
     """How long an opening waits for the reconnect of a reset this input made: the active
     route's connect budget (its own ``connect_timeout_s``, else the shared one), since that is
     how long the reconnect itself may take."""
-    return realtime_connect_timeout_s(active_realtime_route(cfg), cfg.voice.realtime_route)
+    return realtime_connect_timeout_s(decide(cfg).entry, cfg.voice.realtime_route)
 
 
 class RealtimeInput:
@@ -408,12 +409,12 @@ class RealtimeInput:
     def would_want(self, cfg: RoboEmotConfig) -> bool:
         """``wants`` but for the session: audio input with its opt-in and gate, robot turns,
         the robot awake and upload budget left (cheap, any thread)."""
-        rt = cfg.voice.realtime_route
+        voice = decide(cfg)
         return (
-            rt.enabled
-            and rt.input == "audio"
+            voice.realtime
+            and voice.input == "audio"
             and not server_turns(cfg)  # the server ends the turns: audio only streams
-            and rt.audio_gate in (GATE, STREAM_GATE)  # robot turns (a fallback included)
+            and voice.audio_gate in (GATE, STREAM_GATE)  # robot turns (a fallback included)
             and cfg.privacy.realtime_audio
             and not self._asleep()
             and self.route.upload_left_s(cfg) > 0
@@ -439,14 +440,14 @@ class RealtimeInput:
         budget left beyond the closing silence. ``playback``: a barge-in's stream during the
         robot's speech (S2), the same checks but the robot's silence. The route's send gate
         decides each piece for real."""
-        rt = cfg.voice.realtime_route
-        if not rt.enabled:
+        rt, voice = cfg.voice.realtime_route, decide(cfg)
+        if not voice.realtime:
             return "turns"
         if not server_turns(cfg):
             return turns_fallback(cfg) or "turns"
         if not cfg.privacy.realtime_audio:
             return "no_opt_in"
-        if rt.audio_gate != STREAM_GATE:
+        if voice.audio_gate != STREAM_GATE:
             return "gate"
         if self._asleep():
             return "asleep"

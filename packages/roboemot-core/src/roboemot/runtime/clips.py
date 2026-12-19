@@ -45,6 +45,7 @@ import numpy as np
 
 from .. import shutdown
 from ..config.schema import RetryConfig, RoboEmotConfig, realtime_voice
+from ..config.voice_provider import decide
 from ..voice.clip_cache import CLIP_KINDS, Clip, ClipCache, ClipKey, ClipKind, ClipPlay
 from ..voice.speech import StreamFeed
 from .ticks import conversation_idle, media_on, robot_speaking
@@ -175,7 +176,7 @@ class VoiceClips:
         if route is None:
             return None
         cfg = self.cfg()
-        llm = route.route(cfg)
+        llm = decide(cfg).entry
         if llm is None:
             return None
         settings = route.settings(cfg)

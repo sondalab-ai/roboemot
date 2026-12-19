@@ -106,6 +106,7 @@ from ..config.schema import (
     realtime_connect_timeout_s,
 )
 from ..config.stack import ConfigStack
+from ..config.voice_provider import decide
 from ..diag import EventSink, exception_code, no_events
 from ..llm.hub import RouterHub
 from ..llm.prompt import (
@@ -1089,7 +1090,7 @@ class ConversationWorker:
         connected (a connect runs off the loop, within ``connect_timeout_s``). A route in
         realtime mode that is not ready is a fallback at start (the local pipeline answers)."""
         route = self.realtime
-        if route is None or not turn.cfg.voice.realtime_route.enabled:
+        if route is None or not decide(turn.cfg).realtime:
             return False
         if turn.utterance.local_only:  # its audio went, no transcript came: the chat routes
             return False
@@ -1460,7 +1461,7 @@ class ConversationWorker:
                 turn.rt_failure, turn.rt_detail = "no_session", route.reason or route.state
                 return False
             turn.rt_gen = route.generation
-        turn.route = route.settings(turn.cfg).route
+        turn.route = decide(turn.cfg).route
         if server is not None:
             # the server answers with what the stream's opening gave it: the executor checks
             # the choices that opening showed (SPEC 11)
