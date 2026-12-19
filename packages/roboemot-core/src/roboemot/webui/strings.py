@@ -1080,6 +1080,7 @@ EN: dict[str, str] = {
     "affect_label_sleepy": "sleepy",
     # reflex rules of the default config
     "live_reflex_name_startle_loud": "startle at a loud sound",
+    "live_reflex_name_startle_lift": "startle when lifted",
     "live_reflex_name_withdraw_close": "pull back from something too close",
     "live_reflex_name_turn_to_voice": "turn toward a voice",
     # codes inside the Live events and notes (roboemot.diag), worded
@@ -2637,6 +2638,7 @@ IT: dict[str, str] = {
     "affect_label_annoyance": "fastidio",
     "affect_label_sleepy": "sonnolenza",
     "live_reflex_name_startle_loud": "sussulto per un rumore forte",
+    "live_reflex_name_startle_lift": "sussulto quando viene sollevato",
     "live_reflex_name_withdraw_close": "ritrarsi da qualcosa di troppo vicino",
     "live_reflex_name_turn_to_voice": "girarsi verso una voce",
     "live_code_off": "spenta",
