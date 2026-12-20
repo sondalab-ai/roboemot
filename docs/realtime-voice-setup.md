@@ -19,8 +19,9 @@ and `voice.route: pollen`, which turn the route on with audio input and no local
 changes anything when the robot has none (no token: it stops with nothing changed;
 `--secret hf_token` replaces an expired one), and removes Piper and its voice files (SPEC 4A,
 Installer). Settings saved in the web UI win over `app.yaml`: the installer stops when one would
-widen what leaves the robot (for example the facing check off) and names it; reset it in the
-web UI and run again. A voice provider chosen in the web UI (for example Gemini) is kept by a
+widen what leaves the robot (for example the facing check off), or when it keeps the audio on the
+robot (`voice.realtime_route.input: text`, which `voice.provider` would override), and names it;
+reset it in the web UI and run again. A voice provider chosen in the web UI (for example Gemini) is kept by a
 reinstall in every mode, `-y` included; only `--cloud-voice` asks `Switch the voice back to
 Pollen's server (Hugging Face)?` (default no), and a yes removes only the voice switch's saved
 settings, which it lists first. Read its privacy text before you answer: the audio of every utterance

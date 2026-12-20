@@ -334,3 +334,35 @@ def test_the_cloud_voice_dry_run_plans_the_provider_and_writes_nothing(
     assert "voice.provider=cloud" in out and "voice.route=pollen" in out
     assert "voice.realtime_route.enabled" not in out and "voice.backend" not in out
     assert robot.files == files
+
+
+def test_a_saved_text_only_choice_stops_a_cloud_voice_install(offline, robot, daemon, monkeypatch):
+    """``voice.provider`` decides the input, so a saved ``input: text`` (no audio leaves the
+    robot) would be lost without a word: the install stops before it changes anything."""
+    older_cloud_install(monkeypatch, robot)
+    saved_settings(robot, **{"voice.realtime_route.input": "text"})
+    files = dict(robot.files)
+    with pytest.raises(WizardError, match="Web UI settings contradict cloud voice") as err:
+        cloud_install()
+    assert "voice.realtime_route.input" in str(err.value)
+    assert "nothing was changed" in str(err.value)
+    assert robot.files == files
+
+
+def test_a_saved_audio_input_agrees_with_cloud_voice():
+    saved = {"voice.realtime_route.input": "audio"}
+    assert inst.privacy_conflicts(saved, ReachyMiniWireless.cloud_voice, True) == []
+
+
+def test_saved_old_keys_that_the_provider_overrides_are_named_as_ignored(
+    offline, robot, daemon, monkeypatch, capsys
+):
+    key_prompts(monkeypatch, HF_TOKEN)
+    saved_settings(
+        robot, **{"voice.fallback_backend": "piper", "voice.realtime_route.mode": "platform"}
+    )
+    install(cloud_voice=True, piper=None, dry_run=True)
+    out = flat(capsys.readouterr().out)
+    assert f"! Web UI settings ignored {SETTINGS} sets voice.fallback_backend" in out
+    assert "voice.realtime_route.mode" not in out  # the provider gives the same: nothing is lost
+    assert "voice.fallback_backend, which win over app.yaml" not in out
