@@ -25,7 +25,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from roboemot.cloud_voice import ROUTES_KEY, cloud_voice_config
+from roboemot.cloud_voice import cloud_voice_profile
 from roboemot.config.catalogue import FieldDescriptor, descriptor
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.voice_provider import decide
@@ -171,15 +171,11 @@ class ReachySettings:
         return until is not None and self._clock() < until
 
     def voice_profile(self, cfg: RoboEmotConfig, language: str) -> VoiceProfile:
-        """The cloud-voice choice of the Settings voice switch: the keys the installer's
-        ``--cloud-voice`` writes (``cloud_voice_config`` of ``CLOUD_VOICE``, one source for both),
-        without the route entry, which the robot already has once the choice is offered. The
-        label is in ``language``, the page's."""
-        keys = {
-            ".".join(path): value
-            for path, value in cloud_voice_config(CLOUD_VOICE).items()
-            if path[0] != ROUTES_KEY
-        }
+        """The cloud-voice choice of the Settings voice switch (``cloud_voice_profile`` of
+        ``CLOUD_VOICE``): what the installer's ``--cloud-voice`` amounts to, with the keys that
+        ``voice.provider`` decides written out. ``config.voice_provider`` takes the platform
+        route's mode and input from here. The label is in ``language``, the page's."""
+        keys = cloud_voice_profile(CLOUD_VOICE)
         label = texts(language)["voice_label"]
         return VoiceProfile(CLOUD_VOICE.name, label, keys, CLOUD_VOICE.base_url)
 

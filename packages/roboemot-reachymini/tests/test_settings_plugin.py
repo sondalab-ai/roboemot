@@ -13,7 +13,6 @@ import httpx
 import pytest
 import yaml
 from roboemot.affect.clips import load_clip_library
-from roboemot.cloud_voice import ROUTES_KEY, cloud_voice_config
 from roboemot.config.catalogue import DESCRIPTOR_KEYS
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import ConfigStack
@@ -375,9 +374,23 @@ def test_the_rows_follow_the_page_language(language, word):
     )
 
 
-def test_the_voice_profile_is_the_installer_cloud_voice_profile():
-    installer = cloud_voice_config(CLOUD_VOICE)
-    wanted = {".".join(k): v for k, v in installer.items() if k[0] != ROUTES_KEY}
+def test_the_voice_profile_keeps_every_key_of_the_platform_route():
+    wanted = {  # the profile's own keys: the installer writes voice.provider and voice.route
+        "voice.realtime_route.enabled": True,
+        "voice.realtime_route.route": "pollen",
+        "voice.realtime_route.mode": "platform",
+        "voice.realtime_route.input": "audio",
+        "voice.realtime_route.skip_tool": True,
+        "voice.realtime_route.tone_tool": True,
+        "voice.realtime_route.transcript_timeout_s": 10.0,
+        "privacy.realtime_audio": True,
+        "privacy.realtime_audio_unaddressed": True,
+        "voice.backend": "none",
+        "voice.fallback_backend": "none",
+        "voice.wake_word_policy": "never",
+        "voice.direction.enabled": True,
+        "voice.facing.enabled": True,
+    }
     cfg = RoboEmotConfig.model_validate({"conversation": {"language": "it"}})
     for lang, label in (("en", CLOUD_VOICE.provider), ("it", "Server di Pollen (Hugging Face)")):
         profile = plugin.voice_profile(cfg, lang)  # the page language, not the configured one

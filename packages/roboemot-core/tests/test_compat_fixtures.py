@@ -10,6 +10,10 @@ drives it (``gemini_switch``: the Gemini steps of ``docs/realtime-voice-setup.md
 The fixtures are frozen: never edit one. When the installer or the web UI writes something else,
 add a new fixture next to the old one (``cloud_voice_v2``): robots set up with the old files
 still exist. The drift checks compare key paths only, never values.
+
+``cloud_voice`` holds the old voice keys: the installer now writes ``voice.provider`` and
+``voice.route`` instead, checked against it by a real install on a fake robot
+(``roboemot-reachymini``, ``test_install_voice_provider_cdr0022.py``).
 """
 
 from __future__ import annotations
@@ -48,7 +52,7 @@ COMPAT = Path(__file__).resolve().parent / "compat"
 MANIFEST = REPO / "configs" / "manifests" / "reachy-mini-wireless.yaml"
 PRESET_DIRS = [REPO / "configs" / "presets"]
 FIXTURES = ("cloud_voice", "gemini_switch", "local_voice", "dead_fields")
-INSTALLED = {"cloud_voice": True, "local_voice": False}  # fixture -> --cloud-voice
+INSTALLED = ("local_voice",)  # fixtures whose app.yaml the current installer still writes
 CLOUD_FIXTURES = ("cloud_voice", "gemini_switch")
 DEAD = "dead_fields"
 DEAD_PRESET_DIR = COMPAT / DEAD / "presets"
@@ -110,14 +114,11 @@ def platform_route() -> str:
     return install.load_platform(robot_id).cloud_voice.name
 
 
-def installed_app_config(cloud: bool, existing: dict | None = None) -> dict:
+def installed_app_config(existing: dict | None = None) -> dict:
     """``app.yaml`` as the current installer writes it over ``existing`` (a fresh robot when
-    None): dev mode, voice on, ``TIMEZONE`` and, with ``cloud``, the cloud-voice profile."""
-    robot_id = load_manifest(MANIFEST, allow_unmeasured_dynamics=True).robot.id
-    platform = install.load_platform(robot_id)
+    None) without cloud voice: dev mode, voice on and ``TIMEZONE``."""
     wanted, owned = install.owned_app_config(REPO, True, True, TIMEZONE)
-    extra = install.cloud_voice_config(platform.cloud_voice) if cloud else {}
-    return install.merge_app_config(existing or {}, {**wanted, **extra}, owned | set(extra))
+    return install.merge_app_config(existing or {}, wanted, owned)
 
 
 def key_paths(config: dict) -> set[tuple[str, ...]]:
@@ -286,18 +287,16 @@ def test_local_voice_is_local():
     assert cfg.llm_routes == []
 
 
-@pytest.mark.parametrize("name", sorted(INSTALLED))
+@pytest.mark.parametrize("name", INSTALLED)
 def test_installer_still_writes_the_fixture_keys(name):
     frozen = yaml.safe_load((COMPAT / name / "app.yaml").read_text())
-    assert key_paths(installed_app_config(INSTALLED[name])) == key_paths(frozen), FROZEN.format(
-        name=name
-    )
+    assert key_paths(installed_app_config()) == key_paths(frozen), FROZEN.format(name=name)
 
 
-@pytest.mark.parametrize("name", sorted(INSTALLED))
+@pytest.mark.parametrize("name", INSTALLED)
 def test_reinstall_leaves_the_fixture_as_it_is(name):
     frozen = yaml.safe_load((COMPAT / name / "app.yaml").read_text())
-    assert installed_app_config(INSTALLED[name], frozen) == frozen, FROZEN.format(name=name)
+    assert installed_app_config(frozen) == frozen, FROZEN.format(name=name)
 
 
 @pytest.mark.parametrize("name", FIXTURES)
