@@ -84,7 +84,13 @@ from typing import Protocol, runtime_checkable
 import yaml
 
 from .. import paths, timezones
-from ..cloud_voice import ROUTES_KEY, CloudVoiceRoute, cloud_voice_config
+from ..cloud_voice import (
+    CLOUD_PROVIDER,
+    ROUTES_KEY,
+    CloudVoiceRoute,
+    cloud_voice_config,
+    cloud_voice_profile,
+)
 from ..secret_store import NAME as SECRET_NAME
 from . import overclock as overclocking
 from .build import (
@@ -1492,10 +1498,11 @@ def profile_app_config(
 ) -> tuple[dict[tuple[str, ...], object], set[tuple[str, ...]], frozenset[tuple[str, ...]]]:
     """The installer's keys with this run's profile: (wanted, owned, the profile keys to
     record). Normally the cloud-voice keys are set and every earlier profile key not set again
-    is removed. With a provider chosen in the web UI kept, the voice keys of ``app.yaml`` stay
-    as they are: an earlier profile key keeps its value and stays recorded, no other one is
-    written, and only the platform's route entry is (re)written with cloud voice, so a later
-    switch back from the web UI still works."""
+    is removed, the old voice keys an older installer recorded included. With a provider chosen
+    in the web UI kept, the voice keys of ``app.yaml`` stay as they are: an earlier profile key
+    keeps its value and stays recorded, no other one is written (a new ``voice.provider`` would
+    override a choice saved with the old keys only), and only the platform's route entry is
+    (re)written with cloud voice, so a later switch back from the web UI still works."""
     earlier = {tuple(k) for k in record.app_config_keys}
     if not web.kept:
         return {**wanted, **cloud}, owned | set(cloud) | earlier, frozenset(cloud)
@@ -1992,23 +1999,29 @@ class WebVoice:
 
 def privacy_conflicts(saved: dict, route: CloudVoiceRoute, on: bool) -> list[str]:
     """Saved web UI settings that would make the cloud-voice choice untrue for privacy (SPEC 12).
-    On: a check off that the opt-in text relies on (facing, voice-at-face), or another realtime
-    route (a web copy of the profile's route entry is judged by ``web_route_copies``). Off:
-    audio still leaving the robot (``privacy.realtime_audio``, the realtime route on, audio
-    input)."""
+    On: a check off that the opt-in text relies on (facing, voice-at-face), another voice
+    provider (null included: the old keys would decide), another realtime route (a web copy of
+    the profile's route entry is judged by ``web_route_copies``) or an input that keeps the audio
+    on the robot, which ``voice.provider`` would override. Off: audio still leaving the
+    robot (``privacy.realtime_audio``, the cloud provider, the realtime route on, audio input).
+    The old keys count as before: older web settings hold only them."""
     rt = "voice.realtime_route"
     if on:
         bad = {
             "voice.facing.enabled": lambda v: v is not True,
             "voice.direction.enabled": lambda v: v is not True,
+            "voice.provider": lambda v: v != CLOUD_PROVIDER,
+            "voice.route": lambda v: v != route.name,
             f"{rt}.route": lambda v: v != route.name,
             f"{rt}.enabled": lambda v: v is not True,
+            f"{rt}.input": lambda v: v != "audio",
         }
         hits = [k for k, test in bad.items() if k in saved and test(saved[k])]
     else:
         bad = {
             "privacy.realtime_audio": lambda v: v is True,
             "privacy.realtime_audio_unaddressed": lambda v: v is True,
+            "voice.provider": lambda v: v == CLOUD_PROVIDER,
             f"{rt}.enabled": lambda v: v is True,
             f"{rt}.input": lambda v: v == "audio",
         }
@@ -2022,7 +2035,8 @@ def check_saved_overrides(
     """Before anything on the robot changes: a voice provider chosen in the web UI is kept
     (``web_voice_choice``); otherwise saved web UI settings that contradict the cloud-voice
     choice for privacy stop the install, naming the keys (never a value) and how to clear them,
-    and other saved profile keys (they win over ``app.yaml``) are a warning."""
+    and other saved profile keys (they win over ``app.yaml``) are a warning. So are saved old
+    keys with another value than the one ``voice.provider`` gives them: they have no effect."""
     route = platform.cloud_voice
     if route is None:
         return WebVoice()
@@ -2052,6 +2066,15 @@ def check_saved_overrides(
         ui.warn(
             "Web UI overrides",
             f"{path} sets {', '.join(hit)}, which win over app.yaml; reset them in the web UI",
+        )
+    decided = cloud_voice_profile(route)
+    ignored = sorted(
+        k for k, v in saved.items() if k in decided and k not in dotted and v != decided[k]
+    )
+    if ignored:
+        ui.warn(
+            "Web UI settings ignored",
+            f"{path} sets {', '.join(ignored)}, which have no effect: voice.provider decides them",
         )
     return web
 

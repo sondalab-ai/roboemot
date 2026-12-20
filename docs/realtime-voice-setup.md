@@ -13,14 +13,15 @@ python scripts/install_on_robot.py --host 192.168.88.198 --cloud-voice --dry-run
 python scripts/install_on_robot.py --host 192.168.88.198 --cloud-voice
 ```
 
-The installer writes the `pollen` route and its settings into `app.yaml` (route on with audio
-input, `privacy.realtime_audio`, the skip tool, no local voice, wake policy `never`, the
-voice-at-face and facing checks, a transcript timeout of 10 s), asks for `hf_token` before it
+The installer writes the `pollen` route and its settings into `app.yaml` (`voice.provider: cloud`
+and `voice.route: pollen`, which turn the route on with audio input and no local voice,
+`privacy.realtime_audio`, the skip and tone tools, wake policy `never`, the voice-at-face and facing checks, a transcript timeout of 10 s), asks for `hf_token` before it
 changes anything when the robot has none (no token: it stops with nothing changed;
 `--secret hf_token` replaces an expired one), and removes Piper and its voice files (SPEC 4A,
 Installer). Settings saved in the web UI win over `app.yaml`: the installer stops when one would
-widen what leaves the robot (for example the facing check off) and names it; reset it in the
-web UI and run again. A voice provider chosen in the web UI (for example Gemini) is kept by a
+widen what leaves the robot (for example the facing check off), or when it keeps the audio on the
+robot (`voice.realtime_route.input: text`, which `voice.provider` would override), and names it;
+reset it in the web UI and run again. A voice provider chosen in the web UI (for example Gemini) is kept by a
 reinstall in every mode, `-y` included; only `--cloud-voice` asks `Switch the voice back to
 Pollen's server (Hugging Face)?` (default no), and a yes removes only the voice switch's saved
 settings, which it lists first. Read its privacy text before you answer: the audio of every utterance
@@ -94,6 +95,9 @@ Pollen's voices (Qwen3-TTS: `Aiden`, `Ryan`, `Dylan`, `Eric`, `Ono_Anna`, `Seren
 that voice. It works once the token is stored (step 2); empty keeps `voice.realtime_route.voice`.
 
 ## 4. Turn on the route
+
+An install with `--cloud-voice` has turned it on already (`voice.provider: cloud`): skip this step.
+While `voice.provider` is set, the four `voice.realtime_route` keys below have no effect.
 
 **Settings** tab (**Impostazioni**), **Search** field (**Cerca**):
 
@@ -169,7 +173,7 @@ This section documents the configuration of the `gemini_live` protocol (SPEC 8, 
 wire). The route **Check** (web UI and `roboemot realtime check`) speaks it too (step 3).
 
 Gemini Live is a separate route beside `pollen`. Pollen's route stays as it is; you switch
-between the two with `voice.realtime_route.route` and a restart.
+between the two with **Voice provider** in **Settings** (step 4) and a restart.
 
 ### Privacy and terms
 
@@ -326,4 +330,6 @@ hand); picking a choice then replaces them all.
   route reports `server_refused` after `voice.realtime_route.refusals_to_report` refusals in a
   row (3) and keeps retrying with a growing wait; the local pipeline answers meanwhile.
 
-Or edit `voice.realtime_route` in `app.yaml` (all fields at once) and restart.
+Or set `voice.provider: cloud` and `voice.route: gemini` in `app.yaml` and restart. While
+`voice.provider` is set (an install with `--cloud-voice` sets it), an edit of
+`voice.realtime_route.enabled`, `route`, `mode`, `input`, `turns` or `audio_gate` has no effect.
