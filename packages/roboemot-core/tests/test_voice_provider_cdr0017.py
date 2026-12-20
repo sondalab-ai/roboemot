@@ -281,14 +281,14 @@ def test_provider_local_turns_the_realtime_route_off_and_the_backend_speaks():
 @pytest.mark.parametrize("route", ["o", "g"])
 def test_provider_cloud_turns_the_route_on_as_the_switch_writes_it_today(route):
     cfg = build({"privacy": OPT_INS, "voice": {"provider": "cloud", "route": route}})
-    choice = next(
-        c
-        for c in vs.choices(RoboEmotConfig.model_validate({"llm_routes": ROUTES}), None)
-        if c.id == vs.ROUTE_CHOICE + route
+    rt = cfg.voice.realtime_route
+    assert (rt.enabled, rt.route, rt.mode, rt.input, rt.turns) == (
+        True,
+        route,
+        "direct",
+        "audio",
+        "robot",
     )
-    for key in ("enabled", "route", "mode", "input", "turns"):
-        path = f"voice.realtime_route.{key}"
-        assert getattr(cfg.voice.realtime_route, key) == choice.values[path], path
     assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("none", "none")
     assert (cfg.voice.provider, cfg.voice.route) == ("cloud", route)
 
@@ -309,10 +309,10 @@ def test_a_route_that_names_no_realtime_route_loads_and_is_blocked_no_route(rout
 # ------------------------------------------------------------------ the switch
 
 
-def test_the_switch_writes_the_provider_and_the_route_with_todays_keys():
+def test_the_switch_writes_the_provider_and_the_route():
     keys = vs.profiles().keys
     assert "voice.provider" in keys and "voice.route" in keys
-    assert "voice.realtime_route.enabled" in keys and "voice.backend" in keys
+    assert "voice.realtime_route.enabled" not in keys and "voice.backend" in keys
     cfg = RoboEmotConfig.model_validate({"llm_routes": ROUTES})
     by_id = {c.id: c.values for c in vs.choices(cfg, None)}
     assert by_id[vs.LOCAL]["voice.provider"] == "local"

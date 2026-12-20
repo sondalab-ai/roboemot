@@ -143,9 +143,8 @@ def test_gemini_runs_direct_with_robot_turns_and_another_route_direct():
     by_id = {c.id: c.values for c in vs.choices(cfg, None)}
     assert list(by_id) == [vs.LOCAL, "route:g", "route:o"]
     g, o = by_id["route:g"], by_id["route:o"]
-    assert (g["voice.realtime_route.mode"], g["voice.realtime_route.turns"]) == ("direct", "robot")
-    assert (g["voice.realtime_route.route"], o["voice.realtime_route.route"]) == ("g", "o")
-    assert o["voice.realtime_route.mode"] == "direct"
+    assert (g["voice.provider"], o["voice.provider"]) == ("cloud", "cloud")
+    assert (g["voice.route"], o["voice.route"]) == ("g", "o")
     assert g["privacy.realtime_audio"] and not g["privacy.realtime_audio_unaddressed"]
     assert o["privacy.realtime_audio"] and o["privacy.realtime_audio_unaddressed"]
 
@@ -153,8 +152,8 @@ def test_gemini_runs_direct_with_robot_turns_and_another_route_direct():
 def test_local_takes_the_schema_defaults():
     local = vs.choices(RoboEmotConfig(), None)[0].values
     defaults = vs.schema_defaults()
-    assert local["voice.enabled"] and not local["voice.realtime_route.enabled"]
-    assert (local["voice.backend"], local["voice.fallback_backend"]) == ("piper", "piper")
+    assert local["voice.enabled"] and local["voice.provider"] == "local"
+    assert local["voice.backend"] == "piper"
     for key in ("voice.wake_word_policy", "voice.direction.enabled", "voice.facing.enabled"):
         assert local[key] == defaults[key]
     assert not local["privacy.realtime_audio"] and not local["privacy.realtime_audio_unaddressed"]
@@ -240,7 +239,10 @@ def test_the_robot_plugin_gives_the_platform_profile():
     assert isinstance(plugin, VoiceProfiled)
     profile = platform_voice(plugin, RoboEmotConfig(), "en")
     assert profile is not None and profile.route == platform_route()
-    assert set(profile.keys) <= set(SWITCH_KEYS)
+    # the profile also names the old keys the provider decides, which the switch does not write
+    decided = {f"voice.realtime_route.{k}" for k in ("enabled", "route", "mode", "input")}
+    decided.add("voice.fallback_backend")
+    assert set(profile.keys) <= set(SWITCH_KEYS) | decided
 
 
 class Raising:
@@ -265,20 +267,20 @@ def test_a_plugin_key_outside_the_list_is_not_written():
     cfg = RoboEmotConfig.model_validate(
         {"llm_routes": [{"name": "p", "kind": "realtime", "base_url": "https://p", "model": "m"}]}
     )
-    keys = {"voice.realtime_route.mode": "platform", "safety.x": 1}
+    keys = {"voice.realtime_route.skip_tool": True, "safety.x": 1}
     profile = VoiceProfile("p", "P", keys, "https://p/session")
     values = vs.choices(cfg, profile)[1].values
-    assert list(values) == list(SWITCH_KEYS) and values["voice.realtime_route.mode"] == "platform"
+    assert list(values) == list(SWITCH_KEYS) and values["voice.realtime_route.skip_tool"] is True
 
 
 def test_a_route_that_borrows_the_platform_name_runs_direct():
     cfg = RoboEmotConfig.model_validate(
         {"llm_routes": [{"name": "p", "kind": "realtime", "base_url": "https://x", "model": "m"}]}
     )
-    profile = VoiceProfile("p", "Platform", {"voice.realtime_route.mode": "platform"}, "https://p")
+    profile = VoiceProfile("p", "Platform", {"voice.realtime_route.skip_tool": False}, "https://p")
     choice = vs.choices(cfg, profile)[1]
     assert (choice.kind, choice.label, choice.audio_to) == (vs.KIND_DIRECT, None, "x")
-    assert choice.values["voice.realtime_route.mode"] == "direct"
+    assert choice.values["voice.realtime_route.skip_tool"] is True
 
 
 # ------------------------------------------------------------------ API
@@ -307,7 +309,7 @@ def test_the_api_lists_the_switch_and_the_preview_shows_its_diff(served_cloud):
     body = {"changes": local["changes"], "pin": PIN}
     diff = client.request("POST", "/api/settings/batch/preview", body).json["changes"]
     by_path = {d["path"]: d for d in diff}
-    assert by_path["voice.realtime_route.enabled"]["new"] is False
+    assert by_path["voice.provider"]["new"] == "local"
     assert by_path["privacy.realtime_audio"]["opt_in"]
     assert by_path["privacy.realtime_audio"]["new"] == "***"  # private, masked as in the list
     assert editor.voice_switch()["value"] == GEMINI  # a preview writes nothing
@@ -395,7 +397,7 @@ def test_a_switch_between_routes_with_the_opt_in_on_names_the_receiver():
     switch_to(editor, platform_choice())
     gemini = next(c for c in editor.voice_switch()["choices"] if c["id"] == GEMINI)
     diff = {d["path"] for d in editor.preview_many(gemini["changes"])}
-    assert "voice.realtime_route.route" in diff
+    assert "voice.route" in diff
     assert "privacy.realtime_audio" not in diff  # on before and after: no opt-in flips
     assert gemini["audio_to"] == "generativelanguage.googleapis.com"
     mine = next(c for c in editor.voice_switch()["choices"] if c["id"] == platform_choice())

@@ -30,7 +30,7 @@ import stat
 import tempfile
 import threading
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from urllib.parse import urlsplit
@@ -70,6 +70,7 @@ from roboemot.config.stack import (
     set_path,
     without_dropped,
 )
+from roboemot.config.voice_provider import PROVIDER_KEY, ROUTE_KEY
 from roboemot.llm.pseudonyms import this_machine
 from roboemot.redact import REDACTED, secret_shaped
 from roboemot.redact import origin as plain_origin
@@ -691,7 +692,8 @@ class SettingsEditor:
 
     def preview_many(self, changes: object) -> list[dict[str, Any]]:
         """The diff ``change_many`` would make, nothing written, no guardrail run: for each entry
-        whose value changes, ``path``, ``old`` and ``new`` (the effective values, masked as
+        whose value changes (or is saved for the first time, ``_only_derived``: ``old`` and
+        ``new`` can then be equal), ``path``, ``old`` and ``new`` (the effective values, masked as
         ``***`` for a secret or private row, as ``GET /api/settings`` shows them), ``restart``
         and ``opt_in``. Raises like ``change_many``; ``ConfigError`` when the final state would
         be invalid."""
@@ -722,7 +724,8 @@ class SettingsEditor:
         move of a keyed route is refused (``batch_endpoint_move``): its acknowledgement exempts the
         route's key from the secret check, which must not cover the other entries. Catalogue rows
         are addressed by name only, so a leaf twice is the same path twice (``batch_duplicate``,
-        compared by overrides-file key)."""
+        compared by overrides-file key). A voice provider or route that is only derived from the
+        old voice keys counts as changed even when the value is the same (``_only_derived``)."""
         entries = batch_shape(changes)
         rows, cfg, tree = self._rows(), self.stack.effective(), self.stack.merged_tree()
         checked: list[_Checked] = []
@@ -749,8 +752,22 @@ class SettingsEditor:
             if key in seen:
                 raise ValidationError("batch_duplicate", "changes", {"path": one.path})
             seen.add(key)
+            if not one.changed and self._only_derived(one, tree):
+                one = replace(one, okey=key, changed=True)
             checked.append(one)
         return checked
+
+    def _only_derived(self, one: _Checked, tree: dict[str, Any]) -> bool:
+        """Whether ``one`` is ``voice.provider`` or ``voice.route`` and no layer of ``tree`` (the
+        merged tree, before the voice is decided) holds its value: the effective value is only
+        derived from the old voice keys. The value then counts as a change, so a voice switch
+        saves the choice itself and not only what differs from the old keys."""
+        if one.path not in (PROVIDER_KEY, ROUTE_KEY):
+            return False
+        return (
+            get_path(tree, one.path) != one.clean
+            or self.stack.source_of(one.path, tree) == "schema"
+        )
 
     def add_entry(
         self, path: object, key: object, value: object, source: str = SOURCE

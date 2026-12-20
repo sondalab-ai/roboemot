@@ -676,13 +676,13 @@ function optInLines(diff, wanted, onKey, offKey) {
 }
 
 // The confirmation text of a switch to `choice` over `diff`: the opt-ins it turns on or off, who
-// receives the audio when the opt-in is on and the receiving route changes (even with no opt-in
-// change), and the unaddressed audio when that consent turns on (SPEC 12).
+// receives the audio whenever the choice sends audio, and the unaddressed audio when that consent
+// turns on (SPEC 12). The receiver does not depend on which paths changed: the provider decides the
+// route's input, so audio can start to leave with no such path in the diff.
 function voiceSwitchMessage(choice, diff, wanted) {
   const changed = new Set(diff.changes.map((c) => c.path));
   const parts = [t("voice_switch_diff"), ...optInLines(diff, wanted, "voice_switch_opt_in", "voice_switch_opt_out")];
-  const audioOn = wanted.get("privacy.realtime_audio") === true;
-  if (audioOn && choice.audio_to && (changed.has("voice.realtime_route.route") || changed.has("voice.realtime_route.enabled"))) {
+  if (wanted.get("privacy.realtime_audio") === true && choice.audio_to) {
     parts.push(t("voice_switch_audio_to", { provider: choice.audio_to }));
   }
   if (wanted.get("privacy.realtime_audio_unaddressed") === true && changed.has("privacy.realtime_audio_unaddressed")) {
