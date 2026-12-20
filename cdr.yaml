@@ -1,0 +1,34 @@
+id: CDR-0026
+type: feature
+title: 'Voice service step 3a: the decided voice comes from voice.provider and voice.route alone'
+intent: 'Today `decide()` in `packages/roboemot-core/src/roboemot/config/voice_provider.py` reads the old keys (`cfg.voice.realtime_route.enabled/route/mode/input/turns/audio_gate`, `voice.fallback_backend`), which `apply()` in the same file first writes from the provider (`LOCAL_VALUES`, `CLOUD_VALUES`, `_cloud_values`, `_platform_keys`). Change `decide()` so that, with a provider set, `realtime`, `mode`, `input`, `turns`, `audio_gate` and `fallback` come from `voice.provider`, `voice.route`, the `llm_routes` entry and the robot plugin''s `voice_profile` (the platform route), with the same values `apply()` writes today. `apply()` then stops writing the old keys when a provider is set and no longer reports a set old key as overridden (`OVERRIDDEN`), but still warns by key name that a set old key has no effect. Without a provider (older files) the provider and route are still derived from the old keys (`_derive`) and the voice is unchanged. `voice.backend` counts only for `provider: local` (`none`/`kokoro` still mean Piper); with `provider: cloud` no local voice runs. Adapt the `_decide_voice` logging in `config/stack.py` to the new notes. Update SPEC 11A in `docs/specs/kickoff.md`. No key leaves the schema; the installer and the Settings switch do not change.'
+rationale: Step 3b removes the old keys; before that, no module may depend on them when a provider is set. Other modules already ask `decide()`; only comments name the old keys, so the work is inside `decide()`/`apply()` plus a guard test.
+scope:
+  - packages/roboemot-core/src/roboemot/config/voice_provider.py
+  - packages/roboemot-core/src/roboemot/config/stack.py
+  - packages/roboemot-core/tests/**
+  - docs/specs/kickoff.md
+constraints:
+  - No key is removed from the schema; the installer and the Settings voice switch do not change.
+  - The privacy checks of the realtime route (`privacy.realtime_audio`, `privacy.realtime_audio_unaddressed`) work unchanged on the decided values.
+  - Existing tests keep their expectations except those that expect `apply()` to write the old keys or report an overridden note.
+  - '`ruff check .` and `ruff format --check .` pass.'
+acceptance_criteria:
+  - With a provider set, `decide()` returns `realtime`, `mode`, `input`, `turns`, `audio_gate` and `fallback` from the provider, the route entry and the platform `voice_profile`, even when the old keys hold other values; the values equal those `apply()` writes today.
+  - With a provider set, `apply()` leaves the old keys' values in the tree untouched and returns no OVERRIDDEN note for them, but a set old key that has no effect is still reported by key name.
+  - Without a provider, the provider and route are derived from the old keys and `decide()` gives the same voice as before.
+  - For every fixture in `packages/roboemot-core/tests/compat` and for each choice of the Settings voice switch, `decide()` gives the same result as before.
+  - '`voice.backend` counts only with `provider: local` (`none` and `kokoro` mean Piper); with `provider: cloud` no local voice runs whatever `voice.backend` says.'
+  - A test fails when a module outside `config/voice_provider.py` reads `cfg.voice.realtime_route.enabled`, `.route`, `.mode`, `.input`, `.turns`, `.audio_gate` or `cfg.voice.fallback_backend`.
+  - No audio leaves the robot without `privacy.realtime_audio`, and server turns still need `privacy.realtime_audio_unaddressed`, on the decided values.
+  - The schema still holds every old key.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#396
+side_effects:
+  - none
+rollback_plan: Revert the commit; `apply()` writes the old keys again and `decide()` reads them.
+author: assessor
+created_at: "2026-12-20T21:49:07.073Z"
