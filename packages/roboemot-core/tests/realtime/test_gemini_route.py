@@ -78,6 +78,8 @@ def test_the_connect_sends_setup_first_and_waits_for_setup_complete(gemini, rigs
     voice = setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]
     assert voice == {"voiceName": "Kore"}
     assert setup["realtimeInputConfig"] == {"automaticActivityDetection": {"disabled": True}}
+    # the route is ready at setupComplete; the resumption update comes after it
+    assert wait_for(lambda: wire(rig).get("resumption_updates") == 1)
     snap = rig.route.snapshot()
     assert snap["state"] == "connected" and rig.route.output_rate_hz == 24000
     assert snap["wire"]["session"]["resumption_updates"] == 1  # the codec's counts, one key
@@ -97,7 +99,7 @@ def test_a_text_turn_is_one_client_content_turn_and_its_answer_plays(gemini, rig
     assert turns[-1]["turnComplete"] is True
     words = [p["text"] for t in turns[-1]["turns"] for p in t["parts"]]
     assert "ciao Neve" in words
-    assert rig.sink.pushed  # the reply played
+    assert wait_for(lambda: rig.sink.pushed)  # the reply played (on the speech thread)
     assert said(rig) == [REPLY]
     snap = rig.route.snapshot()
     assert snap["foreign_events"] == 0 and snap["client"]["stalls"] == 0
@@ -123,7 +125,7 @@ def test_a_robot_audio_turn_notes_the_tone_and_plays_the_held_answer(gemini, rig
             {"id": "fc_0_note_tone", "name": "note_tone", "response": {"ok": True}}
         ]
         assert rig.emitted == [("speech.tone.happy", {"language": "it"})]
-        assert rig.sink.pushed
+        assert ear.settle(lambda: rig.sink.pushed, 5.0)
         assert heard_words(rig) == [HEARD] and said(rig) == [REPLY]
         assert not [t for t in text_turns(srv) if t.get("turnComplete")]  # never a text turn
         assert rig.route.snapshot()["foreign_events"] == 0
@@ -142,6 +144,8 @@ def test_a_turn_not_addressed_to_the_robot_is_skipped_and_its_call_answered(gemi
         assert ear.settle(lambda: len(srv.tool_responses) == 1, 5.0)
         assert srv.tool_responses[0][0]["name"] == "ignore_utterance"
         assert rig.sink.pushed == [] and rig.history() == []
+        # the delete is counted on the client's thread
+        assert ear.settle(lambda: rig.route.snapshot()["items_delete_emulated"] >= 1, 5.0)
         snap = rig.route.snapshot()
         assert snap["skipped"] == 1 and snap["items_delete_emulated"] >= 1
         assert snap["items_delete_confirmed"] == 0
@@ -159,7 +163,8 @@ def test_a_tool_round_answers_the_call_and_gemini_continues(gemini, rigs):
     assert env.played == ["joy"]
     assert [r["name"] for r in srv.tool_responses[0]] == ["play"]
     assert srv.tool_responses[0][0]["id"] == "fc_0_play"
-    assert rig.sink.pushed and said(rig)[-1].endswith(REPLY)
+    assert wait_for(lambda: rig.sink.pushed)  # pushed on the speech thread
+    assert said(rig)[-1].endswith(REPLY)
     snap = rig.route.snapshot()
     assert snap["tool_calls"] == 1 and snap["responses"] == {"completed": 2}
     assert snap["foreign_events"] == 0
@@ -183,6 +188,9 @@ def test_a_barge_in_cancels_locally_and_drops_the_rest_of_the_answer(gemini, rig
     assert wait_for(lambda: rig.route.snapshot()["wire"]["session"]["dropped_after_cancel"] > 0)
     assert len(rig.sink.pushed) == played  # nothing of it plays after the cut
     assert rig.history()[0][-1]["interrupted"] is True
+    # the truncate is sent, and counted, on the client's thread
+    assert wait_for(lambda: rig.route.snapshot()["items_truncate_emulated"] == 1)
+    assert wait_for(lambda: rig.route.snapshot()["responses"] == {"cancelled": 1})
     snap = rig.route.snapshot()
     assert snap["items_truncate_emulated"] == 1 and snap["responses"] == {"cancelled": 1}
 
@@ -199,7 +207,8 @@ def test_a_declined_utterance_discards_the_held_answer(gemini, rigs):
         assert rig.sink.pushed == []  # the answer Gemini gave on its own never played
         assert not [t for t in text_turns(srv) if t.get("turnComplete")]
         rig.turn("ciao")  # the next turn gets its own answer, not the discarded one
-        assert rig.events[-1]["outcome"] == "ok" and rig.sink.pushed
+        assert ear.settle(lambda: rig.sink.pushed, 5.0)
+        assert rig.events[-1]["outcome"] == "ok"
     finally:
         ear.close()
 
@@ -233,7 +242,8 @@ def test_a_go_away_waits_for_the_turn_of_a_burst_already_sent(gemini, rigs):
     try:
         ear.say()
         assert ear.settle(lambda: len(rig.events) == 1, 10.0)
-        assert rig.events[-1]["outcome"] == "ok" and rig.sink.pushed
+        assert ear.settle(lambda: rig.sink.pushed, 5.0)
+        assert rig.events[-1]["outcome"] == "ok"
         assert ear.settle(lambda: rig.route.snapshot()["go_away_reconnects"] == 1, 5.0)
         assert ear.settle(lambda: rig.route.connected and len(srv.setups) == 2, 10.0)
         snap = rig.route.snapshot()
@@ -250,6 +260,8 @@ def test_an_idle_close_is_no_loss_and_the_next_turn_reconnects(gemini, rigs):
     rig = rigs(srv, rt=IDLE_AGE)
     assert rig.route.ready()
     assert wait_for(lambda: rig.route.snapshot()["idle_closes"] == 1, 10.0)
+    # counted before the state is set
+    assert wait_for(lambda: rig.route.snapshot()["state"] == "closed")
     snap = rig.route.snapshot()
     assert snap["failures"] == {} and snap["state"] == "closed" and snap["reason"] == "idle_close"
     assert rig.route._resets_in_row == 0 and rig.route._reopen_at == 0.0  # no backoff step
@@ -277,6 +289,8 @@ def test_any_other_server_close_is_a_loss_with_backoff(gemini, rigs, server, rt)
     rig = rigs(srv, rt=rt)
     assert rig.route.ready()
     assert wait_for(lambda: rig.route.snapshot()["failures"].get("closed_by_server") == 1, 10.0)
+    # the failure is counted first, then the state is set, then the streak's step
+    assert wait_for(lambda: rig.route.state == "fallback_local" and rig.route._resets_in_row == 1)
     snap = rig.route.snapshot()
     assert snap["idle_closes"] == 0 and snap["state"] == "fallback_local"
     assert rig.route._resets_in_row == 1  # a step of the reset streak
@@ -358,7 +372,7 @@ def test_late_usage_corrects_the_estimate_once(gemini, rigs):
     gate.set()  # the first turn's usage comes now, then the second's
     assert wait_for(lambda: rig.worker.snapshot().get("turns", 0) >= n)
     assert wait_for(lambda: rig.route.snapshot()["usage_reports"] == 2, 5.0)
-    assert rig.hub.router.used("rt") == 10_000
+    assert wait_for(lambda: rig.hub.router.used("rt") == 10_000)  # charged after it is counted
 
 
 def test_a_usage_report_of_a_gone_session_is_charged_once(gemini, rigs):
@@ -544,7 +558,8 @@ def test_the_name_from_a_face_over_the_radio_releases_gemini_answer(gemini, rigs
         ear.say()
         assert ear.settle(lambda: len(rig.events) == 1, 10.0)
         assert ear.utterances[0].addressed and stops == []
-        assert rig.events[-1]["outcome"] == "ok" and rig.sink.pushed
+        assert ear.settle(lambda: rig.sink.pushed, 5.0)
+        assert rig.events[-1]["outcome"] == "ok"
         assert said(rig) == [REPLY]
     finally:
         ear.close()
