@@ -1082,6 +1082,7 @@ EN: dict[str, str] = {
     "live_reflex_name_startle_loud": "startle at a loud sound",
     "live_reflex_name_withdraw_close": "pull back from something too close",
     "live_reflex_name_turn_to_voice": "turn toward a voice",
+    "live_reflex_name_startle_lift": "startle when lifted",
     # codes inside the Live events and notes (roboemot.diag), worded
     "live_code_off": "off",
     "live_code_didnt_catch": "did not catch it",
@@ -2639,6 +2640,7 @@ IT: dict[str, str] = {
     "live_reflex_name_startle_loud": "sussulto per un rumore forte",
     "live_reflex_name_withdraw_close": "ritrarsi da qualcosa di troppo vicino",
     "live_reflex_name_turn_to_voice": "girarsi verso una voce",
+    "live_reflex_name_startle_lift": "sussulto quando sollevato",
     "live_code_off": "spenta",
     "live_code_didnt_catch": "non ha capito",
     "live_code_failed_action": "una stazione radio si è interrotta",
