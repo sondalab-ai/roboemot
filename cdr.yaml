@@ -1,0 +1,52 @@
+id: CDR-0024
+type: feature
+title: 'Voice service 2c: the Settings voice switch writes voice.provider and voice.route'
+intent: |-
+  The switch in `webui/voice_switch.py` (`choices`, `full`, `match_keys`, `matches`, `current`, `voice_switch`, data in `webui/voice_profiles.yaml`) already writes `voice.provider` and `voice.route`, but it also writes and matches on the old keys `voice.realtime_route.enabled`/`route`/`mode`/`input`/`turns`/`audio_gate` and `voice.fallback_backend`. Change it so a choice no longer writes those keys and the current choice is read through `decide()` (`config/voice_provider.py`).
+
+  In `webui/settings.py`, `SettingsEditor._check` (used by `change_many` and `preview_many`) skips a value equal to the effective one, so a provider or route only derived from old keys would not be saved. A switch must save both.
+
+  `voiceSwitchMessage` in `webui/static/settings.js` looks at the old route keys to name the audio receiver; it must stay true when the old keys are no longer in the batch.
+
+  `privacy_conflicts` in `install/__init__.py` counts saved old keys even beside a saved provider. `_switch_back` in `install/web_voice.py` takes its key set from the profiles' `keys`, so it must still cover the old keys once the switch no longer writes them.
+
+  Update SPEC sections 8, 11A and 12 in `docs/specs/kickoff.md` and `docs/guides/configuration.md` where they describe the keys of the switch.
+rationale: Step 2c of the voice service plan (issue 393, design `docs/specs/2026-12-18-voice-service-design.md`). Steps 1, 2a and 2b added the provider keys, `decide()` and the installer's writes. The Settings switch is still a writer of the old keys.
+scope:
+  - packages/roboemot-core/src/roboemot/webui/voice_switch.py
+  - packages/roboemot-core/src/roboemot/webui/voice_profiles.yaml
+  - packages/roboemot-core/src/roboemot/webui/settings.py
+  - packages/roboemot-core/src/roboemot/webui/static/settings.js
+  - packages/roboemot-core/src/roboemot/webui/strings.py
+  - packages/roboemot-core/src/roboemot/install/web_voice.py
+  - packages/roboemot-core/src/roboemot/install/__init__.py
+  - docs/specs/kickoff.md
+  - docs/guides/configuration.md
+  - packages/roboemot-core/tests/**
+  - packages/roboemot-reachymini/tests/**
+constraints:
+  - 'Every choice writes the same keys: voice.provider, voice.route, voice.enabled, voice.backend, the tuning keys (transcript timeout, skip tool, tone tool, wake word policy, sound direction, facing) and the two privacy opt-ins. It writes none of voice.realtime_route.enabled, route, mode, input, turns, audio_gate or voice.fallback_backend. The values of the keys that stay do not change.'
+  - A switch stays one batch, one PIN and one write of the settings file.
+  - No setting is removed from the schema.
+  - The old keys and voice_profiles.yaml are not removed (step 3). No new Voice card (step 14) and no voice service work.
+  - Tests that expect the switch to write the old keys may change to the new keys. Every other existing test keeps its expectations, including the guard that limits which modules read the old keys.
+  - '`ruff check .` and `ruff format --check .` pass for every changed file.'
+acceptance_criteria:
+  - For each choice (local, the platform route, a Gemini Live route, another realtime route), the batch of the switch holds voice.provider, voice.route, voice.enabled, voice.backend, the tuning keys and the two privacy opt-ins, and none of the seven old keys. Every choice writes the same key set, with the same values for these keys as before.
+  - For each choice, decide() on the effective configuration after the switch equals decide() after the same switch with the previous full set of keys.
+  - On a robot whose files hold only old keys, a switch saves both voice.provider and voice.route. This holds from Pollen to Gemini, from Gemini to Pollen, to local and back, and the chosen voice is still in effect after a restart.
+  - 'An older robot on the platform route with voice.realtime_route.input: text or mode: direct (shown as Custom) that picks the platform route gets the platform route, also after a restart.'
+  - When a switch changes what leaves the robot, the confirmation says so and names who receives the audio. This includes input changing from text to audio because of the provider while privacy.realtime_audio is already on.
+  - The current choice shown for robots set up only with old keys is the same as before, Custom included. The answer without the PIN does not depend on the privacy opt-ins.
+  - 'With a saved voice.provider, privacy_conflicts ignores saved old keys: a saved voice.realtime_route.enabled: true beside a saved voice.provider: local does not stop a --no-cloud-voice install. Without a saved provider the old keys count as before.'
+  - The installer's switch back to the platform removes saved old keys that an earlier version of the switch wrote, and also the new keys.
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#393
+side_effects:
+  - config
+rollback_plan: Revert the commit. Settings files saved by the new switch keep voice.provider and voice.route, which the previous code already reads and applies over the old keys, so those robots keep their chosen voice.
+author: assessor
+created_at: "2026-12-20T16:03:32.004Z"
