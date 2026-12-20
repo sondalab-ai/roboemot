@@ -222,13 +222,14 @@ def settings_text(settings: dict[str, Any]) -> str:
 
 
 def _switch_back(overrides: dict[str, Any], profile: VoiceProfile | None) -> tuple[str, ...]:
-    """Every saved switch key (``voice_profiles.yaml`` ``keys``, whatever its value): dropping
-    them all gives the voice keys back to ``app.yaml``, where the cloud-voice profile writes and
+    """Every saved switch key (``voice_profiles.yaml`` ``keys``, whatever its value) and every
+    saved old key an earlier version of the switch wrote (``vs.DECIDED_KEYS``): dropping them
+    all gives the voice keys back to ``app.yaml``, where the cloud-voice profile writes and
     records them, so a later ``--no-cloud-voice`` removes them too. A key left in the web file
     would sit outside the record. Empty without a platform route."""
     if profile is None:
         return ()
-    keys = set(vs.profiles().keys)
+    keys = {*vs.profiles().keys, *vs.DECIDED_KEYS}
     return tuple(sorted(k for k in overrides if k in keys))
 
 

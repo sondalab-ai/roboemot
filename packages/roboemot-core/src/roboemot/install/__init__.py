@@ -1997,6 +1997,9 @@ class WebVoice:
     settings: dict | None = None
 
 
+LOCAL_PROVIDER = "local"  # the other voice.provider value (config.voice_provider.LOCAL)
+
+
 def privacy_conflicts(saved: dict, route: CloudVoiceRoute, on: bool) -> list[str]:
     """Saved web UI settings that would make the cloud-voice choice untrue for privacy (SPEC 12).
     On: a check off that the opt-in text relies on (facing, voice-at-face), another voice
@@ -2004,8 +2007,11 @@ def privacy_conflicts(saved: dict, route: CloudVoiceRoute, on: bool) -> list[str
     the profile's route entry is judged by ``web_route_copies``) or an input that keeps the audio
     on the robot, which ``voice.provider`` would override. Off: audio still leaving the
     robot (``privacy.realtime_audio``, the cloud provider, the realtime route on, audio input).
-    The old keys count as before: older web settings hold only them."""
+    The old keys count only without a saved provider (older web settings hold only them): beside
+    one they have no effect."""
     rt = "voice.realtime_route"
+    if saved.get("voice.provider") in (LOCAL_PROVIDER, CLOUD_PROVIDER):
+        saved = {k: v for k, v in saved.items() if not k.startswith(rt + ".")}
     if on:
         bad = {
             "voice.facing.enabled": lambda v: v is not True,
