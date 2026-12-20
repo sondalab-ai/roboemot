@@ -6,8 +6,10 @@ routes answer (SPEC 12A: the ``retry`` counts)."""
 
 from __future__ import annotations
 
+import asyncio
 import collections
 import dataclasses
+import threading
 
 import pytest
 from rt_rig import build_rt, rt_route, wait_for
@@ -57,6 +59,22 @@ def retry(rig) -> dict:
 
 def reply_events(rig) -> list[tuple[str, dict]]:
     return [(e["reason"], e) for e in rig.diag if e["kind"] == "reply"]
+
+
+def hold_the_lost_reply(rig) -> threading.Event:
+    """Keep the outcome of a realtime attempt from the retry logic until the returned event is
+    set: the attempt itself (and its stall) runs as it does."""
+    release = threading.Event()
+    attempt = rig.worker._realtime_turn
+
+    async def held(turn) -> bool:
+        answered = await attempt(turn)
+        while not release.is_set():
+            await asyncio.sleep(0.005)
+        return answered
+
+    rig.worker._realtime_turn = held
+    return release
 
 
 def test_a_reply_lost_before_any_audio_is_retried_and_answered(rigs):
@@ -197,9 +215,13 @@ def test_a_newer_utterance_wins_over_a_retry(rigs):
     with TurnServer(["silent", "reply"]) as srv:
         rig = rigs(srv, route=rt_route(srv, first_token_timeout_s=1))
         assert rig.route.ready()
+        # the worker acts on the lost reply only once the second utterance waits, however long
+        # the test takes to say it (the stall timeout may fire before)
+        said = hold_the_lost_reply(rig)
         n = rig.say("prima")
         assert wait_for(lambda: len(srv.of("response.create")) == 1)  # in service: not replaced
         rig.say("seconda")  # waits behind the first turn
+        said.set()
         assert wait_for(lambda: rig.worker.snapshot().get("turns", 0) >= n + 1, 10.0)
         counts = retry(rig)
         assert counts["skipped_newer_utterance"] == 1 and counts["attempts"] == 0

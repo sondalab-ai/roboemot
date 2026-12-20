@@ -1,0 +1,37 @@
+id: CDR-0023
+type: chore
+title: Fix two realtime tests that fail from time to time in CI
+intent: |-
+  Make two timing-dependent tests deterministic (issue 391). Change only tests and test helpers. Reading the code supports both suspected causes.
+
+  1. `test_a_newer_utterance_wins_over_a_retry` in `packages/roboemot-core/tests/realtime/test_realtime_retry.py`: the 1 s first-token timeout can fire before `rig.say("seconda")` runs. `_realtime_retried` in `conversation/worker.py` then counts an attempt and sees the newer utterance at its second `_newer_utterance()` check. Make sure the second utterance is pending before the first reply is lost, by controlling the order of events (for example with a release point in `turn_server.py`). The loss should still be a stalled first reply.
+
+  2. `test_the_connect_sends_setup_first_and_waits_for_setup_complete` in `test_gemini_route.py`: `gemini_server.py` sends `sessionResumptionUpdate` after `setupComplete`, and the route is ready at `setupComplete`. Wait for the `resumption_updates` count with `wait_for`, then take the snapshot that is asserted.
+
+  Before each fix, confirm the cause by adding a temporary delay at the suspected place and seeing the same failure. Remove the delay afterwards. Then check the other tests in these two files for reads of state that may not be set yet, and fix those the same way.
+rationale: Identical code passed in another CI run, so the failures come from the order of events in the tests. The worker's second newer-utterance check after a started attempt is intended behavior, not a robot bug.
+scope:
+  - packages/roboemot-core/tests/realtime/test_realtime_retry.py
+  - packages/roboemot-core/tests/realtime/test_gemini_route.py
+  - packages/roboemot-core/tests/realtime/turn_server.py
+  - packages/roboemot-core/tests/realtime/gemini_server.py
+constraints:
+  - Each test waits for the state it checks, or controls the order of events. A longer fixed sleep or a longer timeout used as a margin is not a fix.
+  - No assertion is removed or made weaker.
+  - No file under `src/` changes. If a cause turns out to be in the robot's code, report it instead of hiding it in the test.
+  - Changes to the fake servers keep their current default behavior for other tests.
+acceptance_criteria:
+  - A newer utterance waiting when the first reply stalls still gives `skipped_newer_utterance` == 1, `attempts` == 0, no clip played, outcomes `realtime_lost` then `ok`, and at most one chat host call.
+  - A connected `gemini_live` route still sends `setup` first with the same model, voice and activity-detection settings, and reports `resumption_updates` == 1 in both the session and total wire counts.
+  - All other tests in the two realtime test files check the same behavior as before and pass.
+  - '`ruff check .` and `ruff format --check .` pass.'
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#391
+side_effects:
+  - none
+rollback_plan: Revert the commit. It touches only tests and test helpers.
+author: assessor
+created_at: "2026-12-20T11:03:34.697Z"
