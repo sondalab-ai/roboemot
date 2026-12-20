@@ -145,8 +145,9 @@ A reinstall keeps a voice provider chosen in the Settings voice switch (local vo
 another realtime route such as Gemini), whatever the flags, `-y` included. It says `Kept the voice
 provider <choice> (chosen in the web UI)` and leaves the voice keys of `app.yaml` as they are. Only
 `--cloud-voice` on a terminal asks `Switch the voice back to <platform>?` (default no). It lists the
-saved settings first. A yes removes the voice switch's settings from `webui_settings.json`, so
-`app.yaml` decides the voice again. Other saved settings stay.
+saved settings first. A yes removes the voice switch's settings from `webui_settings.json`, the old
+voice keys that an earlier version of the switch saved included, so `app.yaml` decides the voice
+again. Other saved settings stay.
 
 The profile needs the voice pipeline, so it keeps `voice.enabled: true`, which the installer sets.
 The installer refuses `--cloud-voice` together with `--no-voice` or `--piper`, before it touches the
@@ -211,21 +212,26 @@ voce**), picks how the robot speaks in one save:
   secret store.
 - **Custom**: the voice settings match no choice. Picking a choice replaces them.
 
-Every choice writes the same 17 keys: `voice.enabled`, `voice.realtime_route.enabled`, `route`,
-`mode`, `input`, `turns`, `audio_gate`, `transcript_timeout_s`, `skip_tool` and `tone_tool`,
-`voice.backend`, `voice.fallback_backend`, `voice.wake_word_policy`,
-`voice.direction.enabled`, `voice.facing.enabled`, `privacy.realtime_audio` and
-`privacy.realtime_audio_unaddressed`. The row adds no config key: its value is computed from these.
-It matches a choice on `voice.enabled`, `voice.realtime_route.enabled`, `voice.backend`,
-`voice.fallback_backend` and the two privacy opt-ins (a direct route does not compare
-`realtime_audio_unaddressed`), plus `route`, `mode` and `input` when the choice turns the realtime
-route on: `input: text` on a realtime route stays a hand edit and shows as Custom. A tuned timeout or wake policy keeps the choice; the next switch writes
+Every choice writes the same 12 keys: `voice.provider`, `voice.route`, `voice.enabled`,
+`voice.realtime_route.transcript_timeout_s`, `skip_tool` and `tone_tool`, `voice.backend`,
+`voice.wake_word_policy`, `voice.direction.enabled`, `voice.facing.enabled`,
+`privacy.realtime_audio` and `privacy.realtime_audio_unaddressed`. It does not write
+`voice.realtime_route.enabled`, `route`, `mode`, `input`, `turns` and `audio_gate` or
+`voice.fallback_backend`: `voice.provider` and `voice.route` decide them. Values of these keys that
+are already saved stay in the file and have no effect.
+
+The row shows the voice the robot really uses, also on a robot set up with the old keys only. It
+matches a choice on the speech backends, `voice.enabled` and the two privacy opt-ins (a direct route
+does not compare `realtime_audio_unaddressed`), plus the route, its mode and its input when the
+choice is a route: without a provider set, `input: text` on a realtime route is a hand edit and
+shows as Custom. A tuned timeout or wake policy keeps the choice; the next switch writes
 it again. The opt-ins are private: until you use **Show with PIN** the row ignores them, so a local robot
 with an opt-in left on shows Local, and Custom after the PIN.
 
 Picking a choice asks for the PIN once and lists every setting that changes with its old and new
-value. It names the privacy opt-ins it turns on or off, the server that receives the audio when the
-receiving route changes with `privacy.realtime_audio` on, and what else is sent when
+value. On a robot set up with the old keys only, `voice.provider` and `voice.route` are listed and
+saved even when the value stays the same. The text names the privacy opt-ins it turns on or off, the
+server that receives the audio whenever the choice sends audio, and what else is sent when
 `realtime_audio_unaddressed` turns on. Then it saves all of them or none (SPEC 11A, Batch settings
 save).
 Restart RoboEmot afterwards.
@@ -241,7 +247,8 @@ Pick **Local voice** in **Voice provider** (above), or:
    (`privacy.realtime_audio: true`, `privacy.realtime_audio_unaddressed: true`,
    `voice.provider: cloud`, `voice.realtime_route.enabled: true` or
    `voice.realtime_route.input: audio`), the installer stops and names it. Reset it in the web UI
-   and run the installer again.
+   and run the installer again. The two `voice.realtime_route` keys count only when the web UI holds
+   no `voice.provider`.
 3. Restart RoboEmot (`python scripts/run_on_robot.py --restart`), if the installer did not start
    it.
 

@@ -4366,7 +4366,7 @@ def s2_gemini_robot(monkeypatch, robot) -> None:
 
     web_edits(robot, switch)
     saved = json.loads(robot.files[SETTINGS])["overrides"]
-    assert {"privacy.realtime_audio", "voice.realtime_route.enabled"} <= set(saved)
+    assert {"privacy.realtime_audio", "voice.provider"} <= set(saved)
     assert voice_of(robot).current == GEMINI
 
 

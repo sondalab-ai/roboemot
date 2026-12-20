@@ -7,10 +7,10 @@ state before it, and the page saves it as one batch (``SettingsEditor.change_man
 platform's own route takes its keys from the robot's settings plugin (``VoiceProfile``); any
 other route gets the core direct-mode keys, with the extra ones of its protocol.
 
-Every choice also writes ``voice.provider`` and ``voice.route`` (``config.voice_provider``), so a
-provider already set never overrides the switch. The current choice is still computed from the
-effective keys, so a robot set up before the switch existed shows its choice as it is, or
-``custom``.
+``voice.provider`` and ``voice.route`` are the choice itself: they decide the old voice keys
+(``DECIDED_KEYS``, ``config.voice_provider``), which no choice writes. The current choice is read
+from the decided voice (``decide``), so a robot set up with the old keys alone shows its choice as
+it is, or ``custom``.
 """
 
 from __future__ import annotations
@@ -25,8 +25,18 @@ import yaml
 
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import get_path
-from roboemot.config.voice_provider import CLOUD, PROVIDER_KEY
-from roboemot.config.voice_provider import ROUTE_KEY as PROVIDER_ROUTE_KEY
+from roboemot.config.voice_provider import (
+    BACKEND,
+    CLOUD,
+    CLOUD_VALUES,
+    FALLBACK,
+    LOCAL_VALUES,
+    PROVIDER_KEY,
+    ROUTE_KEY,
+    ROUTE_KEYS,
+    RT,
+    decide,
+)
 from roboemot.redact import endpoint, is_private, origin
 from roboemot.secret_store import SECRET_REF
 
@@ -40,22 +50,29 @@ CUSTOM = "custom"
 ROUTE_CHOICE = "route:"  # a route's choice id is this plus the route name
 REALTIME_KIND = "realtime"
 KIND_LOCAL, KIND_PLATFORM, KIND_DIRECT = "local", "platform", "direct"
-REALTIME_ON = "voice.realtime_route.enabled"
-ROUTE_KEY = "voice.realtime_route.route"
 SECRET_MISSING = "secret_missing"
 MODELS_MISSING = "models_missing"
 PIPER_MISSING = "piper_missing"
+# The old keys the provider decides: no choice writes them, but a switch of an earlier version did.
+DECIDED_KEYS = frozenset(LOCAL_VALUES)
+# The fields of the decided voice a choice is recognised by, with the old key that holds each.
+LOCAL_FIELDS = {"realtime": f"{RT}.enabled", "backend": BACKEND, "fallback": FALLBACK}
+ROUTE_FIELDS = {
+    **LOCAL_FIELDS,
+    "route": f"{RT}.route",
+    "mode": f"{RT}.mode",
+    "input": f"{RT}.input",
+}
 
 
 @dataclass(frozen=True)
 class Profiles:
     """``voice_profiles.yaml``: the keys every choice writes, the keys that decide the current
-    choice (``match``, plus ``match_realtime`` for a choice with the realtime route on, less
-    ``unmatched_direct`` for a direct route), and the values of the core choices."""
+    choice beside the decided voice (``match``, less ``unmatched_direct`` for a direct route),
+    and the values of the core choices."""
 
     keys: tuple[str, ...]
     match: tuple[str, ...]
-    match_realtime: tuple[str, ...]
     unmatched_direct: tuple[str, ...]
     common: dict[str, Any]
     local: dict[str, Any]
@@ -67,13 +84,15 @@ class Profiles:
 class Choice:
     """One choice of the switch: its ``id`` (``local`` or ``route:<name>``), its ``kind``
     (local, platform or direct), the route and its protocol, the plugin's label for the platform
-    route, the full ``values`` it writes, who receives the audio (``audio_to``: the plugin's
+    route, the full ``values`` it writes, the ``voice`` they amount to (the ``DecidedVoice``
+    fields that tell it from the others), who receives the audio (``audio_to``: the plugin's
     label or the route's host), and whether it can be picked now (``reason`` when not, with the
     missing ``secret`` name for ``secret_missing``)."""
 
     id: str
     kind: str
     values: dict[str, Any]
+    voice: dict[str, Any]
     route: str | None = None
     protocol: str | None = None
     label: str | None = None
@@ -92,15 +111,13 @@ def profiles() -> Profiles:
     data = Profiles(
         keys,
         tuple(raw["match"]),
-        tuple(raw["match_realtime"]),
         tuple(raw["unmatched_direct"]),
         dict(raw["common"]),
         dict(raw["local"]),
         dict(raw["direct"]),
         {name: dict(values) for name, values in raw["protocols"].items()},
     )
-    named = [*data.match, *data.match_realtime, *data.unmatched_direct]
-    named += [*data.common, *data.local, *data.direct]
+    named = [*data.match, *data.unmatched_direct, *data.common, *data.local, *data.direct]
     named += [k for values in data.protocols.values() for k in values]
     unknown = sorted(set(named) - set(keys))
     if unknown:
@@ -119,14 +136,15 @@ def schema_defaults() -> dict[str, Any]:
 
 def full(*layers: dict[str, Any]) -> dict[str, Any]:
     """Every switch key with its value: the schema default, then each of ``layers`` in turn
-    (a later one wins). A layer key outside the key list is not written (logged, by name)."""
+    (a later one wins). A layer key outside the key list is not written (logged, by name, unless
+    it is one the provider decides: a platform's profile names those too)."""
     data = profiles()
     values = dict(schema_defaults())
     for layer in layers:
         for key, value in layer.items():
             if key in values:
                 values[key] = value
-            else:
+            elif key not in DECIDED_KEYS:
                 log.warning("voice switch: %s is not a switch key, ignored", key)
     return {key: values[key] for key in data.keys}
 
@@ -137,21 +155,33 @@ def choices(cfg: RoboEmotConfig, platform: VoiceProfile | None) -> list[Choice]:
     any other route in direct mode with its protocol's extra keys. Availability is not judged
     here (``judged``)."""
     data = profiles()
-    out = [Choice(LOCAL, KIND_LOCAL, full(data.common, data.local))]
+    local = full(data.common, data.local)
+    speaks = _fields(LOCAL_FIELDS, {**LOCAL_VALUES, BACKEND: local[BACKEND]})
+    out = [Choice(LOCAL, KIND_LOCAL, local, speaks)]
     for route in cfg.llm_routes:
         if route.kind != REALTIME_KIND:
             continue
-        named = {PROVIDER_KEY: CLOUD, PROVIDER_ROUTE_KEY: route.name, ROUTE_KEY: route.name}
+        named = {PROVIDER_KEY: CLOUD, ROUTE_KEY: route.name}
+        decided = {**CLOUD_VALUES, f"{RT}.route": route.name}
         if platform is not None and is_platform(route.name, route.base_url, platform):
             kind, label, audio_to = KIND_PLATFORM, platform.label, platform.label
             values = full(data.common, platform.keys, named)
+            decided |= {k: platform.keys[k] for k in ROUTE_KEYS if k in platform.keys}
         else:
             kind, label, audio_to = KIND_DIRECT, None, endpoint(route.base_url) or route.name
             extra = data.protocols.get(route.protocol, {})
             values = full(data.common, data.direct, extra, named)
-        choice_id = ROUTE_CHOICE + route.name
-        out.append(Choice(choice_id, kind, values, route.name, route.protocol, label, audio_to))
+        choice_id, voice = ROUTE_CHOICE + route.name, _fields(ROUTE_FIELDS, decided)
+        out.append(
+            Choice(choice_id, kind, values, voice, route.name, route.protocol, label, audio_to)
+        )
     return out
+
+
+def _fields(names: dict[str, str], decided: dict[str, Any]) -> dict[str, Any]:
+    """The ``DecidedVoice`` fields ``names`` (each with the key that holds it) from the values
+    ``decided`` that ``config.voice_provider`` gives the old keys."""
+    return {name: decided[key] for name, key in names.items()}
 
 
 def is_platform(name: str, base_url: str, platform: VoiceProfile) -> bool:
@@ -165,13 +195,11 @@ def is_platform(name: str, base_url: str, platform: VoiceProfile) -> bool:
 
 
 def match_keys(choice: Choice, *, revealed: bool) -> list[str]:
-    """The keys that decide whether the configuration is ``choice`` (``matches``): ``match``,
-    plus ``match_realtime`` with the realtime route on, less ``unmatched_direct`` for a direct
-    route (an opt-in that cannot act there), less the private keys without ``revealed``."""
+    """The keys that decide, beside the decided voice, whether the configuration is ``choice``
+    (``matches``): ``match``, less ``unmatched_direct`` for a direct route (an opt-in that cannot
+    act there), less the private keys without ``revealed``."""
     data = profiles()
     keys = list(data.match)
-    if choice.values[REALTIME_ON]:
-        keys += data.match_realtime
     if choice.kind == KIND_DIRECT:
         keys = [k for k in keys if k not in data.unmatched_direct]
     if not revealed:
@@ -180,10 +208,14 @@ def match_keys(choice: Choice, *, revealed: bool) -> list[str]:
 
 
 def matches(cfg: RoboEmotConfig, choice: Choice, *, revealed: bool) -> bool:
-    """Whether the effective ``cfg`` is ``choice``: every ``match`` key equal, and with the
-    realtime route on in the choice every ``match_realtime`` key too. The tuning keys (timeouts,
-    tools, wake policy, sound direction, turns) do not decide it. Without ``revealed`` (no PIN)
-    the private keys (the privacy opt-ins) are not compared, so the answer never shows them."""
+    """Whether the effective ``cfg`` is ``choice``: its decided voice (``decide``) is the choice's
+    (``Choice.voice``: the backends, and for a route its name, mode and input) and every
+    ``match`` key is equal. The tuning keys (timeouts, tools, wake policy, sound direction) and
+    the turns do not decide it. Without ``revealed`` (no PIN) the private keys (the privacy
+    opt-ins) are not compared, so the answer never shows them."""
+    voice = decide(cfg)
+    if any(getattr(voice, name) != value for name, value in choice.voice.items()):
+        return False
     keys = match_keys(choice, revealed=revealed)
     return all(get_path(cfg, key) == choice.values[key] for key in keys)
 

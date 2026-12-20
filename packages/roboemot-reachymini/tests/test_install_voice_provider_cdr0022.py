@@ -196,6 +196,16 @@ def local_web_settings() -> str:
     """The local choice of the Settings switch as saved before ``voice.provider`` existed."""
     local = next(c for c in vs.choices(ConfigStack(app={}).effective(), None) if c.id == vs.LOCAL)
     old = {k: v for k, v in local.values.items() if k not in NEW_KEYS}
+    rt = "voice.realtime_route"
+    old |= {
+        f"{rt}.enabled": False,
+        f"{rt}.route": "",
+        f"{rt}.mode": "direct",
+        f"{rt}.input": "text",
+        f"{rt}.turns": "robot",
+        f"{rt}.audio_gate": "addressed",
+        "voice.fallback_backend": "piper",
+    }
     return json.dumps({"v": 1, "overrides": old})
 
 
@@ -270,8 +280,6 @@ def test_a_reinstall_keeps_a_local_voice_saved_with_the_old_keys(
                 "voice.direction.enabled",
                 "voice.facing.enabled",
                 "voice.provider",
-                "voice.realtime_route.enabled",
-                "voice.realtime_route.route",
                 "voice.route",
             ],
         ),
@@ -295,7 +303,8 @@ def test_saved_cloud_provider_conflicts_without_cloud_voice():
     assert inst.privacy_conflicts({"voice.provider": "local"}, route, False) == []
     assert inst.privacy_conflicts({"voice.provider": "cloud"}, route, False) == ["voice.provider"]
     found = inst.privacy_conflicts({**old, "voice.provider": "cloud"}, route, False)
-    assert found == sorted([*old, "voice.provider"])
+    opt_ins = [k for k in old if k.startswith("privacy.")]
+    assert found == sorted([*opt_ins, "voice.provider"])  # the old keys have no effect
 
 
 @pytest.mark.parametrize(
