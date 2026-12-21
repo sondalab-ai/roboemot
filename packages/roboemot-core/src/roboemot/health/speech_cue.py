@@ -21,10 +21,10 @@ class SpeechCue:
     Nothing is said (and nothing raised) when ``muted()`` (asleep or paused), or when
     ``output()`` is ``None``. ``line(text, language)`` is the realtime speech route's fixed-line
     seam (SPEC 8, owner decision: the server's voice while the route is up): when it takes the
-    phrase, Piper does not say it. Without a local voice (``no_voice()``, the cloud
-    voice provider) the phrase the route cannot say becomes ``cue()``, the non-verbal offline cue (SPEC
-    8, Non-verbal cues); a cue that played counts as said. The text is never logged here
-    (SPEC 12)."""
+    phrase, Piper does not say it. Without a local voice (``no_voice()``, the cloud voice
+    provider) the phrase the route cannot say becomes ``cue()``, the non-verbal offline cue
+    (SPEC 8, Non-verbal cues); a cue that played counts as said. The text is never logged
+    here (SPEC 12)."""
 
     def __init__(
         self,
