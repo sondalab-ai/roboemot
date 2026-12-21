@@ -42,6 +42,7 @@ ROUTES = [
 def build(app: dict, web: dict | None = None) -> RoboEmotConfig:
     """The effective configuration of an app layer and, when given, a web settings file."""
     app = {**copy.deepcopy(app), "llm_routes": copy.deepcopy(ROUTES)}
+    paths.data_dir()
     path = paths.app_config_path()
     path.write_text(yaml.safe_dump(app))
     if web is not None:
@@ -60,6 +61,7 @@ def build(app: dict, web: dict | None = None) -> RoboEmotConfig:
 
 def fixture_cfg(name: str) -> RoboEmotConfig:
     src = COMPAT / name
+    paths.data_dir()
     shutil.copyfile(src / "app.yaml", paths.app_config_path())
     overrides = paths.settings_overrides_path()
     shutil.copyfile(src / "webui_settings.json", overrides)
@@ -249,7 +251,7 @@ def test_converting_never_turns_on_an_opt_in():
     assert cfg.privacy == RoboEmotConfig().privacy
 
 
-# ------------------------------------------------------------------ bad old values never stop the start
+# ------------------------------------------------------------------ bad old values
 
 
 def test_a_malformed_old_value_is_converted_or_dropped_and_logged_by_key_only(caplog):
