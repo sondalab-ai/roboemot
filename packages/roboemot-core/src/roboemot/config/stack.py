@@ -761,8 +761,13 @@ def _guarded(meta: dict[str, Any]) -> bool:
 
 
 def guarded_leaves(cfg: RoboEmotConfig) -> dict[str, tuple[Any, dict[str, Any]]]:
-    """Every safety-relevant leaf of a config, routes and reflex rules keyed by name, not index."""
+    """Every safety-relevant leaf of a config, routes and reflex rules keyed by name, not index.
+    The old voice keys carry the decided voice's values (``voice_provider.decided_leaves``): a set
+    provider makes the stored ones inert, so a change of the provider that wakes them is judged
+    by what the robot will do, never by a stored value that had no effect."""
     tree = cfg.model_dump(mode="python")
+    for path, value in voice_provider.decided_leaves(cfg).items():
+        set_path(tree, path, value)
     tree["llm_routes"] = {r["name"]: r for r in tree.get("llm_routes", [])}
     rules = tree.get("reflexes", {}).get("rules", [])
     tree["reflexes"]["rules"] = {r["name"]: r for r in rules}  # by name: a removal shifts nothing
@@ -1424,7 +1429,7 @@ class ConfigStack:
         for key, why in voice_provider.apply(tree):
             if (key, why) in self._voice_notes:
                 continue
-            if why == voice_provider.OVERRIDDEN and self.source_of(key, tree) == "schema":
+            if why == voice_provider.NO_EFFECT and self.source_of(key, tree) == "schema":
                 continue
             self._voice_notes.add((key, why))
             log.warning("setting %s: %s", key, why)
