@@ -22,6 +22,7 @@ from roboemot import paths
 from roboemot.config import ConfigStack
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import get_path
+from roboemot.config.voice_provider import decide
 from roboemot.diagnostics import Target
 from roboemot.install import Options, Ui, WizardError, web_voice
 from roboemot.install import run as run_mod
@@ -3465,9 +3466,10 @@ def test_the_merged_cloud_voice_app_config_validates_against_the_schema(
     cloud_install()
     app = yaml.safe_load(robot.app_yaml)
     cfg = ConfigStack(app=app).effective()
-    assert cfg.voice.realtime_route.enabled and cfg.voice.realtime_route.route == "pollen"
-    assert cfg.voice.realtime_route.input == "audio" and cfg.privacy.realtime_audio
-    assert cfg.voice.backend == "none" and cfg.voice.fallback_backend == "none"
+    voice = decide(cfg)
+    assert voice.realtime and voice.route == "pollen"
+    assert voice.input == "audio" and cfg.privacy.realtime_audio
+    assert voice.backend == "none" and voice.fallback == "none"
     assert cfg.voice.wake_word_policy == "never"
     assert cfg.voice.facing.enabled and cfg.voice.direction.enabled
     assert [r.name for r in cfg.llm_routes] == ["cloud", "pollen"]
@@ -4038,7 +4040,9 @@ def voice_of(robot) -> web_voice.RobotVoice:
 
 
 def effective_voice_keys(app: str, settings: str) -> dict:
-    """The switch keys of the configuration the app starts with from these two files."""
+    """The switch keys of the configuration the app starts with from these two files, with the
+    backend that speaks (``decide``): a set cloud provider runs no local voice, whatever
+    ``voice.backend`` says."""
     with tempfile.TemporaryDirectory() as tmp:
         app_path, store = Path(tmp) / "app.yaml", Path(tmp) / "webui_settings.json"
         app_path.write_text(app)
@@ -4049,7 +4053,9 @@ def effective_voice_keys(app: str, settings: str) -> dict:
         )
         SettingsEditor(stack, store=store).restore()
         cfg = stack.effective()
-    return {key: get_path(cfg, key) for key in vs.profiles().keys}
+    return {key: get_path(cfg, key) for key in vs.profiles().keys} | {
+        "voice.backend": decide(cfg).backend
+    }
 
 
 def terminal_install(ui: Ui, **kw) -> None:

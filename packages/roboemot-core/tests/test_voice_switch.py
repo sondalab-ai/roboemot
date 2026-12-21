@@ -11,6 +11,7 @@ import yaml
 from roboemot import install, paths
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import ConfigStack, get_path
+from roboemot.config.voice_provider import decide
 from roboemot.manifest import load_manifest
 from roboemot.secret_store import SecretStore
 from roboemot.webui import voice_switch as vs
@@ -419,8 +420,8 @@ def test_an_openai_realtime_route_switch_passes_the_validators(tmp_path):
     admin, _, _ = start(app_stack())
     editor = admin.settings
     switch_to(editor, "route:other")
-    rt = editor.stack.effective().voice.realtime_route
-    assert (rt.route, rt.mode, rt.enabled) == ("other", "direct", True)
+    rt = decide(editor.stack.effective())
+    assert (rt.route, rt.mode, rt.realtime) == ("other", "direct", True)
     assert editor.voice_switch(revealed=True)["value"] == "route:other"
 
 

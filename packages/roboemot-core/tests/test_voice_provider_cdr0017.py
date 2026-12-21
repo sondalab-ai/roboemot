@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from roboemot.config import schema
 from roboemot.config.schema import RoboEmotConfig, VoiceConfig
 from roboemot.config.stack import ConfigError, ConfigStack, deep_merge
+from roboemot.config.voice_provider import decide
 from roboemot.realtime.route import RealtimeRoute
 from roboemot.webui import voice_switch as vs
 
@@ -253,9 +254,9 @@ def test_a_set_provider_wins_over_old_keys_and_the_log_names_each_key_once(caplo
         cfg = stack.effective()
         stack.app = copy.deepcopy(stack.app)  # a rebuild
         stack.effective()
-    rt = cfg.voice.realtime_route
-    assert (rt.enabled, rt.route) == (True, "o")
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("none", "none")
+    voice = decide(cfg)
+    assert (voice.realtime, voice.route) == (True, "o")
+    assert (voice.backend, voice.fallback) == ("none", "none")
     text = "\n".join(r.getMessage() for r in caplog.records)
     for key in (
         "voice.backend",
@@ -268,28 +269,28 @@ def test_a_set_provider_wins_over_old_keys_and_the_log_names_each_key_once(caplo
 
 
 def test_provider_local_turns_the_realtime_route_off_and_the_backend_speaks():
-    cfg = build({"voice": {"provider": "local", "backend": "piper"}})
-    assert not cfg.voice.realtime_route.enabled
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("piper", "piper")
+    voice = decide(build({"voice": {"provider": "local", "backend": "piper"}}))
+    assert not voice.realtime
+    assert (voice.backend, voice.fallback) == ("piper", "piper")
     app = {"voice": {"provider": "local", "backend": "openai_speech"}}
     app["voice"]["openai_speech"] = {"route": "chat"}
-    cfg = build(app)
-    assert not cfg.voice.realtime_route.enabled
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("openai_speech", "piper")
+    voice = decide(build(app))
+    assert not voice.realtime
+    assert (voice.backend, voice.fallback) == ("openai_speech", "piper")
 
 
 @pytest.mark.parametrize("route", ["o", "g"])
 def test_provider_cloud_turns_the_route_on_as_the_switch_writes_it_today(route):
     cfg = build({"privacy": OPT_INS, "voice": {"provider": "cloud", "route": route}})
-    rt = cfg.voice.realtime_route
-    assert (rt.enabled, rt.route, rt.mode, rt.input, rt.turns) == (
+    rt = decide(cfg)
+    assert (rt.realtime, rt.route, rt.mode, rt.input, rt.turns) == (
         True,
         route,
         "direct",
         "audio",
         "robot",
     )
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("none", "none")
+    assert (rt.backend, rt.fallback) == ("none", "none")
     assert (cfg.voice.provider, cfg.voice.route) == ("cloud", route)
 
 
@@ -328,12 +329,12 @@ def test_a_set_provider_does_not_override_the_switch():
     stack = ConfigStack(app=full(app))
     options = {c.id: c for c in vs.choices(stack.effective(), None)}
     stack.set_many(dict(options[vs.LOCAL].values), admin=True, source="web")
-    cfg = stack.effective()
-    assert (cfg.voice.provider, cfg.voice.realtime_route.enabled) == ("local", False)
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("piper", "piper")
+    voice = decide(stack.effective())
+    assert (voice.provider, voice.realtime) == ("local", False)
+    assert (voice.backend, voice.fallback) == ("piper", "piper")
     stack.set_many(dict(options["route:g"].values), admin=True, source="web")
     cfg = stack.effective()
-    rt = cfg.voice.realtime_route
+    rt = decide(cfg)
     assert (cfg.voice.provider, cfg.voice.route) == ("cloud", "g")
-    assert (rt.enabled, rt.route, rt.mode, rt.turns) == (True, "g", "direct", "robot")
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("none", "none")
+    assert (rt.realtime, rt.route, rt.mode, rt.turns) == (True, "g", "direct", "robot")
+    assert (rt.backend, rt.fallback) == ("none", "none")

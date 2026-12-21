@@ -21,7 +21,7 @@ import re
 import warnings
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from ..timezones import zone
 
@@ -5442,6 +5442,16 @@ class CueConfig(Strict):
     )
 
 
+# The key ``config.voice_provider.apply`` sets in the voice section of a tree whose provider it
+# derived, with the value ``ProviderDerived``; ``VoiceConfig`` takes it out before validation.
+PROVIDER_DERIVED_MARK = "_provider_derived"
+
+
+class ProviderDerived:
+    """The value of ``PROVIDER_DERIVED_MARK``: a class, so no YAML or JSON file can hold it and
+    ``copy.deepcopy`` keeps it as it is."""
+
+
 class VoiceConfig(Strict):
     enabled: bool = param(
         False,
@@ -5453,9 +5463,10 @@ class VoiceConfig(Strict):
     provider: Literal["local", "cloud"] | None = param(
         None,
         "How the robot speaks. local: the speech backend on the robot; cloud: the realtime route "
-        "named by voice.route. It decides voice.fallback_backend and the enabled, route, mode, "
-        "input, turns and audio_gate of voice.realtime_route; it never turns on a privacy opt-in. "
-        "null: derived from those keys",
+        "named by voice.route. It decides the voice alone: while it is set, voice.fallback_backend "
+        "and the enabled, route, mode, input, turns and audio_gate of voice.realtime_route have no "
+        "effect. It never turns on a privacy opt-in. null: derived from those keys, which then "
+        "decide the voice",
         restart=True,
     )
     route: str = param(
@@ -5464,6 +5475,27 @@ class VoiceConfig(Strict):
         "used only when voice.provider is set to cloud",
         restart=True,
     )
+    _provider_derived: bool = PrivateAttr(default=False)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _take_derived_mark(cls, data: Any, handler: Any) -> VoiceConfig:
+        """Take ``PROVIDER_DERIVED_MARK`` (set by ``config.voice_provider.apply`` when no layer
+        sets the provider) out of the input and keep it as ``provider_derived``. Any other value
+        under the key (one a file wrote) is dropped and marks nothing."""
+        marked = isinstance(data, dict) and data.get(PROVIDER_DERIVED_MARK) is ProviderDerived
+        if isinstance(data, dict) and PROVIDER_DERIVED_MARK in data:
+            data = {k: v for k, v in data.items() if k != PROVIDER_DERIVED_MARK}
+        model = handler(data)
+        model._provider_derived = marked
+        return model
+
+    @property
+    def provider_derived(self) -> bool:
+        """Whether ``provider`` was derived from the old keys (no layer sets it): the old keys
+        then still decide the voice (``config.voice_provider.decide``)."""
+        return self._provider_derived
+
     echo_tail_ms: float = param(
         300.0,
         "The robot counts as speaking this long after its playback ends: the startle reflex and "
@@ -8337,9 +8369,12 @@ with warnings.catch_warnings():
         @model_validator(mode="after")
         def _route_kinds_fit(self) -> RoboEmotConfig:
             """The realtime route must be a ``kind: realtime`` route, and the speech backend's
-            route a chat one (SPEC 8, Realtime speech route)."""
+            route a chat one (SPEC 8, Realtime speech route). The realtime route is the decided
+            voice's (``voice_provider.decide``)."""
+            from .voice_provider import decide  # lazy: it imports this module
+
             kinds = {r.name: r.kind for r in self.llm_routes}
-            realtime = self.voice.realtime_route.route
+            realtime = decide(self).route
             if realtime and kinds.get(realtime) != "realtime":
                 raise ValueError(
                     f"voice.realtime_route.route {realtime!r} must name an llm_routes entry "
@@ -8357,8 +8392,11 @@ with warnings.catch_warnings():
         def _gemini_route_fits(self) -> RoboEmotConfig:
             """A ``protocol: gemini_live`` realtime route runs only in direct mode with robot
             turns: Gemini has no session allocator here and no server VAD events the route
-            maps (SPEC 8, Gemini Live wire)."""
-            rt = self.voice.realtime_route
+            maps (SPEC 8, Gemini Live wire). Judged on the decided voice
+            (``voice_provider.decide``)."""
+            from .voice_provider import decide  # lazy: it imports this module
+
+            rt = decide(self)
             route = next((r for r in self.llm_routes if r.name == rt.route), None)
             if route is None or route.protocol != "gemini_live":
                 return self

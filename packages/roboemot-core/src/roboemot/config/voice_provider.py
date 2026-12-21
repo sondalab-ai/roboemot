@@ -2,18 +2,20 @@
 ``voice.route`` decided in one place, on the merged configuration tree before validation.
 
 * No provider set: the provider and the route are derived from the old keys
-  (``voice.realtime_route.enabled`` and ``route``), which keep their values.
-* A provider set: it gives the values of the old keys that select a voice, so every reader of those
-  keys works unchanged. An old key that says something else is overridden and reported by name.
+  (``voice.realtime_route.enabled`` and ``route``), which keep their values and still decide the
+  voice. The tree is marked (``DERIVED_MARK``), so the configuration knows it.
+* A provider set: it decides the voice alone, with its route entry and, for the robot platform's
+  own route, the platform's keys. The old keys keep their values and have no effect; one that says
+  something else is reported by name.
 
 Nothing here reads or writes a file, sets a ``privacy.*`` key or raises on a bad value: what is
-malformed is left for the schema's validation to refuse. A route that cannot be used leaves
-``voice.realtime_route.route`` empty, so the route is blocked with ``no_route``.
+malformed is left for the schema's validation to refuse. A cloud route that names no realtime entry
+gives an empty route, so the route is blocked with ``no_route``.
 
 At runtime :func:`decide` turns the effective configuration into one :class:`DecidedVoice`. It is
-the only runtime code that reads the old keys (``voice.backend``, ``voice.fallback_backend`` and
+the only runtime code that reads the old keys (``voice.fallback_backend`` and
 ``voice.realtime_route``'s ``enabled``, ``route``, ``mode``, ``input``, ``turns`` and
-``audio_gate``): every other module asks it.
+``audio_gate``), and only for a derived provider: every other module asks it.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from importlib.metadata import entry_points
 from typing import Any
 
 from ..redact import origin
-from .schema import LLMRoute, RoboEmotConfig
+from .schema import PROVIDER_DERIVED_MARK, LLMRoute, ProviderDerived, RoboEmotConfig
 
 log = logging.getLogger(__name__)
 
@@ -44,8 +46,12 @@ SILENT_BACKENDS = ("none", "kokoro")  # cannot speak for the local provider: Pip
 PLATFORM_GROUP = "roboemot.settings"
 LABEL_LANGUAGE = "en"  # the profile's label is not used here
 
+# Set in the voice section of a tree whose provider was derived (``apply``); the schema takes it
+# out before validation and keeps it as ``VoiceConfig.provider_derived``.
+DERIVED_MARK = PROVIDER_DERIVED_MARK
+
 # Why a key is reported; a text names no value.
-OVERRIDDEN = "ignored, the voice provider that is set decides it"
+NO_EFFECT = "has no effect, the voice provider that is set decides it"
 ROUTE_UNUSED = "ignored, it counts only when a voice provider is set"
 NO_ROUTE = "names no realtime route, so the voice route is blocked (no_route)"
 
@@ -94,7 +100,47 @@ class DecidedVoice:
 
 
 def decide(cfg: RoboEmotConfig) -> DecidedVoice:
-    """The voice the effective configuration ``cfg`` amounts to (cheap: no I/O, no lock)."""
+    """The voice the effective configuration ``cfg`` amounts to (cheap: no I/O, no lock). A set
+    provider decides it from ``voice.route``, its ``llm_routes`` entry and the platform's keys;
+    only a derived provider (none set) takes it from the old keys."""
+    voice = cfg.voice
+    if voice.provider is None or voice.provider_derived:
+        return _from_old_keys(cfg)
+    if voice.provider == LOCAL:
+        backend = PIPER if voice.backend in SILENT_BACKENDS else voice.backend
+        return _decided(LOCAL, None, {**LOCAL_VALUES, BACKEND: backend})
+    entry = next(
+        (r for r in cfg.llm_routes if r.name == voice.route and r.kind == REALTIME_KIND), None
+    )
+    if entry is None:
+        return _decided(CLOUD, None, CLOUD_VALUES)
+    keys = _platform_keys({"name": entry.name, "base_url": entry.base_url})
+    return _decided(CLOUD, entry, {**CLOUD_VALUES, **keys, f"{RT}.route": entry.name})
+
+
+def _decided(provider: str, entry: LLMRoute | None, values: dict[str, Any]) -> DecidedVoice:
+    """The ``DecidedVoice`` of a set ``provider`` from ``values``, keyed like the old keys
+    (``LOCAL_VALUES`` or ``CLOUD_VALUES`` with the route's keys on top). A missing route name is
+    empty: the route is then blocked with ``no_route``."""
+    backend, fallback = values[BACKEND], values[FALLBACK]
+    return DecidedVoice(
+        provider=provider,
+        route=values.get(f"{RT}.route", ""),
+        entry=entry,
+        realtime=values[f"{RT}.enabled"],
+        mode=values[f"{RT}.mode"],
+        input=values[f"{RT}.input"],
+        turns=values[f"{RT}.turns"],
+        audio_gate=values[f"{RT}.audio_gate"],
+        backend=backend,
+        fallback=fallback,
+        piper=PIPER in (backend, fallback),
+    )
+
+
+def _from_old_keys(cfg: RoboEmotConfig) -> DecidedVoice:
+    """The voice of a configuration whose provider was derived: the old keys decide it, as they
+    did before ``voice.provider`` existed."""
     voice, rt = cfg.voice, cfg.voice.realtime_route
     return DecidedVoice(
         provider=CLOUD if rt.enabled else LOCAL,
@@ -112,12 +158,16 @@ def decide(cfg: RoboEmotConfig) -> DecidedVoice:
 
 
 def apply(tree: dict[str, Any]) -> list[Note]:
-    """Decide the voice in ``tree`` (a merged configuration, edited in place) and return the keys
-    to report."""
+    """Decide the provider in ``tree`` (a merged configuration, edited in place) and return the
+    keys to report. Without a provider the derived one is filled in and the tree is marked
+    (``DERIVED_MARK``). With one, the old keys are left as they are: each that differs from the
+    provider's value is reported as having no effect."""
     voice = tree.get("voice")
     rt = voice.get("realtime_route") if isinstance(voice, dict) else None
     if not isinstance(voice, dict) or not isinstance(rt, dict):
         return []
+    if voice.pop(DERIVED_MARK, None) is ProviderDerived:  # derived earlier: derive again
+        voice["provider"] = None
     if voice.get("route") is None:
         voice["route"] = ""
     provider = voice.get("provider")
@@ -136,16 +186,16 @@ def apply(tree: dict[str, Any]) -> list[Note]:
         section, _, leaf = key.rpartition(".")
         node = rt if section == RT else voice
         if node.get(leaf) != value:
-            notes.append((key, OVERRIDDEN))
-            node[leaf] = value
+            notes.append((key, NO_EFFECT))
     return notes
 
 
 def _derive(voice: dict[str, Any], rt: dict[str, Any]) -> list[Note]:
-    """Fill in the provider and the route the old keys amount to. A ``voice.route`` set without
-    a provider does not count."""
+    """Fill in the provider and the route the old keys amount to, and mark the tree. A
+    ``voice.route`` set without a provider does not count."""
     route = rt.get("route") if rt.get("enabled") else ""
     chosen = voice["route"]
+    voice[DERIVED_MARK] = ProviderDerived
     voice["provider"] = CLOUD if rt.get("enabled") else LOCAL
     voice["route"] = route if isinstance(route, str) else ""
     return [(ROUTE_KEY, ROUTE_UNUSED)] if chosen and chosen != voice["route"] else []

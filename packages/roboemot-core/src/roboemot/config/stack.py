@@ -1424,7 +1424,7 @@ class ConfigStack:
         for key, why in voice_provider.apply(tree):
             if (key, why) in self._voice_notes:
                 continue
-            if why == voice_provider.OVERRIDDEN and self.source_of(key, tree) == "schema":
+            if why == voice_provider.NO_EFFECT and self.source_of(key, tree) == "schema":
                 continue
             self._voice_notes.add((key, why))
             log.warning("setting %s: %s", key, why)
