@@ -273,8 +273,10 @@ Since 2026-12-21 the schema no longer has `voice.realtime_route.enabled`, `route
 `voice.provider` and `voice.route`:
 
 - The old route on, with `input: audio` and a route named, gives `voice.provider: cloud` with that
-  route. Anything else gives `local`. A robot that sent text (`input: text`, the old default) becomes
-  `local` and sends no audio, even with `privacy.realtime_audio` on. The log names
+  route. Anything else gives `local`. A robot that sent text (`input: text`) becomes `local` and
+  sends no audio, even with `privacy.realtime_audio` on. A file that does not set `input` (the old
+  default was text) counts as `input: audio` only while `privacy.realtime_audio` is off, so no
+  audio leaves until you turn that opt-in on yourself; with it on, it becomes `local`. The log names
   `voice.realtime_route.input` and says to set `voice.provider: cloud` and `voice.route` to turn the
   cloud voice on again.
 - An old `turns: server` runs robot turns. The old `mode` and `audio_gate` do not count. The

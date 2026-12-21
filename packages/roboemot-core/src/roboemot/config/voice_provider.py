@@ -11,8 +11,10 @@ Older files (``convert``): the old voice keys (``OLD_KEYS``: ``voice.fallback_ba
 web settings file's keys) take them out before the dropped settings are, and ``convert`` derives
 the provider and the route from the old keys of that file and of every layer below it together:
 the realtime route on, with the utterance's audio as its input and a route named, gives ``cloud``
-through that route; anything else gives ``local``. So an old robot that sent text never starts to
-send audio, whatever its opt-ins say. A ``voice.backend`` of ``none`` or ``kokoro`` becomes
+through that route; anything else gives ``local``. An input that is not set (it defaulted to
+text) counts as audio only while ``privacy.realtime_audio`` is off, so nothing can leave until
+the owner opts in. So an old robot that sent text never starts to send audio, whatever its
+opt-ins say. A ``voice.backend`` of ``none`` or ``kokoro`` becomes
 ``piper``; an unknown one is dropped. Each key is logged by name, never its value. A file, or a
 layer below it, that sets a provider keeps it: the old keys are then dropped.
 
@@ -39,6 +41,7 @@ LOCAL = "local"
 CLOUD = "cloud"
 REALTIME_KIND = "realtime"
 BACKEND = "voice.backend"
+OPT_IN_KEY = "privacy.realtime_audio"  # read, never written, by the conversion
 PIPER = "piper"
 NO_VOICE = "none"  # a decided backend: no local voice (the cloud provider's)
 BACKENDS = ("piper", "openai_speech")  # what voice.backend takes
@@ -236,29 +239,47 @@ def take_old_settings(stored: dict[str, Any]) -> dict[str, Any]:
 
 
 def convert_settings(
-    stored: dict[str, Any], below: Mapping[str, Any] | None, source: str
+    stored: dict[str, Any],
+    below: Mapping[str, Any] | None,
+    source: str,
+    audio_opt_in: bool = True,
 ) -> dict[str, Any]:
     """The web settings file's entries ``stored`` with their old voice keys converted
     (``convert``) together with ``below``, the old keys of the file layers under it (``None``
-    when one of them sets a provider). A file that sets no provider gets the derived
-    ``voice.provider`` and ``voice.route`` in their place, so the file written back keeps the
-    choice. ``stored`` itself is returned when it holds nothing to convert."""
+    when one of them sets a provider). ``audio_opt_in`` is the file layers'
+    ``privacy.realtime_audio``; the file's own entry for it wins. A file that sets no provider
+    gets the derived ``voice.provider`` and ``voice.route`` in their place, so the file written
+    back keeps the choice. ``stored`` itself is returned when it holds nothing to convert."""
     out = dict(stored)
     found = take_old_settings(out)
     if not found and out.keys() == stored.keys():
         return stored
-    values, _ = convert(found, below, source, provider_set=PROVIDER_KEY in out)
+    own = out.get(OPT_IN_KEY)
+    opt_in = own if isinstance(own, bool) else audio_opt_in
+    has = PROVIDER_KEY in out
+    values, _ = convert(found, below, source, provider_set=has, audio_opt_in=opt_in)
     out.update(values)
     return out
 
 
-def derive(old: Mapping[str, Any]) -> tuple[str, str]:
+def _sends_audio(old: Mapping[str, Any], audio_opt_in: bool) -> bool:
+    """Whether the old input ``old`` amounts to the utterance's audio: ``audio`` itself, or no
+    input at all (it defaulted to text) while ``privacy.realtime_audio`` (``audio_opt_in``) is
+    off, so no audio can leave until the owner opts in."""
+    if INPUT in old:
+        return old[INPUT] == AUDIO
+    return not audio_opt_in
+
+
+def derive(old: Mapping[str, Any], audio_opt_in: bool = True) -> tuple[str, str]:
     """``(provider, route)`` the old keys ``old`` (every layer's, a higher one winning) amount
     to: ``cloud`` through the old route only while the realtime route was on, sent the
-    utterance's audio and named a route; else ``local`` with no route. The old mode, turns and
-    audio gate do not count: a cloud route runs robot turns in its own mode."""
+    utterance's audio (``_sends_audio``, with ``audio_opt_in`` the merged
+    ``privacy.realtime_audio``) and named a route; else ``local`` with no route. The old mode,
+    turns and audio gate do not count: a cloud route runs robot turns in its own mode."""
     route = old.get(OLD_ROUTE)
-    if old.get(ENABLED) is True and old.get(INPUT) == AUDIO and isinstance(route, str) and route:
+    on = old.get(ENABLED) is True and _sends_audio(old, audio_opt_in)
+    if on and isinstance(route, str) and route:
         return CLOUD, route
     return LOCAL, ""
 
@@ -269,10 +290,13 @@ def convert(
     source: str,
     *,
     provider_set: bool,
+    audio_opt_in: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Convert the old keys ``found`` in one file (``source``, named in the log lines). ``below``
     holds the old keys of the layers below it together, ``None`` when one of them sets a
-    provider; ``provider_set`` says whether this file sets one. Returns the settings to write
+    provider; ``provider_set`` says whether this file sets one; ``audio_opt_in`` is the
+    ``privacy.realtime_audio`` of this file and the layers below it (``derive``; on when not
+    known, so an old input that is not set never becomes audio). Returns the settings to write
     into the file's layer (by dotted path) and the old keys for the layers above: this file's on
     top of ``below``, or ``None`` when a provider is set here or below (the old keys are then
     dropped, logged as ignored). Every key found is logged by name, never its value."""
@@ -292,8 +316,8 @@ def convert(
     old = {**below, **found}
     if not found:
         return out, old
-    out[PROVIDER_KEY], out[ROUTE_KEY] = derive(old)
-    text_input = old.get(ENABLED) is True and old.get(INPUT) != AUDIO
+    out[PROVIDER_KEY], out[ROUTE_KEY] = derive(old, audio_opt_in)
+    text_input = old.get(ENABLED) is True and not _sends_audio(old, audio_opt_in)
     for key in sorted(found):
         if key != INPUT or not text_input:
             log.warning("%s: setting %s %s", source, key, CONVERTED)

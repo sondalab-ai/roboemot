@@ -8321,10 +8321,7 @@ with warnings.catch_warnings():
                     "direct mode, not as the robot platform's route"
                 )
             if rt.turns != "robot":
-                raise ValueError(
-                    f"voice.route {rt.route!r} is a gemini_live route: the robot must end "
-                    "its turns"
-                )
+                raise ValueError(f"voice.route {rt.route!r} is a gemini_live route: robot turns")
             return self
 
         @model_validator(mode="after")

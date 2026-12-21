@@ -1139,10 +1139,15 @@ class SettingsEditor:
         ``voice_provider.convert``) together with those of the file layers below it
         (``ConfigStack.voice_old``): a file that sets no provider gets the derived
         ``voice.provider`` and ``voice.route`` instead, so the rewritten file keeps the choice. A
-        file without old keys is returned as it is."""
+        file without old keys is returned as it is. The file layers' ``privacy.realtime_audio``
+        decides an old input that is not set (on when it cannot be read: never audio then)."""
         below = getattr(self.stack, "voice_old", {})
         source = str(self._file.path) if self._file is not None else "web UI settings"
-        return convert_settings(stored, below, source)
+        try:
+            opt_in = bool(self.stack.effective().privacy.realtime_audio)
+        except (AttributeError, ConfigError, ValueError):
+            opt_in = True
+        return convert_settings(stored, below, source, opt_in)
 
     def _warn_local_routes(self) -> None:
         """A route added or moved from the web before the address rule (``this_machine``) that

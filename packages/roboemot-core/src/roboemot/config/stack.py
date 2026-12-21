@@ -555,20 +555,48 @@ def load_yaml(path: Path) -> dict:
     return _settled(_read_yaml(path), path)
 
 
-def load_layer(path: Path, below: dict[str, Any] | None) -> tuple[dict, dict[str, Any] | None]:
+def load_layer(
+    path: Path, below: dict[str, Any] | None, under: Iterable[dict] = ()
+) -> tuple[dict, dict[str, Any] | None]:
     """A file layer (``load_yaml``) whose old voice keys are converted first, before the
-    dropped settings are taken out (SPEC 11A, ``voice_provider.convert``): the provider and the
-    route come from the old keys of this file and of the layers below it together (``below``,
-    ``None`` when one of them sets a provider). Returns the layer and the old keys for the
-    layers above it."""
+    dropped settings are taken out (SPEC 11A, ``convert_layer``): the provider and the route
+    come from the old keys of this file and of the layers below it together (``below``,
+    ``None`` when one of them sets a provider; ``under``, the layers below it, for the privacy
+    opt-in). Returns the layer and the old keys for the layers above it."""
     data = _read_yaml(path)
+    old = convert_layer(data, below, str(path), under)
+    return _settled(data, path), old
+
+
+def convert_layer(
+    data: dict, below: dict[str, Any] | None, source: str, under: Iterable[dict] = ()
+) -> dict[str, Any] | None:
+    """Convert, in place, the old voice keys of one layer's nested ``data`` (``source`` names
+    it in the log lines) together with ``below``, the old keys of the layers under it
+    (``voice_provider.convert``). The ``privacy.realtime_audio`` of ``under`` and ``data``
+    decides an old input that is not set. Returns the old keys for the layers above it."""
     found = voice_provider.take_old_keys(data)
     voice = data.get("voice")
     has_provider = isinstance(voice, dict) and "provider" in voice
-    values, old = voice_provider.convert(found, below, str(path), provider_set=has_provider)
+    opt_in = audio_opt_in(*under, data)
+    values, old = voice_provider.convert(
+        found, below, source, provider_set=has_provider, audio_opt_in=opt_in
+    )
     for key, value in values.items():
         set_path(data, key, value)
-    return _settled(data, path), old
+    return old
+
+
+def audio_opt_in(*layers: dict) -> bool:
+    """The ``privacy.realtime_audio`` the nested ``layers`` give, a higher one winning; off (the
+    schema default) when none sets it. Read for the conversion of old voice keys only."""
+    value = False
+    for layer in layers:
+        privacy = layer.get("privacy") if isinstance(layer, dict) else None
+        found = privacy.get("realtime_audio") if isinstance(privacy, dict) else None
+        if isinstance(found, bool):
+            value = found
+    return value
 
 
 def _read_yaml(path: Path) -> dict:
@@ -1216,6 +1244,8 @@ class ConfigStack:
 
     def __post_init__(self) -> None:
         check_manifest_persona(self.manifest.get("persona"))  # no prompt text past the guard
+        if not self.files:
+            self._convert_voice_layers()
         self._cached: RoboEmotConfig | None = None
         self._cached_until: float | None = None
         self._runtime: dict[str, _RuntimeValue] = {}
@@ -1233,6 +1263,24 @@ class ConfigStack:
         self._check_route_budgets(self._last)
         # The configuration installed by the owner is the initial approved baseline.
         self._approved = self._last
+
+    def _convert_voice_layers(self) -> None:
+        """A stack built from in-memory layers, not files (``from_files`` converts those as it
+        reads them), gets the same conversion of old voice keys (``convert_layer``): the
+        defaults, preset and app layers together, bottom first. A layer with nothing to convert
+        is kept as it is; one with old keys is replaced by a converted copy."""
+        old: dict[str, Any] | None = {}
+        below: dict[str, dict[str, Any] | None] = {}
+        under: list[dict] = []
+        for name in ("defaults", "preset", "app"):
+            layer = getattr(self, name)
+            below[name] = old
+            converted = copy.deepcopy(layer)
+            old = convert_layer(converted, old, f"{name} layer", under)
+            if converted != layer:
+                setattr(self, name, converted)
+            under.append(converted)
+        self.voice_old, self.voice_below = old, below
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Rebinding a layer, the runtime store, the channels or the clock drops the cached
@@ -1273,7 +1321,8 @@ class ConfigStack:
         if isinstance(voice, dict) and voice.get("provider") is not None:
             old = None
         below["app"] = old
-        app_layer, old = load_layer(app, old) if app else ({}, old)
+        under = (defaults_layer, preset_layer)
+        app_layer, old = load_layer(app, old, under) if app else ({}, old)
         stack = cls(
             defaults=defaults_layer,
             preset=preset_layer,
@@ -1909,7 +1958,8 @@ class ConfigStack:
                 self._mtimes[layer] = mtime
                 saved = getattr(self, layer)
                 try:
-                    data, old = load_layer(path, self.voice_below.get(layer, {}))
+                    under = (self.defaults, self.manifest, self.preset) if layer == "app" else ()
+                    data, old = load_layer(path, self.voice_below.get(layer, {}), under)
                     setattr(self, layer, data)
 
                     def undo(layer: str = layer, saved: dict = saved) -> None:
