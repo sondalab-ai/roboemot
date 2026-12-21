@@ -89,10 +89,10 @@ def test_the_platform_keys_are_the_installer_cloud_voice_keys():
 
 def test_a_hand_mix_is_custom():
     editor, _ = started("cloud_voice")
-    editor.change("voice.realtime_route.mode", "direct")  # the platform route, connected directly
+    editor.change("voice.enabled", False)
     assert editor.voice_switch()["value"] == vs.CUSTOM
     editor, _ = started("local_voice")
-    editor.change("voice.backend", "none")
+    editor.change("voice.provider", "cloud")  # a cloud provider that names no route
     assert editor.voice_switch()["value"] == vs.CUSTOM
 
 
@@ -106,7 +106,7 @@ def test_a_tuned_key_keeps_the_choice():
 def test_local_ignores_a_route_left_named_while_the_route_is_off():
     editor, _ = started("cloud_voice")
     switch_to(editor, vs.LOCAL)
-    editor.change("voice.realtime_route.route", platform_route())
+    editor.change("voice.route", platform_route())
     assert editor.voice_switch()["value"] == vs.LOCAL
 
 
@@ -373,9 +373,9 @@ def test_the_revealed_switch_needs_the_pin(served_cloud):
 # ------------------------------------------------------------------ review round
 
 
-def test_a_text_input_on_the_route_is_custom():
+def test_a_voice_turned_off_on_the_route_is_custom():
     editor, _ = started("gemini_switch")
-    editor.change("voice.realtime_route.input", "text")
+    editor.change("voice.enabled", False)
     assert editor.voice_switch(revealed=True)["value"] == vs.CUSTOM
     assert editor.voice_switch()["value"] == vs.CUSTOM
 

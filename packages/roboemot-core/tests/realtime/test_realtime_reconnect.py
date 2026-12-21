@@ -31,7 +31,7 @@ RT = {"name": "rt", "base_url": "http://s2s.local:8765/v1", "model": "s2s", "kin
 def rt_stack(**app):
     cfg = {
         "llm_routes": [RT],
-        "voice": {"realtime_route": {"enabled": True, "route": "rt"}},
+        "voice": {"provider": "cloud", "route": "rt"},
         "connectivity": {"network": POLICY.model_dump()},
         **app,
     }
@@ -279,12 +279,12 @@ def test_a_reload_that_unblocks_a_lost_route_starts_the_worker(rig):
     r, now, made, _, spawned, _ = rig
     assert r.ready()
     made[0].drop()
-    r.stack.set("voice.realtime_route.enabled", False, source="test", admin=True)
+    r.stack.set("voice.provider", "local", source="test", admin=True)
     r.apply_config(r.stack.effective())
     assert r._reconnect_step() is None  # the block ends it at once (recorded: off)
     assert (r.state, r.reason) == ("off", "off") and spawned == [1]
     r._set_state("fallback_local", "connection_lost")  # as a turn's failed connect leaves it
-    r.stack.set("voice.realtime_route.enabled", True, source="test", admin=True)
+    r.stack.set("voice.provider", "cloud", source="test", admin=True)
     r.apply_config(r.stack.effective())
     assert spawned == [1, 1] and r._retrying
     now[0] += INITIAL_S
@@ -296,7 +296,7 @@ def test_a_reload_that_blocks_the_route_ends_the_worker_at_once(rig):
     assert r.ready()
     made[0].drop()
     assert r._reconnect_step() == pytest.approx(INITIAL_S)  # waiting the backoff
-    r.stack.set("voice.realtime_route.enabled", False, source="test", admin=True)
+    r.stack.set("voice.provider", "local", source="test", admin=True)
     r.apply_config(r.stack.effective())
     assert r._retry_wake.is_set()  # the wait is cut short
     assert r._reconnect_step() is None and len(made) == 1  # no wait for the backoff
@@ -407,7 +407,7 @@ def test_a_blocked_route_ends_the_worker_without_a_connect(rig):
     r, now, made, _, _, _ = rig
     assert r.ready()
     made[0].drop()
-    r.stack.set("voice.realtime_route.enabled", False, source="test", admin=True)
+    r.stack.set("voice.provider", "local", source="test", admin=True)
     now[0] += INITIAL_S
     assert r._reconnect_step() is None
     assert len(made) == 1 and (r.state, r.reason) == ("off", "off")
@@ -485,7 +485,6 @@ def test_a_turn_queued_behind_a_failed_background_connect_does_not_connect_again
 def test_a_background_connect_sends_no_microphone_audio(rig):
     r, now, made, _, _, _ = rig
     r.stack.set("privacy.realtime_audio", True, source="test", admin=True)
-    r.stack.set("voice.realtime_route.input", "audio", source="test", admin=True)
     assert r.ready()
     made[0].drop()
     now[0] += INITIAL_S

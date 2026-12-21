@@ -304,10 +304,18 @@ ALLOCATOR_ROUTE = {
 }
 
 
-def session_rows(tmp_path, mode="platform", platform_id=False, enabled=True):
+def session_rows(tmp_path, monkeypatch, mode="platform", platform_id=False, enabled=True):
+    """The rows of a robot whose cloud voice goes through ``ALLOCATOR_ROUTE``. The mode comes from
+    the platform's own route (``voice_provider``): ``platform`` makes the route the platform's."""
+    from roboemot.config import voice_provider
+    from roboemot.redact import origin
+
+    keys = {"voice.realtime_route.mode": mode}
+    profiles = (("platform", origin(ALLOCATOR_ROUTE["base_url"]), keys),)
+    monkeypatch.setattr(voice_provider, "_platform_profiles", lambda: profiles)
     app = {
         "llm_routes": [ALLOCATOR_ROUTE],
-        "voice": {"realtime_route": {"enabled": enabled, "route": "platform", "mode": mode}},
+        "voice": {"provider": "cloud" if enabled else "local", "route": "platform"},
         "privacy": {"realtime_platform_id": platform_id},
     }
     stack = ConfigStack(app=app)
@@ -318,19 +326,19 @@ def session_rows(tmp_path, mode="platform", platform_id=False, enabled=True):
 
 @pytest.mark.parametrize("platform_id", [False, True])
 def test_the_realtime_session_rows_show_the_allocator_host_and_the_identifier(
-    tmp_path, platform_id
+    tmp_path, monkeypatch, platform_id
 ):
     """SPEC 4A, 12: what the platform's allocator receives, read-only and not redacted (the
     ``session`` word redacts a text leaf named after it, so the rows are leaves below it)."""
-    rows = session_rows(tmp_path, platform_id=platform_id)
+    rows = session_rows(tmp_path, monkeypatch, platform_id=platform_id)
     host, sent = rows[f"{SESSION}.allocator_host"], rows[f"{SESSION}.sends_platform_id"]
     assert host["value"] == "allocator.hf.space" and host["secret"] is False
     assert sent["kind"] == "bool" and sent["value"] is platform_id and sent["secret"] is False
     assert not host["writable"] and not sent["writable"]
 
 
-def test_in_direct_mode_no_allocator_is_used_and_no_identifier_is_sent(tmp_path):
-    rows = session_rows(tmp_path, mode="direct", platform_id=True)
+def test_in_direct_mode_no_allocator_is_used_and_no_identifier_is_sent(tmp_path, monkeypatch):
+    rows = session_rows(tmp_path, monkeypatch, mode="direct", platform_id=True)
     assert rows[f"{SESSION}.allocator_host"]["value"] is None
     assert rows[f"{SESSION}.sends_platform_id"]["value"] is False
 
@@ -340,9 +348,9 @@ def test_without_a_stack_there_are_no_session_rows():
     assert not [r for r in section.fields if r["path"].startswith(SESSION)]
 
 
-def test_with_the_route_off_no_allocator_is_used_and_no_identifier_is_sent(tmp_path):
-    """Fix round 1, M8: the rows follow voice.realtime_route.enabled too."""
-    rows = session_rows(tmp_path, platform_id=True, enabled=False)
+def test_with_the_route_off_no_allocator_is_used_and_no_identifier_is_sent(tmp_path, monkeypatch):
+    """Fix round 1, M8: the rows follow the decided voice (the local provider) too."""
+    rows = session_rows(tmp_path, monkeypatch, platform_id=True, enabled=False)
     assert rows[f"{SESSION}.allocator_host"]["value"] is None
     assert rows[f"{SESSION}.sends_platform_id"]["value"] is False
 

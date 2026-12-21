@@ -50,10 +50,7 @@ DOWN = SimpleNamespace(state="fallback_local", reason="connection_lost")
 def realtime_on(r):
     """The realtime route switched on in the view's config copy (no route needs to exist)."""
     c = r.state._cfg
-    route = c.voice.realtime_route.model_copy(update={"enabled": True})
-    r.state._cfg = c.model_copy(
-        update={"voice": c.voice.model_copy(update={"realtime_route": route})}
-    )
+    r.state._cfg = c.model_copy(update={"voice": c.voice.model_copy(update={"provider": "cloud"})})
 
 
 def activity(r):
@@ -175,9 +172,7 @@ def test_the_cloud_down_note_clears_by_itself_after_a_background_reconnect():
 
     policy = LinkPolicy(failures_to_offline=1, successes_to_online=1, probe_jitter=0.0)
     rt = {"name": "rt", "base_url": "http://s2s.local:8765/v1", "model": "s2s", "kind": "realtime"}
-    stack = ConfigStack(
-        app={"llm_routes": [rt], "voice": {"realtime_route": {"enabled": True, "route": "rt"}}}
-    )
+    stack = ConfigStack(app={"llm_routes": [rt], "voice": {"provider": "cloud", "route": "rt"}})
     now = [100.0]
     monitor = NetworkMonitor(
         stack.effective().llm_routes, policy, probe=lambda *a: True, clock=lambda: now[0]

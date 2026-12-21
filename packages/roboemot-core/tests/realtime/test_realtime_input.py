@@ -147,9 +147,9 @@ def test_wants_follows_the_config_and_the_session(rig_for):
     with TurnServer() as server:
         rig = rig_for(server)
         assert rig.input.wants(rig.stack.effective())
-        rig.stack.set("voice.realtime_route.input", "text", source="test", admin=True)
+        rig.stack.set("voice.provider", "local", source="test", admin=True)
         assert not rig.input.wants(rig.stack.effective())
-        rig.stack.set("voice.realtime_route.input", "audio", source="test", admin=True)
+        rig.stack.set("voice.provider", "cloud", source="test", admin=True)
         rig.route.close_soon("conversation_end")
         assert not rig.input.wants(rig.stack.effective())
 
@@ -376,7 +376,7 @@ def test_items_of_an_older_session_are_not_deleted_on_the_new_one():
     from roboemot.realtime import protocol
 
     cfg = RoboEmotConfig.model_validate(
-        {"voice": {"realtime_route": {"input": "audio"}}, "privacy": {"realtime_audio": True}}
+        {"voice": {"provider": "cloud"}, "privacy": {"realtime_audio": True}}
     )
     deletes, sent = [], threading.Event()
 
@@ -438,7 +438,7 @@ def stub_input(generations, resets=False):
     from roboemot.config.schema import RoboEmotConfig
 
     cfg = RoboEmotConfig.model_validate(
-        {"voice": {"realtime_route": {"input": "audio"}}, "privacy": {"realtime_audio": True}}
+        {"voice": {"provider": "cloud"}, "privacy": {"realtime_audio": True}}
     )
     counts: dict[str, int] = {}
     sent = threading.Semaphore(0)
@@ -474,7 +474,7 @@ def test_a_burst_held_behind_a_turn_takes_the_instructions_built_after_the_hold(
     from roboemot.config.schema import RoboEmotConfig
 
     cfg = RoboEmotConfig.model_validate(
-        {"voice": {"realtime_route": {"input": "audio"}}, "privacy": {"realtime_audio": True}}
+        {"voice": {"provider": "cloud"}, "privacy": {"realtime_audio": True}}
     )
     replies, built, sent = iter(["turn", "turn", None]), iter(["before", "during", "after"]), []
     done = threading.Event()

@@ -36,6 +36,7 @@ from roboemot.affect.clips import load_clip_library
 from roboemot.config import ConfigStack
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import DROPPED_SETTINGS, MIGRATED_SETTINGS, get_path
+from roboemot.config.voice_provider import decide
 from roboemot.install import web_voice
 from roboemot.manifest import Manifest, load_manifest
 from roboemot.realtime.route import select_provider
@@ -253,22 +254,22 @@ def test_cloud_route_resolves_and_has_a_provider(name):
     robot_data(name)
     _, cfg, manifest = start(app_stack())
     router = RuntimeHost().make_router(cfg, None)
-    route = router.realtime_route(cfg.voice.realtime_route.route)
+    route = router.realtime_route(decide(cfg).route)
     assert route is not None
     assert router.key_problem(route) is None
     assert router.auth_headers(route) == {"Authorization": f"Bearer {DUMMY_SECRET}"}
     provider = select_provider(cfg, manifest.robot.id, manifest)
     assert provider is not None
-    direct = cfg.voice.realtime_route.mode == "direct"
+    direct = decide(cfg).mode == "direct"
     assert isinstance(provider, DirectSession) == direct
 
 
 def test_gemini_switch_takes_effect():
     robot_data("gemini_switch")
     _, cfg, _ = start(app_stack())
-    rt = cfg.voice.realtime_route
+    rt = decide(cfg)
     route = next(r for r in cfg.llm_routes if r.name == "gemini")
-    assert (rt.enabled, rt.mode, rt.route, rt.turns) == (True, "direct", "gemini", "robot")
+    assert (rt.realtime, rt.mode, rt.route, rt.turns) == (True, "direct", "gemini", "robot")
     assert (route.kind, route.protocol, route.locality) == ("realtime", "gemini_live", "cloud")
     assert (route.api_key, route.voice, route.connect_timeout_s) == (
         "${secret:gemini_key}",
@@ -281,8 +282,8 @@ def test_gemini_switch_takes_effect():
 def test_local_voice_is_local():
     robot_data("local_voice")
     _, cfg, _ = start(app_stack())
-    assert cfg.voice.enabled and not cfg.voice.realtime_route.enabled
-    assert (cfg.voice.backend, cfg.voice.fallback_backend) == ("piper", "piper")
+    assert cfg.voice.enabled and not decide(cfg).realtime
+    assert (cfg.voice.provider, cfg.voice.backend) == ("local", "piper")
     assert cfg.voice.asr.models  # Vosk, the local recogniser
     assert cfg.llm_routes == []
 

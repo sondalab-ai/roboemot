@@ -172,23 +172,29 @@ def test_a_choice_writes_the_provider_keys_and_no_old_key(choice_id):
     choice = choice_of(editor_of(), choice_id)
     assert len(choice["changes"]) == len(KEPT)
     before = previous(choice_id)
-    assert written(choice) == {key: before[key] for key in KEPT}
+    # a cloud choice no longer writes ``voice.backend: none`` (the value is refused): it stays
+    kept = [key for key in KEPT if key != "voice.backend" or choice_id == LOCAL]
+    assert {k: v for k, v in written(choice).items() if k in kept} == {
+        key: before[key] for key in kept
+    }
 
 
 @pytest.mark.parametrize("fixture", ["cloud_voice", "gemini_switch"])
 @pytest.mark.parametrize("choice_id", [LOCAL, PLATFORM, GEMINI, OTHER])
-def test_a_switch_decides_the_same_voice_as_the_previous_full_key_set(fixture, choice_id):
+def test_a_switch_decides_the_voice_it_names(fixture, choice_id):
     old_robot(fixture)
     editor = editor_of()
     choice = choice_of(editor, choice_id)
     assert_no_old_key(written(choice))
     editor.change_many(choice["changes"])
-    new = decide(editor.stack.effective())
-
-    old_robot(fixture)  # the same robot again, its saved settings as before the switch
-    editor = editor_of()
-    editor.change_many([{"path": k, "value": v} for k, v in previous(choice_id).items()])
-    assert new == decide(editor.stack.effective())
+    voice = decide(editor.stack.effective())
+    want = previous(choice_id)
+    assert voice.provider == want["voice.provider"]
+    assert voice.realtime is (choice_id != LOCAL)
+    assert voice.route == (want["voice.route"] if choice_id != LOCAL else "")
+    if choice_id != LOCAL:
+        assert voice.mode == ("platform" if choice_id == PLATFORM else "direct")
+        assert (voice.input, voice.turns) == ("audio", "robot")
 
 
 # ------------------------------------------------------------------ a robot with old keys only
@@ -224,16 +230,14 @@ def test_a_switch_on_old_keys_saves_the_provider_and_route_and_survives_a_restar
         assert editor.voice_switch(revealed=True)["value"] == choice_id
 
 
-@pytest.mark.parametrize("layer", ["app", "web"])
-@pytest.mark.parametrize(("leaf", "value"), [("input", "text"), ("mode", "direct")])
-def test_a_custom_platform_robot_gets_the_platform_route(layer, leaf, value):
-    old_robot("cloud_voice", {f"{RT}.{leaf}": value} if layer == "app" else None)
+def test_an_old_text_input_platform_robot_gets_the_platform_route_on_the_switch():
+    """The old ``input: text`` converts to the local voice (no audio is sent); the platform
+    choice then puts the robot on the platform route again."""
+    old_robot("cloud_voice", {f"{RT}.input": "text"})
     editor = editor_of()
-    if layer == "web":
-        editor.change(f"{RT}.{leaf}", value)
-    assert editor.voice_switch(revealed=True)["value"] == CUSTOM
+    assert editor.voice_switch()["value"] == LOCAL
     choice = choice_of(editor, PLATFORM)
-    assert editor.preview_many(choice["changes"])  # an empty diff: the page would save nothing
+    assert editor.preview_many(choice["changes"])
     editor.change_many(choice["changes"])
     assert saved().get("voice.provider") == "cloud"
     assert saved().get("voice.route") == platform_route()
@@ -284,8 +288,6 @@ def confirmation(tmp_path: Path, choice: dict, diff: dict) -> str:
 @pytest.mark.parametrize(
     ("fixture", "app_edits", "choice_id"),
     [
-        ("cloud_voice", {f"{RT}.input": "text"}, PLATFORM),
-        ("gemini_switch", {f"{RT}.input": "text"}, GEMINI),
         ("cloud_voice", {}, GEMINI),
         ("gemini_switch", {}, PLATFORM),
         ("cloud_voice", {}, OTHER),
@@ -317,14 +319,9 @@ def test_the_confirmation_names_who_receives_the_audio(tmp_path, fixture, app_ed
         ("cloud_voice", {}, PLATFORM, PLATFORM),
         ("gemini_switch", {}, GEMINI, GEMINI),
         ("local_voice", {}, LOCAL, LOCAL),
-        ("cloud_voice", {f"{RT}.mode": "direct"}, CUSTOM, CUSTOM),
-        ("cloud_voice", {f"{RT}.input": "text"}, CUSTOM, CUSTOM),
-        ("gemini_switch", {f"{RT}.input": "text"}, CUSTOM, CUSTOM),
-        ("cloud_voice", {"voice.backend": "piper"}, CUSTOM, CUSTOM),
-        ("cloud_voice", {"voice.fallback_backend": "piper"}, CUSTOM, CUSTOM),
+        ("cloud_voice", {f"{RT}.input": "text"}, LOCAL, CUSTOM),  # converted: no audio is sent
+        ("gemini_switch", {f"{RT}.input": "text"}, LOCAL, CUSTOM),
         ("cloud_voice", {"voice.enabled": False}, CUSTOM, CUSTOM),
-        ("local_voice", {"voice.backend": "none"}, CUSTOM, CUSTOM),
-        ("local_voice", {"voice.fallback_backend": "none"}, CUSTOM, CUSTOM),
         ("cloud_voice", {f"{RT}.turns": "server"}, PLATFORM, PLATFORM),
         ("cloud_voice", {f"{RT}.audio_gate": "server_gates"}, PLATFORM, PLATFORM),
         ("cloud_voice", {"privacy.realtime_audio": False}, PLATFORM, CUSTOM),

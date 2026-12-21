@@ -12,11 +12,14 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 from roboemot.config import ConfigStack
+from roboemot.config import voice_provider
 from roboemot.config.schema import LinkPolicy, LLMRoute, RegisterParams, RoboEmotConfig
+from roboemot.config.voice_provider import decide
 from roboemot.diagnostics import Diagnostics, FnSource
 from roboemot.health.network import NetworkMonitor
 from roboemot.llm.prompt import realtime_instructions, system_prompt
 from roboemot.realtime import route as route_module
+from roboemot.redact import origin
 from roboemot.realtime.route import RealtimeRoute, select_provider
 from roboemot.realtime.session import DirectSession
 from roboemot.runtime.sleep import SleepGate
@@ -66,11 +69,14 @@ def test_only_realtime_routes_and_local_mode_count_as_no_route_at_all():
 # ------------------------------------------------------------------ blocks
 
 
-def rt_stack(rt=None, routes=(CHAT, RT), **app):
+def rt_stack(voice=None, routes=(CHAT, RT), **app):
+    """The cloud provider through ``rt``; the cloud voice sends audio, so the opt-in is on unless
+    a test turns it off."""
     cfg = {
         "llm_routes": list(routes),
-        "voice": {"realtime_route": {"enabled": True, "route": "rt", **(rt or {})}},
+        "voice": {"provider": "cloud", "route": "rt", **(voice or {})},
         **app,
+        "privacy": {"realtime_audio": True, **app.get("privacy", {})},
     }
     return ConfigStack(app=cfg)
 
@@ -108,9 +114,9 @@ def make_route(stack, router=None, provider=DIRECT, extra=True):
 @pytest.mark.parametrize(
     ("stack", "kw", "reason"),
     [
-        (lambda: rt_stack({"enabled": False}), {}, "off"),
+        (lambda: rt_stack({"provider": "local"}), {}, "off"),
         (lambda: rt_stack({"route": ""}), {}, "no_route"),
-        (lambda: rt_stack({"input": "audio"}), {}, "no_opt_in"),
+        (lambda: rt_stack(privacy={"realtime_audio": False}), {}, "no_opt_in"),
         (lambda: rt_stack(), {"extra": False}, "no_extra"),
         (lambda: rt_stack(), {"provider": None}, "provider"),
         (
@@ -152,14 +158,24 @@ def test_direct_mode_ignores_a_registered_provider(monkeypatch):
     assert isinstance(select_provider(cfg, "robot", None), DirectSession)
 
 
+def platform_route(monkeypatch):
+    """``rt`` is the robot platform's own route: the decided voice then runs in platform mode."""
+    keys = {"voice.realtime_route.mode": "platform"}
+    monkeypatch.setattr(
+        voice_provider, "_platform_profiles", lambda: (("rt", origin(RT["base_url"]), keys),)
+    )
+
+
 def test_platform_mode_needs_the_robots_provider(monkeypatch):
-    cfg = rt_stack({"mode": "platform"}).effective()
+    platform_route(monkeypatch)
+    cfg = rt_stack().effective()
+    assert decide(cfg).mode == "platform"
     monkeypatch.setattr(route_module, "load_session_provider", lambda robot: None)
     assert select_provider(cfg, "robot", None) is None  # never direct mode in its place
     monkeypatch.setattr(route_module, "load_session_provider", lambda robot: lambda m: Provider())
     provider = select_provider(cfg, "robot", None)
     assert isinstance(provider, Provider)
-    route = make_route(rt_stack({"mode": "platform"}), provider=provider)
+    route = make_route(rt_stack(), provider=provider)
     assert route.key_hosts == [".allocated.example"]
 
     def broken(manifest):
@@ -172,13 +188,14 @@ def test_platform_mode_needs_the_robots_provider(monkeypatch):
 # ------------------------------------------------------------------ config checks
 
 
-def test_the_route_must_be_a_realtime_route():
-    with pytest.raises(ValidationError, match="kind: realtime"):
-        RoboEmotConfig(
-            llm_routes=[CHAT], voice={"realtime_route": {"enabled": True, "route": "lan"}}
-        )
-    with pytest.raises(ValidationError, match="kind: realtime"):
-        RoboEmotConfig(llm_routes=[CHAT], voice={"realtime_route": {"route": "missing"}})
+def test_the_cloud_route_must_be_a_realtime_route():
+    """A cloud provider whose route is no kind: realtime entry decides no route: it is blocked
+    with no_route, never connected to a chat route."""
+    for name in ("lan", "missing"):
+        voice = {"provider": "cloud", "route": name}
+        assert decide(RoboEmotConfig(llm_routes=[CHAT], voice=voice)).route == ""
+        stack = ConfigStack(app={"llm_routes": [CHAT], "voice": voice})
+        assert make_route(stack).blocked(stack.effective()) == "no_route"
 
 
 def test_the_speech_backend_refuses_a_realtime_route():
@@ -188,8 +205,10 @@ def test_the_speech_backend_refuses_a_realtime_route():
 
 
 def test_the_new_fields_and_their_defaults():
-    rt = RoboEmotConfig().voice.realtime_route
-    assert (rt.enabled, rt.route, rt.mode, rt.input, rt.voice) == (False, "", "direct", "text", "")
+    cfg = RoboEmotConfig()
+    rt = cfg.voice.realtime_route
+    assert (cfg.voice.provider, cfg.voice.route, rt.voice) == ("local", "", "")
+    assert not decide(cfg).realtime
     assert rt.prebuffer_ms == 200.0 and rt.mood_instructions is True
     with pytest.raises(ValidationError):
         RoboEmotConfig(voice={"realtime_route": {"prebuffer_ms": 2001}})

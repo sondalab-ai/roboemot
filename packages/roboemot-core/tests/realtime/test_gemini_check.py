@@ -46,8 +46,8 @@ def gemini_route(base_url: str, **kw: object) -> LLMRoute:
     )
 
 
-def make_cfg(route: LLMRoute, *, mode: str = "direct", **rt: object) -> RoboEmotConfig:
-    return RoboEmotConfig(llm_routes=[route], voice={"realtime_route": {"mode": mode, **rt}})
+def make_cfg(route: LLMRoute, **rt: object) -> RoboEmotConfig:
+    return RoboEmotConfig(llm_routes=[route], voice={"realtime_route": rt})
 
 
 def make_router(cfg: RoboEmotConfig) -> Router:
@@ -159,7 +159,7 @@ def test_calls_still_open_past_the_round_cap_are_reported(gemini, rounds):
     cfg = RoboEmotConfig(
         llm_routes=[gemini_route(srv.base_url())],
         conversation={"max_tool_rounds": rounds},
-        voice={"realtime_route": {"mode": "direct", "tone_tool": True}},
+        voice={"realtime_route": {"tone_tool": True}},
     )
     started = time.monotonic()
     report = run(cfg)
@@ -209,7 +209,7 @@ def test_a_slow_setup_passes_within_the_routes_own_connect_budget(gemini):
 
 def test_a_gemini_route_never_asks_a_session_provider(gemini):
     srv = gemini([["audio"]])
-    cfg = make_cfg(gemini_route(srv.base_url()), mode="platform")
+    cfg = make_cfg(gemini_route(srv.base_url()))
     allocator = Allocator()
     report = run(cfg, provider=allocator)
     assert report.ok, report.to_dict()
@@ -419,7 +419,7 @@ def test_the_cli_checks_a_gemini_route_without_a_session_provider(
     entry = {"name": "gemini", "base_url": srv.base_url(), "model": "gemini-3.8-live"}
     entry |= {"kind": "realtime", "protocol": "gemini_live", "locality": "local", "api_key": "none"}
     path = tmp_path / "app.yaml"
-    body = {"llm_routes": [entry], "voice": {"realtime_route": {"mode": "platform"}}}
+    body = {"llm_routes": [entry]}
     path.write_text(yaml.safe_dump(body))
     args = ["realtime", "check", "gemini", "--app", str(path), "--robot", "no-such-robot"]
     assert cli.main(args) == 0
@@ -435,10 +435,7 @@ def test_the_routes_tab_passes_the_workers_tools_and_shows_the_running_session(g
 
     srv = gemini([["audio"]])
     route = gemini_route(srv.base_url())
-    cfg = RoboEmotConfig(
-        llm_routes=[route],
-        voice={"realtime_route": {"mode": "direct", "enabled": True, "route": "gemini"}},
-    )
+    cfg = RoboEmotConfig(llm_routes=[route], voice={"provider": "cloud", "route": "gemini"})
     snapshot = {
         "state": "closed", "reason": "server_refused", "idle_closes": 2, "go_aways": 1,
         "usage_reports": 4, "items_delete_emulated": 3, "audio_sent": 9,
@@ -483,7 +480,7 @@ def test_the_routes_tab_session_is_none_when_the_status_fails_or_is_missing(capl
 
     cfg = RoboEmotConfig(
         llm_routes=[gemini_route("wss://127.0.0.1:1/ws")],
-        voice={"realtime_route": {"mode": "direct", "enabled": True, "route": "gemini"}},
+        voice={"provider": "cloud", "route": "gemini"},
     )
     for status in (broken, lambda: None):
         checker = RouteChecker(lambda: cfg, None, realtime_status=status)
