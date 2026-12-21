@@ -157,6 +157,22 @@ def _from_old_keys(cfg: RoboEmotConfig) -> DecidedVoice:
     )
 
 
+def decided_leaves(cfg: RoboEmotConfig) -> dict[str, Any]:
+    """The old keys with the decided voice's values (``decide``), for the guardrails: what the
+    robot does, never a stored value that a set provider makes inert."""
+    voice = decide(cfg)
+    return {
+        f"{RT}.enabled": voice.realtime,
+        f"{RT}.route": voice.route,
+        f"{RT}.mode": voice.mode,
+        f"{RT}.input": voice.input,
+        f"{RT}.turns": voice.turns,
+        f"{RT}.audio_gate": voice.audio_gate,
+        BACKEND: voice.backend,
+        FALLBACK: voice.fallback,
+    }
+
+
 def apply(tree: dict[str, Any]) -> list[Note]:
     """Decide the provider in ``tree`` (a merged configuration, edited in place) and return the
     keys to report. Without a provider the derived one is filled in and the tree is marked

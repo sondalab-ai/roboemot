@@ -17,7 +17,7 @@ import pytest
 import yaml
 from roboemot.config import voice_provider as vp
 from roboemot.config.schema import RoboEmotConfig
-from roboemot.config.stack import ConfigStack, deep_merge
+from roboemot.config.stack import ConfigStack, GuardrailError, deep_merge
 from roboemot.realtime.route import RealtimeRoute
 from roboemot.webui import voice_switch as vs
 
@@ -389,6 +389,60 @@ def test_a_file_cannot_set_the_derived_flag():
     vp.apply(t)
     assert vp.DERIVED_MARK not in t["voice"]
     assert not RoboEmotConfig.model_validate(t).voice.provider_derived
+
+
+SERVER_TURNS = {
+    "privacy": OPT_INS,
+    "voice": {
+        "backend": "none",
+        "fallback_backend": "none",
+        "realtime_route": {
+            "enabled": True,
+            "route": "o",
+            "input": "audio",
+            "turns": "server",
+            "audio_gate": "server_gates",
+        },
+    },
+}
+
+
+def server_turns_with_provider() -> ConfigStack:
+    """``app.yaml`` sets the cloud provider beside an inert ``turns: server``: the admin
+    approved robot turns, the decided ones."""
+    app = copy.deepcopy(SERVER_TURNS)
+    app["voice"] |= {"provider": "cloud", "route": "o"}
+    stack = ConfigStack(app={**app, "llm_routes": copy.deepcopy(ROUTES)})
+    assert vp.decide(stack.effective()).turns == "robot"
+    return stack
+
+
+def test_a_runtime_null_provider_that_wakes_server_turns_needs_the_admin():
+    """A set provider makes the stored ``turns: server`` inert. A null provider from the web
+    wakes it: the guardrail judges the decided voice, so the non-admin change is refused."""
+    stack = server_turns_with_provider()
+    with pytest.raises(GuardrailError):
+        stack.set_many({"voice.provider": None}, source="web")
+    assert vp.decide(stack.effective()).turns == "robot"
+    stack.set_many({"voice.provider": None}, source="web", admin=True)
+    assert vp.decide(stack.effective()).turns == "server"
+
+
+def test_a_reset_to_what_the_admin_approved_needs_no_admin():
+    """The provider set from the web over an approved ``turns: server``: clearing it goes back
+    to the approved voice, which is no loosening."""
+    stack = ConfigStack(app={**copy.deepcopy(SERVER_TURNS), "llm_routes": copy.deepcopy(ROUTES)})
+    stack.set_many({"voice.provider": "cloud", "voice.route": "o"}, admin=True, source="web")
+    stack.clear("voice.provider", source="web")
+    assert vp.decide(stack.effective()).turns == "server"
+
+
+def test_the_guardrail_sees_the_decided_voice_not_the_inert_keys():
+    stack = server_turns_with_provider()
+    leaves = vp.decided_leaves(stack.effective())
+    assert leaves["voice.realtime_route.turns"] == "robot"
+    assert leaves["voice.realtime_route.audio_gate"] == "addressed"
+    assert stack.effective().voice.realtime_route.turns == "server"  # stored, inert
 
 
 def test_the_schema_still_holds_every_old_key():
