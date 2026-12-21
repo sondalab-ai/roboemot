@@ -1,0 +1,54 @@
+id: CDR-0027
+type: feature
+title: 'Voice service 3b: remove the old voice keys and convert older files'
+intent: 'Remove the old voice keys from the schema so that `voice.provider`, `voice.route` and (for the local voice) `voice.backend` are the only voice settings. In `packages/roboemot-core/src/roboemot/config/schema.py` drop `voice.realtime_route.{enabled,route,mode,input,turns,audio_gate}`, `voice.fallback_backend`, the `none` and `kokoro` values of `voice.backend`, `VoiceConfig.provider_derived`, `ProviderDerived` and `PROVIDER_DERIVED_MARK`; `voice.provider` defaults to `local`, never null. In `config/voice_provider.py` turn `apply` and `_derive` into a conversion that reads the old keys of all merged layers (app.yaml and web settings file together) before they are dropped, derives provider and route, and logs each converted key by name. An old robot with realtime on and `input: text` converts to `provider: local`, with a log line naming `voice.realtime_route.input` and how to turn cloud voice on again, so it never starts to send audio, even with the audio opt-in on. An old `turns: server` robot runs robot turns, privacy opt-ins unchanged. Remove the derived branch from `decide` and `_from_old_keys`; keep `decided_leaves` for the guardrails (or state why they no longer need it). List the old keys under `dropped` in `config/moved_settings.yaml`. Update `config/stack.py`, `config/catalogue.py`, `webui/voice_switch.py`, `webui/settings.py`, `cloud_voice.py`, `voice/factory.py`, `install/__init__.py` and `install/web_voice.py` to stop reading the old keys. The installer still removes old keys that an older install recorded, and its privacy checks still find a saved old key in a web settings file with no provider. Delete `webui/voice_profiles.yaml`; the switch offers and writes the same values as after step 2c. Keep the realtime server-turn code. Update `descriptions_it.json`, `configs/companion.yaml`, SPEC 8, 11A, 12, `docs/specs/kickoff.md` and the guides so they name the old keys only as the conversion.'
+rationale: After step 3a (`decide` and `voice_provider.apply` in `config/voice_provider.py`) a set provider already decides the voice and the old keys have no effect. Without a provider the old keys still decide it through `_from_old_keys` and `DERIVED_MARK`. This step removes that path, so conversion of older files must preserve voice choice and privacy (no new audio sending).
+scope:
+  - packages/roboemot-core/src/roboemot/config/**
+  - packages/roboemot-core/src/roboemot/webui/**
+  - packages/roboemot-core/src/roboemot/cloud_voice.py
+  - packages/roboemot-core/src/roboemot/voice/**
+  - packages/roboemot-core/src/roboemot/install/**
+  - packages/roboemot-core/src/roboemot/realtime/**
+  - packages/roboemot-core/src/roboemot/conversation/**
+  - packages/roboemot-core/src/roboemot/runtime/**
+  - packages/roboemot-core/src/roboemot/cli.py
+  - packages/roboemot-core/src/roboemot/llm/**
+  - packages/roboemot-core/src/roboemot/affect/appraisal.py
+  - packages/roboemot-core/src/roboemot/media/player.py
+  - configs/companion.yaml
+  - docs/specs/**
+  - docs/guides/configuration.md
+  - docs/realtime-voice-setup.md
+  - SPEC.md
+constraints:
+  - 'No robot sends more data after the upgrade than before (SPEC 12): old `input: text` converts to `provider: local`, never to a cloud provider that sends audio.'
+  - A saved old value never stops the robot from starting; an unknown or malformed old value is converted or dropped with a log line naming the key, never its value.
+  - Conversion derives provider and route from the old keys of all layers together before any is dropped.
+  - Keep the realtime code for server turns.
+  - Do not add the voice service, the new Voice card or the installer option `--voice-provider`.
+  - '`ruff check .` and `ruff format --check .` pass.'
+acceptance_criteria:
+  - The schema has no `voice.realtime_route.enabled`, `.route`, `.mode`, `.input`, `.turns`, `.audio_gate`, no `voice.fallback_backend`, and `voice.backend` refuses `none` and `kokoro` as new values; `voice.provider` defaults to `local` and is never null.
+  - An older app.yaml and an older web settings file with the old keys load without error; the provider and route are derived from the old keys of all layers together, and the old keys are listed under `dropped` in `config/moved_settings.yaml`.
+  - Every fixture in `packages/roboemot-core/tests/compat` yields the same voice choice as before.
+  - 'An old config with realtime enabled and `voice.realtime_route.input: text` converts to `provider: local`, with a log line naming that key and how to turn cloud voice on again, even with the audio opt-in on; no audio is sent.'
+  - 'An old config with `turns: server` runs robot turns after conversion and the `privacy.*` opt-ins are unchanged.'
+  - The guardrails judge the decided voice through `voice_provider.decided_leaves`, or the change states why they no longer need it.
+  - '`webui/voice_profiles.yaml` no longer exists, and the Settings voice switch offers the same choices and writes the same values as after step 2c.'
+  - The installer with `--cloud-voice`, `--no-cloud-voice` and `--uninstall` still removes old keys recorded by an older install, and its privacy checks still find a saved old key in a web settings file that holds no provider.
+  - '`VoiceConfig.provider_derived` and `ProviderDerived` no longer exist.'
+  - The realtime server-turn code is still present.
+  - Settings descriptions, `descriptions_it.json`, SPEC 8, 11A and 12 and the guides mention the old keys only where they describe the conversion.
+  - '`ruff check .` and `ruff format --check .` pass.'
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#400
+side_effects:
+  - config
+  - migration
+rollback_plan: 'Revert the change commit: the old keys, `voice_profiles.yaml` and the derived-provider path return. Files already converted on a robot keep `voice.provider`, which the restored code still honours.'
+author: assessor
+created_at: "2026-12-21T20:52:11.687Z"
