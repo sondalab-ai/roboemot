@@ -16,9 +16,10 @@ llm_routes:
     daily_token_budget: 200000
     context_budget_tokens: 32000
   # Realtime speech route (SPEC 8), off by default: a server does ASR, the LLM and TTS.
-  # Turn it on with voice.realtime_route: {enabled: true, route: <name>, mode: ...}.
+  # Turn it on with voice: {provider: cloud, route: <name>}; the utterance's audio goes only
+  # with privacy.realtime_audio on (an admin opt-in).
   #
-  # mode: direct -- the route's own URL + /realtime, e.g. a speech-to-speech server on the LAN:
+  # Direct mode -- the route's own URL + /realtime, e.g. a speech-to-speech server on the LAN:
   # - name: s2s
   #   kind: realtime
   #   base_url: http://192.168.1.20:8765/v1   # connects to ws://192.168.1.20:8765/v1/realtime
@@ -26,7 +27,8 @@ llm_routes:
   #   model: s2s
   #   locality: local
   #
-  # mode: platform -- the robot's session provider; base_url is its allocator (path /session).
+  # Platform mode -- the robot platform's own route (its settings plugin says so) goes through
+  # the robot's session provider; base_url is its allocator (path /session).
   # Reachy Mini: Pollen's allocator, keyed with a Hugging Face token: use a read-only
   # (fine-grained, no write scope) token. The token goes to the allocator and to connect hosts
   # under KEY_HOSTS (.endpoints.huggingface.cloud) only (docs/realtime-voice-setup.md); the robot's

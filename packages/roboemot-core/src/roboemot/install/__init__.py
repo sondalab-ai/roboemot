@@ -2003,12 +2003,14 @@ LOCAL_PROVIDER = "local"  # the other voice.provider value (config.voice_provide
 def privacy_conflicts(saved: dict, route: CloudVoiceRoute, on: bool) -> list[str]:
     """Saved web UI settings that would make the cloud-voice choice untrue for privacy (SPEC 12).
     On: a check off that the opt-in text relies on (facing, voice-at-face), another voice
-    provider (null included: the old keys would decide), another realtime route (a web copy of
-    the profile's route entry is judged by ``web_route_copies``) or an input that keeps the audio
-    on the robot, which ``voice.provider`` would override. Off: audio still leaving the
-    robot (``privacy.realtime_audio``, the cloud provider, the realtime route on, audio input).
-    The old keys count only without a saved provider (older web settings hold only them): beside
-    one they have no effect."""
+    provider (null included: the old keys then decide), another realtime route (a web copy of
+    the profile's route entry is judged by ``web_route_copies``) or an old input that keeps the
+    audio on the robot. Off: audio still leaving the robot (``privacy.realtime_audio``, the
+    cloud provider, an old realtime route on or audio input). The old voice keys count only
+    without a saved provider (older web settings hold only them): the app converts them into
+    ``voice.provider`` and ``voice.route`` at its next start (``voice_provider.convert``), and
+    an old input that is not audio becomes the local voice. Beside a saved provider they are
+    dropped."""
     rt = "voice.realtime_route"
     if saved.get("voice.provider") in (LOCAL_PROVIDER, CLOUD_PROVIDER):
         saved = {k: v for k, v in saved.items() if not k.startswith(rt + ".")}
@@ -2042,7 +2044,8 @@ def check_saved_overrides(
     (``web_voice_choice``); otherwise saved web UI settings that contradict the cloud-voice
     choice for privacy stop the install, naming the keys (never a value) and how to clear them,
     and other saved profile keys (they win over ``app.yaml``) are a warning. So are saved old
-    keys with another value than the one ``voice.provider`` gives them: they have no effect."""
+    voice keys with another value than the platform's profile: beside the provider they are
+    dropped at the app's next start."""
     route = platform.cloud_voice
     if route is None:
         return WebVoice()

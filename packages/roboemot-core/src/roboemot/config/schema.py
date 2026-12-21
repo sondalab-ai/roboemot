@@ -21,7 +21,7 @@ import re
 import warnings
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..timezones import zone
 
@@ -2012,11 +2012,11 @@ class PrivacyConfig(Strict):
     realtime_audio_unaddressed: bool = param(
         False,
         "Allow microphone audio the robot has not judged addressed to leave the robot to the "
-        "realtime route (voice.realtime_route.turns: server, with realtime_audio on too): every "
-        "speech segment the robot hears while awake and that passes the listed server_gates "
-        "streams while it is heard, whoever speaks and to whomever (a phone call, people "
-        "talking to each other, a television), a child included. Without it turns: server "
-        "runs as robot turns (SPEC 12)",
+        "realtime route with server turns (with realtime_audio on too): every speech segment the "
+        "robot hears while awake and that passes the listed server_gates streams while it is "
+        "heard, whoever speaks and to whomever (a phone call, people talking to each other, a "
+        "television), a child included. No setting turns server turns on now: the robot ends "
+        "every turn (SPEC 12)",
         opt_in=True,
     )
     realtime_platform_id: bool = param(
@@ -4191,7 +4191,7 @@ class BargeInDuckConfig(Strict):
     )  # fmt: skip
     confirm_ms: float = param(
         1500.0,
-        "With voice.realtime_route.turns: server: how long the duck waits for the server's VAD "
+        "With server turns: how long the duck waits for the server's VAD "
         "to confirm the person's speech (input_audio_buffer.speech_started) once a barge-in "
         "opened a stream during the robot's speech. No confirmation by then restores the voice "
         "and ends that stream (a false barge-in). Counted from the local cut-off point. It bounds "
@@ -4981,63 +4981,14 @@ class RetryConfig(Strict):
 
 
 class RealtimeRouteConfig(Strict):
-    """The realtime speech route (SPEC 8, Realtime speech route): whether and how the robot
-    answers through a ``kind: realtime`` route, and the client's transport limits. Off by
-    default; the local pipeline is the fallback."""
+    """The realtime speech route's client (SPEC 8, Realtime speech route): how the robot talks
+    to the ``kind: realtime`` route the cloud voice provider names (``voice.provider``,
+    ``voice.route``), and the client's transport limits. The robot ends every turn: the
+    server-turn tuning below applies only to server turns, which no setting turns on."""
 
-    enabled: bool = param(
-        False,
-        "Answer through the realtime route: the local transcript goes to it as text and its "
-        "voice speaks the reply; the local pipeline answers whenever it is unavailable",
-        restart=True,
-    )
-    route: str = param(
-        "",
-        "Name of the llm_routes entry (kind: realtime) the robot answers through",
-        restart=True,
-    )
-    # Not called "session": field names with it are redacted as secrets (``redact``).
-    mode: Literal["direct", "platform"] = param(
-        "direct",
-        "direct: connect to the route's own URL; platform: the robot's session provider "
-        "allocates the session (the route's base_url is the provider's endpoint)",
-        restart=True,
-        advanced=True,
-    )
-    input: Literal["text", "audio"] = param(
-        "text",
-        "What leaves the robot for an addressed utterance: text (the local transcript) or "
-        "audio (the utterance's audio, transcribed by the server; needs the "
-        "privacy.realtime_audio opt-in, else the local pipeline answers)",
-    )
-    audio_gate: Literal["addressed", "server_gates"] = param(
-        "addressed",
-        "Which utterances' audio may leave the robot with input: audio. addressed (robot "
-        "turns): only an utterance the local wake gate and voice-at-face check accepted, sent "
-        "once it ended. server_gates (turns: server, needs privacy.realtime_audio_unaddressed): "
-        "a speech segment the robot hears while awake and the server_gates let through, "
-        "streamed while it is heard. Audio goes only when this matches the turns that run; a "
-        "change needs the admin",
-        admin_only=True,
-        advanced=True,
-    )
-    turns: Literal["robot", "server"] = param(
-        "robot",
-        "Who ends a turn with input: audio. robot: the local wake gate decides once the "
-        "utterance ended, then its audio goes as one burst with a commit. server: audio "
-        "streams while the local VAD hears speech that passed server_gates (the wake word "
-        "policy and the follow-up window do not gate it), and the server's VAD ends the turn: "
-        "the robot sends no commit. It needs privacy.realtime_audio_unaddressed and "
-        "audio_gate: server_gates (without the opt-in robot turns run). The server then answers "
-        "on its own: its answer plays as it comes, never a request of the robot's on top (an "
-        "answer to a cut or revoked stream never plays). Applies at once; a change needs the "
-        "admin",
-        admin_only=True,
-        advanced=True,
-    )
     server_gates: list[Literal["music", "other_speaker", "at_face", "facing"]] = param(
         ["music"],
-        "With turns: server, the local checks that decide whether a speech segment streams at "
+        "With server turns, the local checks that decide whether a speech segment streams at "
         "all, before any of its audio leaves; none is checked again later. Nothing streams "
         "while the robot sleeps, whatever this says. music: not while music plays; "
         "other_speaker: not another known person right after the one heard last "
@@ -5051,7 +5002,7 @@ class RealtimeRouteConfig(Strict):
     )
     server_gate_hold_ms: float = param(
         300.0,
-        "With turns: server and at_face or facing in server_gates: speech held on the robot "
+        "With server turns and at_face or facing in server_gates: speech held on the robot "
         "before those checks decide, so the voice direction has samples; the held audio then "
         "streams at once. The other gates decide at the speech start",
         unit="ms",
@@ -5098,7 +5049,7 @@ class RealtimeRouteConfig(Strict):
     )
     server_answer_wait_s: float = param(
         5.0,
-        "With turns: server, how long the server's own answer to a stream is waited for once "
+        "With server turns, how long the server's own answer to a stream is waited for once "
         "the server ended its turn (or the stream ended or was cut): the robot's own requests "
         "wait meanwhile, and a streamed utterance whose transcript came but no answer gets the "
         "did-not-get-it cue this long after its transcript. The robot's requests wait at "
@@ -5159,35 +5110,37 @@ class RealtimeRouteConfig(Strict):
     transcription_language: str = param(
         "",
         "Language the server transcribes an utterance's audio in (session.update "
-        "audio.input.transcription.language, sent with input: audio only). Empty (the default): "
-        "the route always sends conversation.language. It does not follow a speaker's "
+        "audio.input.transcription.language, sent with the utterance's audio only). Empty (the "
+        "default): the route always sends conversation.language. It does not follow a speaker's "
         "preferences.language, which the local Vosk recognizer uses per speaker",
         advanced=True,
     )
     transcription_model: str = param(
         "",
         "Model the server transcribes an utterance's audio with (session.update "
-        "audio.input.transcription.model, sent with input: audio only); empty leaves it out, so "
-        "the server's default applies. Sent as given, not validated",
+        "audio.input.transcription.model, sent with the utterance's audio only); empty leaves it "
+        "out, so the server's default applies. Sent as given, not validated",
         advanced=True,
     )
     transcription_name_hint: bool = param(
         True,
         "Send the robot's name (the wake word's name: voice.wake_word, else the platform's) as "
         "the server's transcription hint (session.update audio.input.transcription.prompt, sent "
-        "with input: audio only), so the server's speech recognition writes the name and not a "
-        "phrase it knows. No name, no hint. Decided at each connect: a name that arrives later "
-        "applies from the next one. A server that refuses the hint gets the update again without "
-        "it, and that endpoint gets no hint until the switch or the transcription model changes",
+        "with the utterance's audio only), so the server's speech recognition writes the name "
+        "and not a phrase it knows. No name, no hint. Decided at each connect: a name that "
+        "arrives later applies from the next one. A server that refuses the hint gets the update "
+        "again without it, and that endpoint gets no hint until the switch or the transcription "
+        "model changes",
         advanced=True,
     )
     transcription_language_hint: bool = param(
         True,
         "On a gemini_live route, send the transcription language (transcription_language, else "
         "conversation.language) as a BCP-47 hint in the setup (inputAudioTranscription."
-        "languageCodes, input: audio only), so Gemini does not guess the language of what it "
-        "hears. A language without a code in transcription_language_tags sends none. A setup the "
-        "server closes before it is ready is sent again at once without the hint. After "
+        "languageCodes, with the utterance's audio only), so Gemini does not guess the language "
+        "of what it hears. A language without a code in transcription_language_tags sends none. "
+        "A setup the server closes before it is ready is sent again at once without the hint. "
+        "After "
         "transcription_language_refusals such connects in a row, the route, model and code get "
         "no hint until this switch or the codes change, or a restart. The openai_realtime route "
         "always sends the language",
@@ -5442,16 +5395,6 @@ class CueConfig(Strict):
     )
 
 
-# The key ``config.voice_provider.apply`` sets in the voice section of a tree whose provider it
-# derived, with the value ``ProviderDerived``; ``VoiceConfig`` takes it out before validation.
-PROVIDER_DERIVED_MARK = "_provider_derived"
-
-
-class ProviderDerived:
-    """The value of ``PROVIDER_DERIVED_MARK``: a class, so no YAML or JSON file can hold it and
-    ``copy.deepcopy`` keeps it as it is."""
-
-
 class VoiceConfig(Strict):
     enabled: bool = param(
         False,
@@ -5459,43 +5402,19 @@ class VoiceConfig(Strict):
         "speaker is created (SPEC 8)",
         restart=True,
     )
-    # None only in a file or layer: ``config.voice_provider`` fills in the derived one.
-    provider: Literal["local", "cloud"] | None = param(
-        None,
-        "How the robot speaks. local: the speech backend on the robot; cloud: the realtime route "
-        "named by voice.route. It decides the voice alone: while it is set, voice.fallback_backend "
-        "and the enabled, route, mode, input, turns and audio_gate of voice.realtime_route have no "
-        "effect. It never turns on a privacy opt-in. null: derived from those keys, which then "
-        "decide the voice",
+    provider: Literal["local", "cloud"] = param(
+        "local",
+        "How the robot speaks. local: voice.backend on the robot; cloud: the realtime route "
+        "named by voice.route, which sends the utterance's audio while privacy.realtime_audio "
+        "allows it. It never turns on a privacy opt-in",
         restart=True,
     )
     route: str = param(
         "",
         "Name of the llm_routes entry (kind: realtime) the cloud voice provider speaks through; "
-        "used only when voice.provider is set to cloud",
+        "used only when voice.provider is cloud",
         restart=True,
     )
-    _provider_derived: bool = PrivateAttr(default=False)
-
-    @model_validator(mode="wrap")
-    @classmethod
-    def _take_derived_mark(cls, data: Any, handler: Any) -> VoiceConfig:
-        """Take ``PROVIDER_DERIVED_MARK`` (set by ``config.voice_provider.apply`` when no layer
-        sets the provider) out of the input and keep it as ``provider_derived``. Any other value
-        under the key (one a file wrote) is dropped and marks nothing."""
-        marked = isinstance(data, dict) and data.get(PROVIDER_DERIVED_MARK) is ProviderDerived
-        if isinstance(data, dict) and PROVIDER_DERIVED_MARK in data:
-            data = {k: v for k, v in data.items() if k != PROVIDER_DERIVED_MARK}
-        model = handler(data)
-        model._provider_derived = marked
-        return model
-
-    @property
-    def provider_derived(self) -> bool:
-        """Whether ``provider`` was derived from the old keys (no layer sets it): the old keys
-        then still decide the voice (``config.voice_provider.decide``)."""
-        return self._provider_derived
-
     echo_tail_ms: float = param(
         300.0,
         "The robot counts as speaking this long after its playback ends: the startle reflex and "
@@ -5525,14 +5444,11 @@ class VoiceConfig(Strict):
         "low and a late pacer lets the player run dry (counted as underruns)",
         unit="ms", ge=0, le=2000, restart=True, advanced=True,
     )  # fmt: skip
-    backend: Literal["piper", "openai_speech", "kokoro", "none"] = param(
+    backend: Literal["piper", "openai_speech"] = param(
         "piper",
-        "TTS backend. none: no local speech synthesis (no Piper, no voice files); only the "
-        "realtime route's voice speaks, and a line it cannot say becomes a non-verbal cue",
+        "TTS backend of the local voice provider; Piper speaks when openai_speech cannot. The "
+        "cloud voice provider uses no local speech synthesis",
         restart=True,
-    )
-    fallback_backend: Literal["piper", "kokoro", "none"] = param(
-        "piper", "Offline fallback backend (none: no fallback voice)", restart=True
     )
     voices: dict[str, str] = param(
         {"it": "it_IT-paola-medium", "en": "en_US-amy-medium"}, "Voice per language", restart=True
@@ -8377,8 +8293,7 @@ with warnings.catch_warnings():
             realtime = decide(self).route
             if realtime and kinds.get(realtime) != "realtime":
                 raise ValueError(
-                    f"voice.realtime_route.route {realtime!r} must name an llm_routes entry "
-                    "with kind: realtime"
+                    f"voice.route {realtime!r} must name an llm_routes entry with kind: realtime"
                 )
             speech = self.voice.openai_speech.route
             if speech and kinds.get(speech) == "realtime":
@@ -8402,13 +8317,13 @@ with warnings.catch_warnings():
                 return self
             if rt.mode != "direct":
                 raise ValueError(
-                    f"voice.realtime_route.route {rt.route!r} is a gemini_live route: "
-                    "voice.realtime_route.mode must be direct"
+                    f"voice.route {rt.route!r} is a gemini_live route: it must run in "
+                    "direct mode, not as the robot platform's route"
                 )
             if rt.turns != "robot":
                 raise ValueError(
-                    f"voice.realtime_route.route {rt.route!r} is a gemini_live route: "
-                    "voice.realtime_route.turns must be robot"
+                    f"voice.route {rt.route!r} is a gemini_live route: the robot must end "
+                    "its turns"
                 )
             return self
 

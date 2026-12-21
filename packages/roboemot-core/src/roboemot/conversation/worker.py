@@ -26,7 +26,7 @@ turn through the chat routes; after audio played the reply is cut like a barge-i
 (the confirmation question and replies, the fallback, the offline cue) use the server's voice
 while the route is up and Piper only when it is down. The session end closes the server session.
 
-Without a local voice (``voice.backend: none``, SPEC 8, Non-verbal cues) nothing is said with
+Without a local voice (the cloud voice provider, SPEC 8, Non-verbal cues) nothing is said with
 Piper: a turn the route cannot answer sends no chat request (nobody would hear the answer) and
 shows a non-verbal cue instead (the offline reaction while the network is down, else
 ``fallback``); a fixed line the route cannot say becomes its cue, and a confirmation question that
@@ -34,7 +34,7 @@ cannot be spoken fails closed (``confirm_unspoken``). An utterance whose audio l
 transcript never came (``local_only``) is never answered: the listener already showed the
 ``not_heard`` cue. Every utterance whose audio went ends the listening cue once it is over.
 
-Server turns (``voice.realtime_route.turns: server``, SPEC 8): the server answers a stream on its
+Server turns (SPEC 8; no setting turns them on now): the server answers a stream on its
 own. The route hands the worker each response it created for a stream that ended whole
 (``_server_response``): taken as a turn of its own, queued first, it follows that response like
 any realtime round (``ResponseRun.adopt``) with no ``response.create`` of the robot (one only for
@@ -660,8 +660,8 @@ class ConversationWorker:
             log.warning("conversation: after-turn callback failed (%s)", type(exc).__name__)
 
     def _no_voice(self) -> bool:
-        """Whether there is no local voice: the speech output was built with ``voice.backend:
-        none`` (a restart field, so the built backend, not the live config, decides)."""
+        """Whether there is no local voice: the speech output was built for the cloud voice
+        provider (a restart field, so the built backend, not the live config, decides)."""
         return bool(self.speech.backend.name == NO_VOICE)
 
     def local_voice(self) -> bool:
@@ -3001,7 +3001,7 @@ class ConversationWorker:
         self, turn: _Turn, text: str, mood: str | None, intensity: float, continued: bool = False
     ) -> bool:
         """Say ``text`` with the local voice now; whether it was queued. Without a local voice
-        (``voice.backend: none``) nothing is (counted ``lines_unspoken``)."""
+        (the cloud voice provider) nothing is (counted ``lines_unspoken``)."""
         if not text or turn.interrupted:  # a barge-in is under way: nothing more is said
             return False
         if self._no_voice():

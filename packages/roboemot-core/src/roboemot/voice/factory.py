@@ -25,13 +25,12 @@ def piper_python(cfg: RoboEmotConfig) -> Path:
 
 
 def build_backend(cfg: RoboEmotConfig, router: Callable[[], Router]) -> TTSBackend:
-    """``voice.backend`` with ``voice.fallback_backend`` behind it (Piper is the only local one).
-    Voice files come from the voice model registry, so only verified files are loaded.
-    ``none`` builds no Piper and reads no voice file: as the backend, a :class:`NoVoice` (the
-    output refuses sentences); as the fallback, a remote backend without one (SPEC 8, CV-2)."""
+    """The decided voice's backend (``decide``): ``voice.backend`` with Piper behind it for the
+    local provider (Piper is the only local one). Voice files come from the voice model
+    registry, so only verified files are loaded. The cloud provider has no local voice: a
+    :class:`NoVoice` (the output refuses sentences) that builds no Piper and reads no voice file
+    (SPEC 8, CV-2)."""
     voice, decided = cfg.voice, decide(cfg)
-    if "kokoro" in {decided.backend, decided.fallback}:
-        raise ValueError("the kokoro TTS backend is not implemented")
     if decided.backend == NO_VOICE:
         return NoVoice()
     local: TTSBackend | None = None

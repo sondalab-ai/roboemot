@@ -2,9 +2,9 @@
 Session providers; SPEC 8, Realtime speech route; SPEC 12, Data).
 
 Registered in the ``roboemot.realtime`` entry-point group under ``reachy-mini-wireless`` and used
-in platform mode (``voice.realtime_route.mode: platform``). The route's ``base_url`` **is** the
-allocator's URL (``configs/companion.yaml`` shows Pollen's), so the secret guard pins it, the
-reachability probe checks it and locality reads it; nothing here names that URL.
+in platform mode (the cloud voice through the platform's own route). The route's ``base_url``
+**is** the allocator's URL (``configs/companion.yaml`` shows Pollen's), so the secret guard pins
+it, the reachability probe checks it and locality reads it; nothing here names that URL.
 
 ``PlatformSession.allocate``:
 

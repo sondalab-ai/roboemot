@@ -16,8 +16,8 @@ class CloudVoiceRoute:
     """The realtime speech route a platform offers for the cloud-voice profile (SPEC 4A,
     Installer; SPEC 8, Realtime speech route): the ``llm_routes`` entry (``name``, ``kind``,
     ``base_url``, ``model``; its key is ``${secret:<secret>}`` from the secret store), the
-    ``voice.realtime_route.mode`` it needs, ``provider``, who receives the audio, as the
-    opt-in question names it, and the transcript timeout that suits that server."""
+    session ``mode`` it runs in (direct or platform), ``provider``, who receives the audio, as
+    the opt-in question names it, and the transcript timeout that suits that server."""
 
     name: str
     kind: str
@@ -61,9 +61,8 @@ def _common_keys(route: CloudVoiceRoute) -> dict[tuple[str, ...], object]:
 def cloud_voice_config(route: CloudVoiceRoute) -> dict[tuple[str, ...], object]:
     """The keys the installer sets in ``app.yaml`` (SPEC 4A, Installer; SPEC 8, 12): the
     platform's route entry, the voice provider ``cloud`` through that route, and the common keys.
-    The old keys the provider decides (the realtime route's switch, name, mode and input, the
-    local backends) are not written: ``config.voice_provider`` gives them their values, the
-    platform's from ``cloud_voice_profile``."""
+    The route's mode is not a setting: ``config.voice_provider`` takes it from
+    ``cloud_voice_profile``."""
     return {
         (ROUTES_KEY, route.name): route.entry(),
         ("voice", "provider"): CLOUD_PROVIDER,
@@ -74,9 +73,12 @@ def cloud_voice_config(route: CloudVoiceRoute) -> dict[tuple[str, ...], object]:
 
 def cloud_voice_profile(route: CloudVoiceRoute) -> dict[str, object]:
     """The platform route's keys by dotted path, as the settings plugin's ``voice_profile`` gives
-    them to the web UI's voice switch and to ``config.voice_provider``: the realtime route on
-    through ``route`` in its mode, with the utterance's audio as its input, no local voice, and
-    the common keys. ``voice.realtime_route.turns`` is not the profile's."""
+    them to the web UI's voice switch and to ``config.voice_provider``: the common keys, which
+    the switch writes, and how the route runs, which no one writes. That part keeps the old
+    voice keys' paths (``config.voice_provider.OLD_KEYS``) as profile data, not settings:
+    ``config.voice_provider`` reads the route's mode and input from them (``route_fields``),
+    the switch writes ``voice.provider`` and ``voice.route`` instead and the schema's
+    ``voice.backend`` (the cloud provider has no local voice, ``none``)."""
     rt = "voice.realtime_route"
     return {
         f"{rt}.enabled": True,

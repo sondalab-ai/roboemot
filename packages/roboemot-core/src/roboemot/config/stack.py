@@ -552,12 +552,37 @@ def _inner_model(annotation: Any) -> Any:
 
 
 def load_yaml(path: Path) -> dict:
+    return _settled(_read_yaml(path), path)
+
+
+def load_layer(path: Path, below: dict[str, Any] | None) -> tuple[dict, dict[str, Any] | None]:
+    """A file layer (``load_yaml``) whose old voice keys are converted first, before the
+    dropped settings are taken out (SPEC 11A, ``voice_provider.convert``): the provider and the
+    route come from the old keys of this file and of the layers below it together (``below``,
+    ``None`` when one of them sets a provider). Returns the layer and the old keys for the
+    layers above it."""
+    data = _read_yaml(path)
+    found = voice_provider.take_old_keys(data)
+    voice = data.get("voice")
+    has_provider = isinstance(voice, dict) and "provider" in voice
+    values, old = voice_provider.convert(found, below, str(path), provider_set=has_provider)
+    for key, value in values.items():
+        set_path(data, key, value)
+    return _settled(data, path), old
+
+
+def _read_yaml(path: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text()) or {}
     except (OSError, yaml.YAMLError) as exc:
         raise ConfigError(f"{path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: top level must be a mapping")
+    return data
+
+
+def _settled(data: dict, path: Path) -> dict:
+    """A file's ``data`` without its dropped settings and with its migrated ones moved."""
     data, found = without_dropped("", data)
     log_dropped(str(path), found)
     for old, moved in migrate_paths(data):
@@ -762,12 +787,9 @@ def _guarded(meta: dict[str, Any]) -> bool:
 
 def guarded_leaves(cfg: RoboEmotConfig) -> dict[str, tuple[Any, dict[str, Any]]]:
     """Every safety-relevant leaf of a config, routes and reflex rules keyed by name, not index.
-    The old voice keys carry the decided voice's values (``voice_provider.decided_leaves``): a set
-    provider makes the stored ones inert, so a change of the provider that wakes them is judged
-    by what the robot will do, never by a stored value that had no effect."""
+    The voice is judged by its leaves alone: no stored voice key is inert any more (the old ones
+    left the schema), and what the cloud voice sends stays behind the ``privacy.*`` opt-ins."""
     tree = cfg.model_dump(mode="python")
-    for path, value in voice_provider.decided_leaves(cfg).items():
-        set_path(tree, path, value)
     tree["llm_routes"] = {r["name"]: r for r in tree.get("llm_routes", [])}
     rules = tree.get("reflexes", {}).get("rules", [])
     tree["reflexes"]["rules"] = {r["name"]: r for r in rules}  # by name: a removal shifts nothing
@@ -1186,6 +1208,11 @@ class ConfigStack:
     audit_path: Path | None = None
     files: dict[str, Path] = field(default_factory=dict)
     preset_dirs: list[Path] = field(default_factory=list)
+    # The old voice keys of the file layers together (``load_layer``), for the web settings
+    # file's conversion; ``None`` when a file layer sets ``voice.provider``. ``voice_below``
+    # holds, per file layer, the old keys of the layers below it, for its hot reload.
+    voice_old: dict[str, Any] | None = field(default_factory=dict)
+    voice_below: dict[str, dict[str, Any] | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         check_manifest_persona(self.manifest.get("persona"))  # no prompt text past the guard
@@ -1202,7 +1229,6 @@ class ConfigStack:
         self.last_error: str | None = None
         # Listener calls that raised; a writer compares it before and after (R3 SF3)
         self.listener_failures = 0
-        self._voice_notes: set[voice_provider.Note] = set()  # already logged
         self._last = self.effective()
         self._check_route_budgets(self._last)
         # The configuration installed by the owner is the initial approved baseline.
@@ -1235,17 +1261,29 @@ class ConfigStack:
         clock: Callable[[], float] = time.time,
     ) -> ConfigStack:
         """The stack from its files; the manifest layer comes later, checked, through
-        ``set_manifest_behaviour``."""
+        ``set_manifest_behaviour``. The old voice keys of the defaults and the app file are
+        converted together (``load_layer``); a preset that sets a provider keeps it."""
         dirs = [Path(p) for p in preset_dirs]
         files = {k: Path(v) for k, v in {"defaults": defaults, "app": app}.items() if v}
+        old: dict[str, Any] | None = {}
+        below: dict[str, dict[str, Any] | None] = {"defaults": old}
+        defaults_layer, old = load_layer(defaults, old) if defaults else ({}, old)
+        preset_layer = resolve_preset(preset, dirs) if preset else {}
+        voice = preset_layer.get("voice")
+        if isinstance(voice, dict) and voice.get("provider") is not None:
+            old = None
+        below["app"] = old
+        app_layer, old = load_layer(app, old) if app else ({}, old)
         stack = cls(
-            defaults=load_yaml(defaults) if defaults else {},
-            preset=resolve_preset(preset, dirs) if preset else {},
-            app=load_yaml(app) if app else {},
+            defaults=defaults_layer,
+            preset=preset_layer,
+            app=app_layer,
             clock=clock,
             audit_path=audit_path,
             files=files,
             preset_dirs=dirs,
+            voice_old=old,
+            voice_below=below,
         )
         if preset:
             stack.files["preset"] = Path("preset:" + preset)
@@ -1416,27 +1454,11 @@ class ConfigStack:
             return cfg
 
     def _base_tree(self) -> dict:
-        """The merged tree without the runtime layer, its voice decided (``voice_provider``) as in
-        the effective configuration, so the two compare alike."""
-        tree = self.merged_tree(include_runtime=False)
-        voice_provider.apply(tree)
-        return tree
-
-    def _decide_voice(self, tree: dict) -> None:
-        """Apply the voice provider to ``tree`` in place and log what it reports, each key once
-        per stack and by name only. An overridden key that no layer sets is only the schema's
-        default, nothing anyone chose: not logged."""
-        for key, why in voice_provider.apply(tree):
-            if (key, why) in self._voice_notes:
-                continue
-            if why == voice_provider.NO_EFFECT and self.source_of(key, tree) == "schema":
-                continue
-            self._voice_notes.add((key, why))
-            log.warning("setting %s: %s", key, why)
+        """The merged tree without the runtime layer."""
+        return self.merged_tree(include_runtime=False)
 
     def _build(self, person: dict | None) -> RoboEmotConfig:
         tree = self.merged_tree(person)
-        self._decide_voice(tree)
         version = tree.get("schema_version", SCHEMA_VERSION)
         if version != SCHEMA_VERSION:
             raise ConfigError(
@@ -1887,12 +1909,15 @@ class ConfigStack:
                 self._mtimes[layer] = mtime
                 saved = getattr(self, layer)
                 try:
-                    setattr(self, layer, load_yaml(path))
+                    data, old = load_layer(path, self.voice_below.get(layer, {}))
+                    setattr(self, layer, data)
 
                     def undo(layer: str = layer, saved: dict = saved) -> None:
                         setattr(self, layer, saved)
 
                     self._commit(undo, set(), f"reload:{layer}")
+                    if layer == "app":
+                        self.voice_old = old
                     self.last_error = None
                     changed = True
                 except (ConfigError, GuardrailError) as exc:

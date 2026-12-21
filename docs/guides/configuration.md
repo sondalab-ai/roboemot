@@ -138,7 +138,7 @@ The cloud voice is off by default. Audio leaving the robot is an admin opt-in (S
    The installer asks for the token (`hf_token`) when the robot has none. It reads it without
    echo. With no token, it stops and changes nothing.
 
-Passing `--cloud-voice` accepts the `privacy.realtime_audio` opt-in, and with it `privacy.realtime_audio_unaddressed`: once `voice.realtime_route.turns` is `server`, every speech segment the robot hears while awake can stream to the server, not only speech meant for the robot. The profile does not set `turns`, and `turns: server` has no effect while `voice.provider` is set. `-y` alone never turns the
+Passing `--cloud-voice` accepts the `privacy.realtime_audio` opt-in, and with it `privacy.realtime_audio_unaddressed`: with server turns, every speech segment the robot hears while awake could stream to the server, not only speech meant for the robot. No setting turns server turns on: the cloud voice always lets the robot end each turn. `-y` alone never turns the
 profile on. An unattended run must say `--cloud-voice` or `--no-cloud-voice`.
 
 A reinstall keeps a voice provider chosen in the Settings voice switch (local voice, Pollen or
@@ -160,7 +160,7 @@ The profile writes these keys into `app.yaml`. The values come from `cloud_voice
 | Key | Value written | Default |
 | --- | --- | --- |
 | `llm_routes[pollen]` | `kind: realtime`, `base_url: https://pollen-robotics-reachy-mini-realtime-url.hf.space/session`, `api_key: ${secret:hf_token}`, `model: s2s` | no route |
-| `voice.provider` | `cloud` | null (derived from the old keys) |
+| `voice.provider` | `cloud` | `local` |
 | `voice.route` | `pollen` | `""` |
 | `voice.realtime_route.skip_tool` | `true` | `false` |
 | `voice.realtime_route.tone_tool` | `true` | `false` |
@@ -171,12 +171,12 @@ The profile writes these keys into `app.yaml`. The values come from `cloud_voice
 | `voice.direction.enabled` | `true` | `true` |
 | `voice.facing.enabled` | `true` | `false` |
 
-`voice.provider` and `voice.route` decide the old voice keys: the realtime route is on through
-`pollen` in `platform` mode with `input: audio`, `turns: robot` and `audio_gate: addressed`, and
-`voice.backend` and `voice.fallback_backend` are `none`. An older installer wrote
-`voice.realtime_route.enabled`, `route`, `mode` and `input`, `voice.backend` and
-`voice.fallback_backend` instead. A reinstall with `--cloud-voice` removes the ones it recorded. One
-that you wrote by hand stays in the file and has no effect while `voice.provider` is set.
+`voice.provider` and `voice.route` decide the whole voice: the robot answers through `pollen` in
+platform mode, sends the audio of each addressed utterance, ends every turn itself, and has no local
+speech synthesis. An older installer wrote `voice.realtime_route.enabled`, `route`, `mode` and
+`input`, `voice.backend` and `voice.fallback_backend` instead. A reinstall with `--cloud-voice`
+removes the ones it recorded. RoboEmot converts the ones left in a file at start (see
+[Older files](#older-files-the-old-voice-keys), below).
 
 The profile also skips Piper, removes a Piper virtualenv that the installer added earlier, and
 deletes the local text-to-speech voice files. The step-by-step manual setup is in
@@ -207,7 +207,7 @@ voce**), picks how the robot speaks in one save:
   removes Piper; reinstall with `--piper`).
 - **One choice per `kind: realtime` route.** The robot's own route (Reachy Mini: `pollen`, at its
   own address) sets the same voice as the installer's cloud-voice profile. Any other route, a route that only borrows
-  that name included, runs in direct mode; a `gemini_live` route also with `turns: robot` and
+  that name included, runs in direct mode; a `gemini_live` route also with
   `privacy.realtime_audio_unaddressed` off. A route is greyed out while its `${secret:name}` key is missing from the
   secret store.
 - **Custom**: the voice settings match no choice. Picking a choice replaces them.
@@ -215,22 +215,17 @@ voce**), picks how the robot speaks in one save:
 Every choice writes the same 12 keys: `voice.provider`, `voice.route`, `voice.enabled`,
 `voice.realtime_route.transcript_timeout_s`, `skip_tool` and `tone_tool`, `voice.backend`,
 `voice.wake_word_policy`, `voice.direction.enabled`, `voice.facing.enabled`,
-`privacy.realtime_audio` and `privacy.realtime_audio_unaddressed`. It does not write
-`voice.realtime_route.enabled`, `route`, `mode`, `input`, `turns` and `audio_gate` or
-`voice.fallback_backend`: `voice.provider` and `voice.route` decide them. Values of these keys that
-are already saved stay in the file and have no effect.
+`privacy.realtime_audio` and `privacy.realtime_audio_unaddressed`. A route choice writes
+`voice.backend: piper`, which the cloud voice does not use.
 
-The row shows the voice the robot really uses, also on a robot set up with the old keys only. It
-matches a choice on the speech backends, `voice.enabled` and the two privacy opt-ins (a direct route
-does not compare `realtime_audio_unaddressed`), plus the route, its mode and its input when the
-choice is a route: without a provider set, `input: text` on a realtime route is a hand edit and
-shows as Custom. A tuned timeout or wake policy keeps the choice; the next switch writes
+The row shows the voice the robot really uses. It matches a choice on `voice.provider`,
+`voice.route`, `voice.backend` (local voice only), `voice.enabled` and the two privacy opt-ins (a
+direct route does not compare `realtime_audio_unaddressed`). A tuned timeout or wake policy keeps the choice; the next switch writes
 it again. The opt-ins are private: until you use **Show with PIN** the row ignores them, so a local robot
 with an opt-in left on shows Local, and Custom after the PIN.
 
 Picking a choice asks for the PIN once and lists every setting that changes with its old and new
-value. On a robot set up with the old keys only, `voice.provider` and `voice.route` are listed and
-saved even when the value stays the same. The text names the privacy opt-ins it turns on or off, the
+value. The text names the privacy opt-ins it turns on or off, the
 server that receives the audio whenever the choice sends audio, and what else is sent when
 `realtime_audio_unaddressed` turns on. Then it saves all of them or none (SPEC 11A, Batch settings
 save).
@@ -247,8 +242,9 @@ Pick **Local voice** in **Voice provider** (above), or:
    (`privacy.realtime_audio: true`, `privacy.realtime_audio_unaddressed: true`,
    `voice.provider: cloud`, `voice.realtime_route.enabled: true` or
    `voice.realtime_route.input: audio`), the installer stops and names it. Reset it in the web UI
-   and run the installer again. The two `voice.realtime_route` keys count only when the web UI holds
-   no `voice.provider`.
+   and run the installer again. The two `voice.realtime_route` keys are old keys of an older web
+   settings file (RoboEmot converts it at its next start); they count only when the file holds no
+   `voice.provider`.
 3. Restart RoboEmot (`python scripts/run_on_robot.py --restart`), if the installer did not start
    it.
 
@@ -256,16 +252,38 @@ Pick **Local voice** in **Voice provider** (above), or:
 
 | Key | Default | Unit, range | What it does |
 | --- | --- | --- | --- |
-| `voice.realtime_route.enabled` | `false` | on/off | Answer through the realtime route. When the route cannot answer, the local pipeline answers, if there is one. Needs restart. |
-| `voice.realtime_route.route` | `""` | route name | The `llm_routes` entry (`kind: realtime`) to use. Needs restart. |
-| `voice.realtime_route.input` | `text` | `text`, `audio` | What leaves the robot for an addressed utterance. `text` sends the local Vosk transcript. `audio` sends the utterance's audio, and the server transcribes it. `audio` needs `privacy.realtime_audio`; without it the route is blocked (`no_opt_in`). |
+| `voice.provider` | `local` | `local`, `cloud` | Who speaks and listens. `local`: Piper and Vosk on the robot. `cloud`: the realtime route named by `voice.route` answers, and the audio of each addressed utterance goes to it; it needs `privacy.realtime_audio`, without it the route is blocked (`no_opt_in`). Needs restart. |
+| `voice.route` | `""` | route name | The `llm_routes` entry (`kind: realtime`) of the cloud voice. Used only when `voice.provider` is `cloud`. Needs restart. |
 | `voice.realtime_route.skip_tool` | `false` | on/off | Lets the server's model stay silent for speech not meant for the robot. Examples are a phone call, people talking to each other, and TV. A skipped utterance gets no answer. Its audio still reached the server. |
 | `voice.realtime_route.daily_upload_budget_s` | `1800.0` | s per day, 0 to 86400 | Microphone audio the robot may send per day. Past it, utterances go as text. The count survives a restart. |
 | `voice.realtime_route.transcript_timeout_s` | `9.0` | s, 0.5 to 15 | Longest wait for the server's transcript of the audio. Past it, the robot shows the did-not-get-it cue and does not answer. |
 | `voice.realtime_route.voice` | `""` | name | The server's voice. Empty uses the server's default. |
 
-After a change of `voice.realtime_route.enabled`, `voice.realtime_route.route` or
-`voice.realtime_route.mode`, restart RoboEmot (`python scripts/run_on_robot.py --restart`).
+After a change of `voice.provider` or `voice.route`, restart RoboEmot
+(`python scripts/run_on_robot.py --restart`). The robot platform's own route (Reachy Mini: `pollen`)
+runs in platform mode, which asks the route's `base_url` for a session first; any other route
+connects to its own URL (direct mode).
+
+### Older files: the old voice keys
+
+Since 2026-12-21 the schema no longer has `voice.realtime_route.enabled`, `route`, `mode`, `input`,
+`turns` and `audio_gate`, `voice.fallback_backend`, or the `voice.backend` values `none` and
+`kokoro`. A file that still holds them loads. RoboEmot reads the old keys of the defaults,
+`app.yaml` and `webui_settings.json` together, a higher layer winning, and turns them into
+`voice.provider` and `voice.route`:
+
+- The old route on, with `input: audio` and a route named, gives `voice.provider: cloud` with that
+  route. Anything else gives `local`. A robot that sent text (`input: text`, the old default) becomes
+  `local` and sends no audio, even with `privacy.realtime_audio` on. The log names
+  `voice.realtime_route.input` and says to set `voice.provider: cloud` and `voice.route` to turn the
+  cloud voice on again.
+- An old `turns: server` runs robot turns. The old `mode` and `audio_gate` do not count. The
+  `privacy.*` opt-ins stay as they are.
+- `voice.backend: none` or `kokoro` becomes `piper`.
+- A file, or a layer below it, that already sets `voice.provider` keeps it; its old keys are dropped.
+
+Each key is logged by name, never its value. The web settings file is saved again without the old
+keys; `app.yaml` is not rewritten.
 
 A lost session reconnects in the background. The reconnect waits longer after each failure
 (backoff, `connectivity.network.*`). The status clears without waiting for the next utterance.
@@ -274,13 +292,18 @@ A lost session reconnects in the background. The reconnect waits longer after ea
 
 On the Settings tab these keys sit under the voice group's **Advanced** fold.
 
+The cloud voice lets the robot end every turn: it decides once the utterance ended, then sends its
+audio in one go. No setting turns server turns on (an old `voice.realtime_route.turns: server` is
+converted to robot turns). The settings below that name server turns apply only to them, which
+RoboEmot keeps for a later voice provider. With server turns the audio streams while the robot hears
+speech and the server decides when the turn ends; the wake word policy does not apply, only
+`server_gates` decide what streams, and without `privacy.realtime_audio_unaddressed` it runs as robot
+turns.
+
 | Key | Default | Unit, range | What it does |
 | --- | --- | --- | --- |
-| `voice.realtime_route.mode` | `direct` | `direct`, `platform` | `direct` connects to the route's own URL. `platform` asks the route's `base_url` for a session first; Reachy Mini uses it. Needs restart. |
-| `voice.realtime_route.audio_gate` | `addressed` | `addressed`, `server_gates` | `server_gates` is the gate of `turns: server` and must be set for it to stream. A change needs the admin. `addressed`: which audio may leave with `turns: robot`. Only an utterance the wake gate and the voice-at-face check accepted is sent. It is sent once it ended, never live. |
-| `voice.realtime_route.turns` | `robot` | `robot`, `server` | Who ends a turn with audio input. `robot`: the robot decides once the utterance ended, then sends its audio in one go. `server`: the audio streams while the robot hears speech, and the server decides when the turn ends. It is faster. The wake word policy does not apply: only `server_gates` decide what streams. It needs `privacy.realtime_audio_unaddressed` and `audio_gate: server_gates`; without the opt-in it runs as `robot`. It applies at once, and a change needs the admin. The server answers on its own, so the answer starts before the transcript comes; the robot asks for nothing on top. A person who pauses and goes on gets one answer per answer the server starts: if the first is still playing, the second is dropped and its words join the first turn. An answer to a stream cut part way (the robot speaks, a gap, the budget) is dropped, never played. Turning streams off (an opt-in, robot turns, another gate) while the server's own answer plays resets the session, so that answer stops too. If no answer comes within `server_answer_wait_s`, the robot shows the did-not-get-it cue. Barge-in: when you talk over the robot, its voice drops at once, and the server's own speech detection decides whether it stops (see `voice.barge_in.duck.confirm_ms`). |
-| `voice.realtime_route.server_answer_wait_s` | `5.0` | s, 1 to 30 | With `turns: server`, how long the robot waits for the server's own answer to a piece of speech. The robot's own requests wait meanwhile. Past it, a late answer is dropped and the person gets the did-not-get-it cue. |
-| `voice.realtime_route.server_gates` | `[music]` | `music`, `other_speaker`, `at_face`, `facing` | With `turns: server`, the checks that decide whether a piece of speech streams at all. They decide before any audio leaves, and never again later. Nothing streams while the robot sleeps, whatever this list says. A listed gate whose detector is off keeps everything local. A change needs the admin. `music`: not while music plays. `other_speaker`: not another known person right after the last one heard. `at_face`: the voice comes from a visible face. `facing`: that face looks at the robot. An empty list streams everything the robot hears as speech. |
+| `voice.realtime_route.server_answer_wait_s` | `5.0` | s, 1 to 30 | With server turns, how long the robot waits for the server's own answer to a piece of speech. The robot's own requests wait meanwhile. Past it, a late answer is dropped and the person gets the did-not-get-it cue. |
+| `voice.realtime_route.server_gates` | `[music]` | `music`, `other_speaker`, `at_face`, `facing` | With server turns, the checks that decide whether a piece of speech streams at all. They decide before any audio leaves, and never again later. Nothing streams while the robot sleeps, whatever this list says. A listed gate whose detector is off keeps everything local. A change needs the admin. `music`: not while music plays. `other_speaker`: not another known person right after the last one heard. `at_face`: the voice comes from a visible face. `facing`: that face looks at the robot. An empty list streams everything the robot hears as speech. |
 | `voice.realtime_route.server_gate_hold_ms` | `300.0` | ms, 0 to 2000 | With `at_face` or `facing` in `server_gates`, the speech held on the robot before those checks decide. The held audio then streams at once. |
 | `voice.realtime_route.transcription_language` | `""` | language code | Language the server transcribes in. It is sent with audio input only. Empty uses `conversation.language`. |
 | `voice.realtime_route.transcription_model` | `""` | model name | Transcription model sent to the server. It is sent with audio input only. Empty uses the server's default. |
@@ -306,7 +329,7 @@ first:
 - **Upload budget** (`voice.realtime_route.daily_upload_budget_s`, default 1800 s, so 30 minutes
   of audio per day). It counts the microphone audio sent, the added closing silence included. When
   it runs out, the robot keeps answering. It sends the local Vosk transcript as text instead of the
-  audio. With `turns: server`, an utterance whose stream the budget cuts part way is not answered
+  audio. With server turns, an utterance whose stream the budget cuts part way is not answered
   (its audio already left; the robot shows the did-not-get-it cue); the next one goes as text. The
   count is kept in `realtime_upload.json` in the data folder, so a restart does not reset it.
 - **Token budget** (`llm_routes[].daily_token_budget` of the route, default 200000 tokens per day).
@@ -363,7 +386,7 @@ An utterance with the wake word always passes both checks.
 
 SPEC 8, Non-verbal cues.
 
-With `voice.backend: none` the robot has no local voice. When it cannot speak, it plays a short
+With the cloud voice (`voice.provider: cloud`) the robot has no local voice. When it cannot speak, it plays a short
 gesture and sound instead:
 
 - `listening`: the audio left, and the robot waits for the answer.
@@ -381,9 +404,8 @@ gesture and sound instead:
 
 ### Privacy consequences
 
-- `voice.realtime_route.input: text` sends the local transcript as text.
-  `voice.realtime_route.input: audio` sends the speaker's voice, a child's included, and the server
-  transcribes it. Audio needs `privacy.realtime_audio`.
+- The local voice sends nothing to a realtime route. `voice.provider: cloud` sends the speaker's
+  voice, a child's included, and the server transcribes it. Audio needs `privacy.realtime_audio`.
 - With `privacy.pseudonyms_to_cloud` on, a cloud realtime route is blocked (`pseudonyms`), because
   the server would hear real names. Turn one of the two off, or set the route's
   `llm_routes[].locality` correctly.
@@ -405,8 +427,7 @@ fetches the voice models (`roboemot models fetch --voice`). `--no-voice` leaves 
 | Key | Default | Unit, range | What it does |
 | --- | --- | --- | --- |
 | `voice.enabled` | `false` | on/off | Runs the voice pipeline. The installer turns it on. Needs restart. |
-| `voice.backend` | `piper` | `piper`, `openai_speech`, `kokoro`, `none` | Speech synthesis. `none` means no local speech: only the realtime route's voice speaks. Needs restart. |
-| `voice.fallback_backend` | `piper` | `piper`, `kokoro`, `none` | Offline fallback voice. Needs restart. |
+| `voice.backend` | `piper` | `piper`, `openai_speech` | Speech synthesis of the local voice. Piper speaks when `openai_speech` cannot. The cloud voice uses none. Needs restart. |
 | `voice.voices` | `{it: it_IT-paola-medium, en: en_US-amy-medium}` | per language | Piper voice per language. Needs restart. |
 | `voice.asr.models` | `{it: vosk-small-it, en: vosk-small-en}` | per language | Vosk model per language. Needs restart. |
 | `voice.models_dir` | `""` | path | Folder of the voice models. Empty uses `voice-models/` in the data folder. Needs restart. |
@@ -415,7 +436,7 @@ fetches the voice models (`roboemot models fetch --voice`). `--no-voice` leaves 
 | `voice.wake_word` | `null` | name | The robot's name, for the prompt and wake detection. When unset, the robot uses the name the platform reports (on Reachy Mini, the name the owner gave it). A value here always wins. |
 | `voice.default_name` | `""` | name | Set by the manifest (Reachy Mini: `Reachy`). It is never spoken. It only decides when the manifest's name aliases apply. |
 | `voice.barge_in.enabled` | `true` | on/off | Speech while the robot talks stops it. When it is off, only the stop keyword is heard while the robot speaks. |
-| `voice.barge_in.duck.confirm_ms` | `1500.0` | ms, 300 to 5000 | With `voice.realtime_route.turns: server`: speech over the robot lowers its voice to `duck.gain` (0.25) and streams to the server. The robot stops when the server's speech detection confirms it. With no confirmation within this time the voice comes back and the stream ends (a false barge-in, counted in the debug report's `bargein.barge_ins`). If the stream may not go (an opt-in, the budget, a server gate, asleep, a realtime turn in flight, no session), the robot stops at once, as with `turns: robot`. Until the server confirms, the stream carries what the microphone hears, the robot's lowered voice included, so this bounds that audio: a change needs the admin. |
+| `voice.barge_in.duck.confirm_ms` | `1500.0` | ms, 300 to 5000 | With server turns: speech over the robot lowers its voice to `duck.gain` (0.25) and streams to the server. The robot stops when the server's speech detection confirms it. With no confirmation within this time the voice comes back and the stream ends (a false barge-in, counted in the debug report's `bargein.barge_ins`). If the stream may not go (an opt-in, the budget, a server gate, asleep, a realtime turn in flight, no session), the robot stops at once, as with robot turns. Until the server confirms, the stream carries what the microphone hears, the robot's lowered voice included, so this bounds that audio: a change needs the admin. |
 
 ### Language
 
@@ -651,7 +672,7 @@ the PIN.
 | Key | Default | Unit, range | What it does |
 | --- | --- | --- | --- |
 | `privacy.realtime_audio` | `false` | on/off | Opt-in. Lets addressed microphone audio leave the robot for the realtime route. The installer's `--cloud-voice` turns it on. |
-| `privacy.realtime_audio_unaddressed` | `false` | on/off | Opt-in. With `voice.realtime_route.turns: server`, lets every speech segment the robot hears while awake stream to the realtime route, not only speech meant for the robot; `server_gates` can narrow it. Without it `turns: server` runs as `robot`. The installer's `--cloud-voice` turns it on. |
+| `privacy.realtime_audio_unaddressed` | `false` | on/off | Opt-in. With server turns, lets every speech segment the robot hears while awake stream to the realtime route, not only speech meant for the robot; `server_gates` can narrow it. Without it server turns run as robot turns. No setting turns server turns on now: the robot ends every turn. The installer's `--cloud-voice` turns it on. |
 | `privacy.realtime_platform_id` | `false` | on/off | Opt-in. Lets the platform's session provider send the robot's stable platform identifier with each session request (platform mode only). The server can then link all sessions of this robot. |
 | `privacy.pseudonyms_to_cloud` | `false` | on/off | Sends pseudonyms instead of registry names to cloud routes, and puts the names back in the answer. A remote speech voice still hears the names it speaks. It blocks a cloud realtime route. Its safe direction is on: turning it off again needs the admin confirmation. |
 | `webui.live.enabled` | `false` | on/off | Opt-in. Serves the Live tab: mood, who is in view by name, conversation phase. |
@@ -736,11 +757,11 @@ one of these codes:
 | `connection_lost` | The socket to the server dropped. | Usually nothing. The route reconnects in the background, with backoff. If it keeps coming back, check the robot's internet access. |
 | `connect_failed`, `connect_timeout` | The robot could not open a session within `voice.realtime_route.connect_timeout_s`. | Internet access and the server's status. The route keeps retrying. |
 | `closed_by_server` | The server closed the session. | The route reconnects in the background. If it repeats, run the route's **Check** on the Routes tab. A `provider_http_401` or `provider_http_403` there means the token is wrong or expired. Store a new one with `roboemot secrets set`. |
-| `no_opt_in` | `voice.realtime_route.input: audio` without `privacy.realtime_audio`. | Turn the opt-in on (admin confirmation), or set `voice.realtime_route.input: text`. |
+| `no_opt_in` | `voice.provider: cloud` without `privacy.realtime_audio`. | Turn the opt-in on (admin confirmation), or set `voice.provider: local`. |
 | `pseudonyms` | `privacy.pseudonyms_to_cloud` is on and the route is a cloud route. | Turn one of the two off. |
 | `budget` | The route's `llm_routes[].daily_token_budget` is used up for the day. | Wait for the next day, or raise the budget. |
 | `unavailable` | The router has no usable route of that name. The causes: the route's `${secret:name}` cannot be read (the router marks the route unavailable), the route's link is offline by the reachability checks, or the router is missing. | `roboemot secrets list` for the key's name; the network; the debug report. |
-| `no_route` | `voice.realtime_route.route` names no `llm_routes` entry. | The route name, and a web UI value saved for it. |
+| `no_route` | `voice.route` names no `llm_routes` entry. | The route name, and a web UI value saved for it. |
 | `no_extra`, `provider` | The `realtime` extra (websockets) or the robot's session provider is missing. | Run the installer again. |
 
 ### Symptoms
@@ -750,7 +771,7 @@ one of these codes:
 | The robot does not answer, and the network is down. | "Offline: the network is down" / "Offline: la rete non c'è" | The robot's Wi-Fi. When spoken to, the robot plays the offline cue or says the offline phrase. |
 | It does not answer without the wake word. | "Not answered: the voice did not come from a face", "Not answered: not facing the robot (head turned … deg, limit … deg)", "Not answered: no facing data (no head turn measured)" or "Not answered: the cloud model skipped it (conversation: …)" | The profile sets `voice.wake_word_policy: never`, so the voice-at-face check and the facing gate decide. Face the robot and look at it, or say the wake phrase. Outside a conversation (`voice.realtime_route.conversation_span_s`), the server answers only words clearly meant for the robot. With policy `always` or `unless_enrolled_in_view`, the decision is "Not answered: no wake word". |
 | It answers the TV. | "Answered (…)" | Check that `voice.direction.enabled` and `voice.facing.enabled` are on, and turn on `voice.realtime_route.skip_tool`. Known limits (SPEC 8, Stages): a face on the screen that looks into the camera passes, and a sound from behind the robot can be mirrored onto a face in front. Its audio still reaches the server. |
-| No sound at all when the cloud voice fails. | "Fallback sound: the cloud voice could not answer and there is no local voice" | With `voice.backend: none`, the cues are the only feedback. If `voice.cues.enabled` is off, the robot stays silent. Turn it on. Cues are also muted while the robot sleeps. |
+| No sound at all when the cloud voice fails. | "Fallback sound: the cloud voice could not answer and there is no local voice" | With the cloud voice, the cues are the only feedback. If `voice.cues.enabled` is off, the robot stays silent. Turn it on. Cues are also muted while the robot sleeps. |
 | The cloud does not return what you said. | "No transcript from the cloud within … s" | The server's delay. Raise `voice.realtime_route.transcript_timeout_s` (at most 15 s). |
 | The robot is still. | "Motors off" / "Motori spenti" | The platform holds the motors off. Wake the robot from the platform's app. |
 

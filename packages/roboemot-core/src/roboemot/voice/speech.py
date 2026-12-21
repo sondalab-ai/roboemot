@@ -499,7 +499,7 @@ class SpeechOutput:
         ``continued`` (the splitter's mark on the rest of a cut sentence) reuses the delivery of
         the utterance's previous piece, so one sentence is spoken with one delivery."""
         cfg = self.config
-        if self.backend.name == NO_VOICE:  # voice.backend none: nothing speaks a sentence
+        if self.backend.name == NO_VOICE:  # no local voice (cloud provider): nothing speaks a sentence
             with self._lock:
                 self.no_voice += 1
             return None

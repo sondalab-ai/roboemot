@@ -1,33 +1,35 @@
 """The voice provider (SPEC 11A, Single voice provider setting): ``voice.provider`` and
-``voice.route`` decided in one place, on the merged configuration tree before validation.
+``voice.route`` (with ``voice.backend`` for the local voice) are the only voice settings.
 
-* No provider set: the provider and the route are derived from the old keys
-  (``voice.realtime_route.enabled`` and ``route``), which keep their values and still decide the
-  voice. The tree is marked (``DERIVED_MARK``), so the configuration knows it.
-* A provider set: it decides the voice alone, with its route entry and, for the robot platform's
-  own route, the platform's keys. The old keys keep their values and have no effect; one that says
-  something else is reported by name.
+At runtime :func:`decide` turns the effective configuration into one :class:`DecidedVoice`: the
+realtime route on or off, its session mode, input, turns and audio gate, and the local backends.
+Every other module asks it.
 
-Nothing here reads or writes a file, sets a ``privacy.*`` key or raises on a bad value: what is
-malformed is left for the schema's validation to refuse. A cloud route that names no realtime entry
-gives an empty route, so the route is blocked with ``no_route``.
-
-At runtime :func:`decide` turns the effective configuration into one :class:`DecidedVoice`. It is
-the only runtime code that reads the old keys (``voice.fallback_backend`` and
+Older files (``convert``): the old voice keys (``OLD_KEYS``: ``voice.fallback_backend`` and
 ``voice.realtime_route``'s ``enabled``, ``route``, ``mode``, ``input``, ``turns`` and
-``audio_gate``), and only for a derived provider: every other module asks it.
+``audio_gate``) left the schema. ``take_old_keys`` (a file's tree) and ``take_old_settings`` (the
+web settings file's keys) take them out before the dropped settings are, and ``convert`` derives
+the provider and the route from the old keys of that file and of every layer below it together:
+the realtime route on, with the utterance's audio as its input and a route named, gives ``cloud``
+through that route; anything else gives ``local``. So an old robot that sent text never starts to
+send audio, whatever its opt-ins say. A ``voice.backend`` of ``none`` or ``kokoro`` becomes
+``piper``; an unknown one is dropped. Each key is logged by name, never its value. A file, or a
+layer below it, that sets a provider keeps it: the old keys are then dropped.
+
+Nothing here reads or writes a file, sets a ``privacy.*`` key or raises on a bad value.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.metadata import entry_points
 from typing import Any
 
 from ..redact import origin
-from .schema import PROVIDER_DERIVED_MARK, LLMRoute, ProviderDerived, RoboEmotConfig
+from .schema import LLMRoute, RoboEmotConfig
 
 log = logging.getLogger(__name__)
 
@@ -37,47 +39,64 @@ LOCAL = "local"
 CLOUD = "cloud"
 REALTIME_KIND = "realtime"
 BACKEND = "voice.backend"
-FALLBACK = "voice.fallback_backend"
-RT = "voice.realtime_route"
 PIPER = "piper"
-SILENT_BACKENDS = ("none", "kokoro")  # cannot speak for the local provider: Piper does
+NO_VOICE = "none"  # a decided backend: no local voice (the cloud provider's)
+BACKENDS = ("piper", "openai_speech")  # what voice.backend takes
+OLD_BACKENDS = ("none", "kokoro")  # older voice.backend values: converted to Piper
+
+# The old voice keys, by their old dotted path: converted on load, never in the schema again.
+RT = "voice.realtime_route"
+ENABLED = f"{RT}.enabled"
+OLD_ROUTE = f"{RT}.route"
+MODE = f"{RT}.mode"
+INPUT = f"{RT}.input"
+TURNS = f"{RT}.turns"
+AUDIO_GATE = f"{RT}.audio_gate"
+FALLBACK = "voice.fallback_backend"
+OLD_RT_KEYS = (ENABLED, OLD_ROUTE, MODE, INPUT, TURNS, AUDIO_GATE)
+OLD_KEYS = (*OLD_RT_KEYS, FALLBACK)
+# The keys of a robot platform's voice profile (``VoiceProfile.keys``) that say how its own route
+# runs: its session mode and its input. They are profile data, not settings.
+ROUTE_KEYS = (MODE, INPUT)
+AUDIO = "audio"
+
 # The group of the robots' settings plugins, whose ``voice_profile`` is the one source of the
 # platform route's keys. Read through the entry point: nothing here imports a robot or the web UI.
 PLATFORM_GROUP = "roboemot.settings"
 LABEL_LANGUAGE = "en"  # the profile's label is not used here
 
-# Set in the voice section of a tree whose provider was derived (``apply``); the schema takes it
-# out before validation and keeps it as ``VoiceConfig.provider_derived``.
-DERIVED_MARK = PROVIDER_DERIVED_MARK
-
-# Why a key is reported; a text names no value.
-NO_EFFECT = "has no effect, the voice provider that is set decides it"
-ROUTE_UNUSED = "ignored, it counts only when a voice provider is set"
-NO_ROUTE = "names no realtime route, so the voice route is blocked (no_route)"
-
-LOCAL_VALUES: dict[str, Any] = {
-    f"{RT}.enabled": False,
-    f"{RT}.route": "",
-    f"{RT}.mode": "direct",
-    f"{RT}.input": "text",
-    f"{RT}.turns": "robot",
-    f"{RT}.audio_gate": "addressed",
-    FALLBACK: PIPER,
+# The decided voice of each provider, as ``DecidedVoice`` fields. The cloud provider's route takes
+# its own ``route`` and ``entry``, and the platform's own route its mode and input on top
+# (``route_fields``). Robot turns and the addressed gate always: server turns need a provider
+# setting of their own, which does not exist.
+LOCAL_VOICE: dict[str, Any] = {
+    "realtime": False,
+    "mode": "direct",
+    "input": "text",
+    "turns": "robot",
+    "audio_gate": "addressed",
+    "fallback": PIPER,
 }
-# A route connected to its own URL. The robot platform's own route takes ``ROUTE_KEYS`` from its
-# profile on top, as the Settings voice switch does.
-CLOUD_VALUES: dict[str, Any] = {
-    f"{RT}.enabled": True,
-    f"{RT}.mode": "direct",
-    f"{RT}.input": "audio",
-    f"{RT}.turns": "robot",
-    f"{RT}.audio_gate": "addressed",
-    BACKEND: "none",
-    FALLBACK: "none",
+CLOUD_VOICE: dict[str, Any] = {
+    "realtime": True,
+    "mode": "direct",
+    "input": AUDIO,
+    "turns": "robot",
+    "audio_gate": "addressed",
+    "backend": NO_VOICE,
+    "fallback": NO_VOICE,
 }
-ROUTE_KEYS = (f"{RT}.mode", f"{RT}.input", f"{RT}.turns", f"{RT}.audio_gate")
 
-Note = tuple[str, str]  # (key, why): a key to report by name, never its value
+# Why a key is logged in a conversion; a text names no value.
+CONVERTED = "converted: voice.provider and voice.route decide the voice now"
+IGNORED = "ignored: removed from the configuration, the voice provider that is set decides"
+TEXT_INPUT = (
+    "converted: the realtime route did not send the utterance's audio, so the voice is local now "
+    "and no audio leaves the robot; to turn cloud voice on again set voice.provider: cloud and "
+    "voice.route to the realtime route (privacy.realtime_audio still decides whether audio goes)"
+)
+BACKEND_CONVERTED = "converted: the local voice is Piper"
+BACKEND_DROPPED = "dropped: not a speech backend, the schema default applies"
 
 
 @dataclass(frozen=True)
@@ -87,7 +106,7 @@ class DecidedVoice:
     are the realtime route's to check (``realtime.route``)."""
 
     provider: str  # LOCAL or CLOUD: cloud while the realtime route is on
-    route: str  # the realtime route's name, "" for none; kept while the route is off
+    route: str  # the realtime route's name, "" for none
     entry: LLMRoute | None = field(repr=False)  # its llm_routes entry (it may hold a key)
     realtime: bool  # the realtime route runs
     mode: str  # direct or platform: which session provider it uses
@@ -100,146 +119,57 @@ class DecidedVoice:
 
 
 def decide(cfg: RoboEmotConfig) -> DecidedVoice:
-    """The voice the effective configuration ``cfg`` amounts to (cheap: no I/O, no lock). A set
-    provider decides it from ``voice.route``, its ``llm_routes`` entry and the platform's keys;
-    only a derived provider (none set) takes it from the old keys."""
+    """The voice the effective configuration ``cfg`` amounts to (cheap: no I/O, no lock): the
+    local voice through ``voice.backend``, or the cloud voice through ``voice.route``, its
+    ``llm_routes`` entry and, for the robot platform's own route, the platform's mode. A cloud
+    route that names no realtime entry gives an empty route, so the route is blocked with
+    ``no_route``."""
     voice = cfg.voice
-    if voice.provider is None or voice.provider_derived:
-        return _from_old_keys(cfg)
     if voice.provider == LOCAL:
-        backend = PIPER if voice.backend in SILENT_BACKENDS else voice.backend
-        return _decided(LOCAL, None, {**LOCAL_VALUES, BACKEND: backend})
+        return _decided(LOCAL, "", None, {**LOCAL_VOICE, "backend": voice.backend})
     entry = next(
         (r for r in cfg.llm_routes if r.name == voice.route and r.kind == REALTIME_KIND), None
     )
     if entry is None:
-        return _decided(CLOUD, None, CLOUD_VALUES)
-    keys = _platform_keys({"name": entry.name, "base_url": entry.base_url})
-    return _decided(CLOUD, entry, {**CLOUD_VALUES, **keys, f"{RT}.route": entry.name})
+        return _decided(CLOUD, "", None, CLOUD_VOICE)
+    found = _platform_keys({"name": entry.name, "base_url": entry.base_url})
+    return _decided(CLOUD, entry.name, entry, {**CLOUD_VOICE, **route_fields(found)})
 
 
-def _decided(provider: str, entry: LLMRoute | None, values: dict[str, Any]) -> DecidedVoice:
-    """The ``DecidedVoice`` of a set ``provider`` from ``values``, keyed like the old keys
-    (``LOCAL_VALUES`` or ``CLOUD_VALUES`` with the route's keys on top). A missing route name is
-    empty: the route is then blocked with ``no_route``."""
-    backend, fallback = values[BACKEND], values[FALLBACK]
+def _decided(
+    provider: str, route: str, entry: LLMRoute | None, values: dict[str, Any]
+) -> DecidedVoice:
+    """The ``DecidedVoice`` of ``provider`` through ``route`` from its other fields' ``values``."""
+    backend, fallback = values["backend"], values["fallback"]
     return DecidedVoice(
         provider=provider,
-        route=values.get(f"{RT}.route", ""),
+        route=route,
         entry=entry,
-        realtime=values[f"{RT}.enabled"],
-        mode=values[f"{RT}.mode"],
-        input=values[f"{RT}.input"],
-        turns=values[f"{RT}.turns"],
-        audio_gate=values[f"{RT}.audio_gate"],
+        realtime=values["realtime"],
+        mode=values["mode"],
+        input=values["input"],
+        turns=values["turns"],
+        audio_gate=values["audio_gate"],
         backend=backend,
         fallback=fallback,
         piper=PIPER in (backend, fallback),
     )
 
 
-def _from_old_keys(cfg: RoboEmotConfig) -> DecidedVoice:
-    """The voice of a configuration whose provider was derived: the old keys decide it, as they
-    did before ``voice.provider`` existed."""
-    voice, rt = cfg.voice, cfg.voice.realtime_route
-    return DecidedVoice(
-        provider=CLOUD if rt.enabled else LOCAL,
-        route=rt.route,
-        entry=next((r for r in cfg.llm_routes if r.name == rt.route), None),
-        realtime=rt.enabled,
-        mode=rt.mode,
-        input=rt.input,
-        turns=rt.turns,
-        audio_gate=rt.audio_gate,
-        backend=voice.backend,
-        fallback=voice.fallback_backend,
-        piper=PIPER in (voice.backend, voice.fallback_backend),
-    )
+def route_fields(keys: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``DecidedVoice`` fields a robot platform's profile keys (``VoiceProfile.keys``) give
+    its own route: its mode and its input (``ROUTE_KEYS``), each that the profile names."""
+    return {key.rpartition(".")[2]: keys[key] for key in ROUTE_KEYS if key in keys}
 
 
-def decided_leaves(cfg: RoboEmotConfig) -> dict[str, Any]:
-    """The old keys with the decided voice's values (``decide``), for the guardrails: what the
-    robot does, never a stored value that a set provider makes inert."""
-    voice = decide(cfg)
-    return {
-        f"{RT}.enabled": voice.realtime,
-        f"{RT}.route": voice.route,
-        f"{RT}.mode": voice.mode,
-        f"{RT}.input": voice.input,
-        f"{RT}.turns": voice.turns,
-        f"{RT}.audio_gate": voice.audio_gate,
-        BACKEND: voice.backend,
-        FALLBACK: voice.fallback,
-    }
-
-
-def apply(tree: dict[str, Any]) -> list[Note]:
-    """Decide the provider in ``tree`` (a merged configuration, edited in place) and return the
-    keys to report. Without a provider the derived one is filled in and the tree is marked
-    (``DERIVED_MARK``). With one, the old keys are left as they are: each that differs from the
-    provider's value is reported as having no effect."""
-    voice = tree.get("voice")
-    rt = voice.get("realtime_route") if isinstance(voice, dict) else None
-    if not isinstance(voice, dict) or not isinstance(rt, dict):
-        return []
-    if voice.pop(DERIVED_MARK, None) is ProviderDerived:  # derived earlier: derive again
-        voice["provider"] = None
-    if voice.get("route") is None:
-        voice["route"] = ""
-    provider = voice.get("provider")
-    if provider is None:
-        return _derive(voice, rt)
-    notes: list[Note] = []
-    if provider == LOCAL:
-        values = dict(LOCAL_VALUES)
-        if voice.get("backend") in SILENT_BACKENDS:
-            values[BACKEND] = PIPER
-    elif provider == CLOUD:
-        values, notes = _cloud_values(voice["route"], tree.get("llm_routes"))
-    else:
-        return []  # the schema refuses it
-    for key, value in values.items():
-        section, _, leaf = key.rpartition(".")
-        node = rt if section == RT else voice
-        if node.get(leaf) != value:
-            notes.append((key, NO_EFFECT))
-    return notes
-
-
-def _derive(voice: dict[str, Any], rt: dict[str, Any]) -> list[Note]:
-    """Fill in the provider and the route the old keys amount to, and mark the tree. A
-    ``voice.route`` set without a provider does not count."""
-    route = rt.get("route") if rt.get("enabled") else ""
-    chosen = voice["route"]
-    voice[DERIVED_MARK] = ProviderDerived
-    voice["provider"] = CLOUD if rt.get("enabled") else LOCAL
-    voice["route"] = route if isinstance(route, str) else ""
-    return [(ROUTE_KEY, ROUTE_UNUSED)] if chosen and chosen != voice["route"] else []
-
-
-def _cloud_values(name: Any, routes: Any) -> tuple[dict[str, Any], list[Note]]:
-    """The old keys' values for the cloud provider through the route ``name`` of ``routes``."""
-    entry = next(
-        (
-            r
-            for r in (routes if isinstance(routes, list) else [])
-            if isinstance(r, dict) and r.get("name") == name and r.get("kind") == REALTIME_KIND
-        ),
-        None,
-    )
-    if entry is None:
-        return {**CLOUD_VALUES, f"{RT}.route": ""}, [(ROUTE_KEY, NO_ROUTE)]
-    return {**CLOUD_VALUES, **_platform_keys(entry), f"{RT}.route": name}, []
-
-
-def _platform_keys(entry: dict[str, Any]) -> dict[str, Any]:
-    """The ``ROUTE_KEYS`` a robot platform sets for its own route, when ``entry`` is that route:
-    the same name at the same origin. Empty for any other route."""
+def _platform_keys(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """The profile keys of the robot platform whose own route ``entry`` is: the same name at the
+    same origin. Empty for any other route."""
     url = entry.get("base_url")
     target = origin(url) if isinstance(url, str) else ""
     for name, home, keys in _platform_profiles():
         if target and (name, home) == (entry.get("name"), target):
-            return {k: keys[k] for k in ROUTE_KEYS if k in keys}
+            return keys
     return {}
 
 
@@ -256,3 +186,117 @@ def _platform_profiles() -> tuple[tuple[str, str, dict[str, Any]], ...]:
         except Exception as exc:
             log.debug("no platform voice route from %s: %s", ep.name, type(exc).__name__)
     return tuple(found)
+
+
+# ----------------------------------------------------------------------------- older files
+
+
+def _backend_ok(value: Any) -> bool:
+    return isinstance(value, str) and value in BACKENDS
+
+
+def take_old_keys(data: Any) -> dict[str, Any]:
+    """Take the old voice keys (``OLD_KEYS``) and an old or unknown ``voice.backend`` out of a
+    file's nested tree ``data``, in place, and return them by dotted path. A section they leave
+    empty goes too. A null ``voice.provider`` (it meant "derived" before) is taken out and not
+    returned: the conversion decides the provider now."""
+    voice = data.get("voice") if isinstance(data, dict) else None
+    if not isinstance(voice, dict):
+        return {}
+    found: dict[str, Any] = {}
+    if "provider" in voice and voice["provider"] is None:
+        del voice["provider"]
+    if "backend" in voice and not _backend_ok(voice["backend"]):
+        found[BACKEND] = voice.pop("backend")
+    if "fallback_backend" in voice:
+        found[FALLBACK] = voice.pop("fallback_backend")
+    rt = voice.get("realtime_route")
+    if isinstance(rt, dict):
+        for key in OLD_RT_KEYS:
+            leaf = key.rpartition(".")[2]
+            if leaf in rt:
+                found[key] = rt.pop(leaf)
+        if not rt:
+            del voice["realtime_route"]
+    if found and not voice:
+        del data["voice"]
+    return found
+
+
+def take_old_settings(stored: dict[str, Any]) -> dict[str, Any]:
+    """``take_old_keys`` for the web settings file's flat ``{dotted key: value}`` entries."""
+    found: dict[str, Any] = {}
+    for key in list(stored):
+        value = stored[key]
+        if key in OLD_KEYS or (key == BACKEND and not _backend_ok(value)):
+            found[key] = stored.pop(key)
+        elif key == PROVIDER_KEY and value is None:
+            del stored[key]
+    return found
+
+
+def convert_settings(
+    stored: dict[str, Any], below: Mapping[str, Any] | None, source: str
+) -> dict[str, Any]:
+    """The web settings file's entries ``stored`` with their old voice keys converted
+    (``convert``) together with ``below``, the old keys of the file layers under it (``None``
+    when one of them sets a provider). A file that sets no provider gets the derived
+    ``voice.provider`` and ``voice.route`` in their place, so the file written back keeps the
+    choice. ``stored`` itself is returned when it holds nothing to convert."""
+    out = dict(stored)
+    found = take_old_settings(out)
+    if not found and out.keys() == stored.keys():
+        return stored
+    values, _ = convert(found, below, source, provider_set=PROVIDER_KEY in out)
+    out.update(values)
+    return out
+
+
+def derive(old: Mapping[str, Any]) -> tuple[str, str]:
+    """``(provider, route)`` the old keys ``old`` (every layer's, a higher one winning) amount
+    to: ``cloud`` through the old route only while the realtime route was on, sent the
+    utterance's audio and named a route; else ``local`` with no route. The old mode, turns and
+    audio gate do not count: a cloud route runs robot turns in its own mode."""
+    route = old.get(OLD_ROUTE)
+    if old.get(ENABLED) is True and old.get(INPUT) == AUDIO and isinstance(route, str) and route:
+        return CLOUD, route
+    return LOCAL, ""
+
+
+def convert(
+    found: dict[str, Any],
+    below: Mapping[str, Any] | None,
+    source: str,
+    *,
+    provider_set: bool,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Convert the old keys ``found`` in one file (``source``, named in the log lines). ``below``
+    holds the old keys of the layers below it together, ``None`` when one of them sets a
+    provider; ``provider_set`` says whether this file sets one. Returns the settings to write
+    into the file's layer (by dotted path) and the old keys for the layers above: this file's on
+    top of ``below``, or ``None`` when a provider is set here or below (the old keys are then
+    dropped, logged as ignored). Every key found is logged by name, never its value."""
+    found = dict(found)
+    out: dict[str, Any] = {}
+    if BACKEND in found:
+        backend = found.pop(BACKEND)
+        if isinstance(backend, str) and backend in OLD_BACKENDS:
+            out[BACKEND] = PIPER
+            log.warning("%s: setting %s %s", source, BACKEND, BACKEND_CONVERTED)
+        else:
+            log.warning("%s: setting %s %s", source, BACKEND, BACKEND_DROPPED)
+    if provider_set or below is None:
+        for key in sorted(found):
+            log.warning("%s: setting %s %s", source, key, IGNORED)
+        return out, None
+    old = {**below, **found}
+    if not found:
+        return out, old
+    out[PROVIDER_KEY], out[ROUTE_KEY] = derive(old)
+    text_input = old.get(ENABLED) is True and old.get(INPUT) != AUDIO
+    for key in sorted(found):
+        if key != INPUT or not text_input:
+            log.warning("%s: setting %s %s", source, key, CONVERTED)
+    if text_input:
+        log.warning("%s: setting %s %s", source, INPUT, TEXT_INPUT)
+    return out, old
