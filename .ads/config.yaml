@@ -3,14 +3,15 @@ trunk: main
 checks:
   setup: 'python3 -m venv .venv && .venv/bin/pip install -e packages/roboemot-core[dev] -e packages/roboemot-reachymini pytest-xdist'
   timeout_seconds: 1800
-  test_runner: ".venv/bin/python -m pytest {paths}"
+  test_runner: ".venv/bin/pip install -qr packages/*-voice/requirements-test.txt && .venv/bin/pytest {paths}"
   test_paths: ["**/test_*.py", "**/*_test.py"]
   test_support_paths: ["**/conftest.py", "**/tests/fixtures/**"]
   by_risk:
-    trivial: [lint, test]
+    trivial: [lint, test, voice]
   commands:
     lint: ".venv/bin/ruff check . && .venv/bin/ruff format --check ."
     test: ".venv/bin/pip install -q pytest-rerunfailures && .venv/bin/python -m pytest -n 4 --reruns 2"
+    voice: ".venv/bin/pip install -qr packages/*-voice/requirements-test.txt && .venv/bin/pytest -q packages/roboemot-voice/tests"
 risk_rules:
   - paths: [
       "**/go.mod", "**/go.sum", "vendor/**", "**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock",
