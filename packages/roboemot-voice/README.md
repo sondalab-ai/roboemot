@@ -342,7 +342,8 @@ format, mood, misheard lines, stressed words, asking for facts, tool calls and t
 with warnings** or **does not fit**. It takes a few minutes and needs no GPU memory for the voice.
 
 **Tests:** `python -m unittest discover tests`, with the service's own Python. They use a stand-in model and voice, so they need
-neither a graphics card nor a model, and take a few seconds.
+neither a graphics card nor a model, and take a few seconds. `pip install -r requirements-test.txt` is enough for them. The CI job
+`voice-service` runs them on every pull request.
 
 ## Settings
 

@@ -1,0 +1,13 @@
+# What the tests need. No voice model: they use a stand-in. The pins are those of pyproject.toml
+# (tests/test_requirements.py compares them).
+fastapi==0.168.1
+httpx==0.29.0
+python-multipart==0.0.34
+av==19.1.0
+numpy
+soundfile
+websockets
+uvicorn
+cryptography
+pytest
+pytest-asyncio

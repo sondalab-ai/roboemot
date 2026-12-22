@@ -156,6 +156,20 @@ jobs:
         run: |
           ! grep -E "SKIPPED.*(missing|not in the model cache)" models-vision.log
 
+  # The voice service (`packages/roboemot-voice`) keeps its own tests, outside the root `pytest`.
+  # They use a stand-in model and voice, so no model package is installed.
+  voice-service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r packages/roboemot-voice/requirements-test.txt
+      - run: python -m unittest discover tests
+        working-directory: packages/roboemot-voice
+
   # Web UI behaviour tests (node:test + jsdom, dev-only, versions pinned by the lockfile); they load
   # the served page script unmodified. The vendored kit is not touched.
   webui-js:
