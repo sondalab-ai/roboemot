@@ -1,0 +1,34 @@
+id: CDR-0028
+type: chore
+title: 'Voice service step 4a: run the voice service''s tests in CI'
+intent: 'No CI job in `.github/workflows/ci.yml` runs the tests of `packages/roboemot-voice/tests`. Add `packages/roboemot-voice/requirements-test.txt` (fastapi, httpx, python-multipart and av pinned as in `packages/roboemot-voice/pyproject.toml`; numpy, soundfile, websockets, uvicorn, cryptography, pytest, pytest-asyncio unpinned; no kittenml, transformers or torch). Add `packages/roboemot-voice/tests/conftest.py` that puts `packages/roboemot-voice` and `packages/roboemot-voice/tests` first on `sys.path`, so `python -m pytest packages/roboemot-voice/tests` works from the repository root. Make `tests/test_launcher.py` (which now does `import roboemot` after editing `sys.path`) load `packages/roboemot-voice/roboemot.py` by file path, so it still gets that file when core''s `roboemot` package is installed or already imported. Add a test that compares the pins of `requirements-test.txt` with `pyproject.toml`. Add a CI job `voice-service` (Python 3.12, `timeout-minutes: 10`, installs only `requirements-test.txt`, runs `python -m unittest discover tests` in `packages/roboemot-voice`). Update the **Tests** paragraph of `packages/roboemot-voice/README.md` to name `requirements-test.txt` and the CI job. Nothing under `voice_service/` changes, nor the root `testpaths`, nor the other CI jobs.'
+rationale: The next steps (4b onward) change the service, so its 81 tests must run in CI first. The README Tests paragraph (line 344) only mentions unittest.
+scope:
+  - packages/roboemot-voice/requirements-test.txt
+  - packages/roboemot-voice/tests/conftest.py
+  - packages/roboemot-voice/tests/test_launcher.py
+  - packages/roboemot-voice/tests/test_requirements.py
+  - packages/roboemot-voice/README.md
+  - .github/workflows/ci.yml
+constraints:
+  - No change under `packages/roboemot-voice/voice_service/`.
+  - No change to the root `testpaths` or to other CI jobs.
+  - No behavior change of the service or the robot.
+acceptance_criteria:
+  - '`python -m unittest discover tests` in `packages/roboemot-voice` still runs the same 81 service tests and they pass.'
+  - '`python -m pytest packages/roboemot-voice/tests` from the repository root collects and passes the same tests.'
+  - '`requirements-test.txt` pins fastapi, httpx, python-multipart and av to the same versions as `pyproject.toml`, lists numpy, soundfile, websockets, uvicorn, cryptography, pytest and pytest-asyncio without a pin, and lists none of kittenml, transformers, torch.'
+  - A check fails when a pin in `requirements-test.txt` differs from the matching pin in `pyproject.toml`.
+  - '`test_launcher.py` uses the module from `packages/roboemot-voice/roboemot.py`, also when the `roboemot` package of core is installed in the same environment.'
+  - '`ci.yml` has a job `voice-service` on Python 3.12 with `timeout-minutes: 10`, whose only install is `requirements-test.txt` and whose test command is `python -m unittest discover tests` in `packages/roboemot-voice`; the other jobs are unchanged.'
+  - Root `pyproject.toml` `testpaths` are unchanged and the `voice_service` package files are unchanged.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#405
+side_effects:
+  - config
+rollback_plan: 'Revert the commit: remove requirements-test.txt, conftest.py, the pin test, the voice-service job, and restore the launcher test import and README paragraph.'
+author: assessor
+created_at: "2026-12-22T08:49:08.949Z"
