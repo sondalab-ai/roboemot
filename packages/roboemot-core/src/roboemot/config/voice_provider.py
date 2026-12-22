@@ -15,10 +15,12 @@ through that route; anything else gives ``local``. An input that is not set (it 
 text) counts as audio only while ``privacy.realtime_audio`` is off, so nothing can leave until
 the owner opts in. So an old robot that sent text never starts to send audio, whatever its
 opt-ins say. A ``voice.backend`` of ``none`` or ``kokoro`` becomes
-``piper``; an unknown one is dropped. Each key is logged by name, never its value. A file, or a
-layer below it, that sets a provider keeps it: the old keys are then dropped.
+``piper``; an unknown one is dropped. Each key is logged by name, never its value, at INFO (an
+older file is expected, not a fault). A file, or a layer below it, that sets a provider keeps
+it: the old keys are then dropped.
 
-Nothing here reads or writes a file, sets a ``privacy.*`` key or raises on a bad value.
+Nothing here reads or writes a file, sets a ``privacy.*`` key or raises on a bad value: the
+files keep their old keys, so a revert of this step still finds them.
 """
 
 from __future__ import annotations
@@ -306,12 +308,12 @@ def convert(
         backend = found.pop(BACKEND)
         if isinstance(backend, str) and backend in OLD_BACKENDS:
             out[BACKEND] = PIPER
-            log.warning("%s: setting %s %s", source, BACKEND, BACKEND_CONVERTED)
+            log.info("%s: setting %s %s", source, BACKEND, BACKEND_CONVERTED)
         else:
-            log.warning("%s: setting %s %s", source, BACKEND, BACKEND_DROPPED)
+            log.info("%s: setting %s %s", source, BACKEND, BACKEND_DROPPED)
     if provider_set or below is None:
         for key in sorted(found):
-            log.warning("%s: setting %s %s", source, key, IGNORED)
+            log.info("%s: setting %s %s", source, key, IGNORED)
         return out, None
     old = {**below, **found}
     if not found:
@@ -320,7 +322,7 @@ def convert(
     text_input = old.get(ENABLED) is True and not _sends_audio(old, audio_opt_in)
     for key in sorted(found):
         if key != INPUT or not text_input:
-            log.warning("%s: setting %s %s", source, key, CONVERTED)
+            log.info("%s: setting %s %s", source, key, CONVERTED)
     if text_input:
-        log.warning("%s: setting %s %s", source, INPUT, TEXT_INPUT)
+        log.info("%s: setting %s %s", source, INPUT, TEXT_INPUT)
     return out, old

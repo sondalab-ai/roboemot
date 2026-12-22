@@ -74,6 +74,7 @@ from roboemot.config.voice_provider import (
     PROVIDER_KEY,
     ROUTE_KEY,
     convert_settings,
+    take_old_settings,
 )
 from roboemot.llm.pseudonyms import this_machine
 from roboemot.redact import REDACTED, secret_shaped
@@ -496,6 +497,12 @@ class SettingsEditor:
             self._plugin = load_settings_plugin(manifest.robot.id)
         self._file = OverridesFile(store) if store else None
         self._overrides: dict[str, Any] = {}
+        # The file's old voice keys as they were read: never applied (``restore`` converts them),
+        # written back as they are, so the file changes only where the owner changed something.
+        self._carried: dict[str, Any] = {}
+        # The values the conversion of those keys gave (file key -> value): applied, but not
+        # written to the file until a change writes the key itself.
+        self._derived: dict[str, Any] = {}
         # file key of a moved route base_url -> acknowledged origin and key fingerprint
         self._acks: dict[str, dict[str, str]] = {}
         # route name -> key bound from the web (``none`` or ``${secret:name}``), SPEC 8 Secrets
@@ -762,14 +769,19 @@ class SettingsEditor:
         return checked
 
     def _only_derived(self, one: _Checked, tree: dict[str, Any]) -> bool:
-        """Whether ``one`` is ``voice.provider`` or ``voice.route`` and no layer of ``tree`` (the
-        merged tree) holds its value: the effective value is only the schema default. The value
+        """Whether ``one`` is ``voice.provider`` or ``voice.route`` and its value is not one the
+        owner set: no layer of ``tree`` (the merged tree) holds it (only the schema default), or
+        only the conversion of old voice keys gave it (the web settings file's, ``_derived``, or
+        the file layers' when no file layer sets a provider, ``ConfigStack.voice_old``). The value
         then counts as a change, so a voice switch saves the choice itself and not only what
         differs from the defaults."""
         if one.path not in (PROVIDER_KEY, ROUTE_KEY):
             return False
+        converted_below = bool(getattr(self.stack, "voice_old", None))
         return (
-            get_path(tree, one.path) != one.clean
+            one.path in self._derived
+            or (converted_below and one.path not in self._overrides)
+            or get_path(tree, one.path) != one.clean
             or self.stack.source_of(one.path, tree) == "schema"
         )
 
@@ -1076,6 +1088,7 @@ class SettingsEditor:
             before = self._failures()
             changed = self.stack.clear(path, source=source, admin=True, refuse=REFUSED_CHECKS)
             stale = self._overrides.pop(key, None) is not None
+            self._derived.pop(key, None)
             self._acks.pop(key, None)
             result = {
                 "path": path,
@@ -1096,7 +1109,9 @@ class SettingsEditor:
         refused by a guardrail or for a language that is gone is dropped; warnings name the path
         only. If the batch is refused as a whole, the entries are tried one by one. The file is
         rewritten without dropped entries. Old voice keys are converted first, together with the
-        file layers' (``_converted_voice``), and the file is rewritten with the result.
+        file layers' (``_converted_voice``): the result is applied, but the file is not rewritten
+        for it. The old keys stay in the file as they are (``_carried``) and the values they gave
+        are written only once a change writes them (``_derived``).
         """
         if self._file is None:
             return
@@ -1106,8 +1121,9 @@ class SettingsEditor:
             log.warning("web UI settings file ignored: %s", exc)
             return
         converted = self._converted_voice(stored)
+        self._carried = take_old_settings(dict(stored)) if converted is not stored else {}
+        self._derived = {k: v for k, v in converted.items() if k not in stored or stored[k] != v}
         migrated, stripped = _migrated(converted, str(self._file.path))
-        stripped = stripped or converted != stored
         with self._lock:
             # a tab-owned field was written by its own tab after its checks: it is restored too
             tree, rows = self.stack.merged_tree(), without_choices(self._owned_rows())
@@ -1129,9 +1145,11 @@ class SettingsEditor:
                 except (ValidationError, SettingNotAllowed, GuardrailError):
                     log.warning("web UI setting %s dropped: no longer acceptable", _shown(key))
             self._overrides, self._acks = self._commit_batch(cleaned, acks)
+            # a derived value refused here is not kept
+            self._derived = {k: v for k, v in self._derived.items() if k in self._overrides}
             self._warn_local_routes()
             self._restore_keys(keys, acks)
-            if stripped or set(self._overrides) != set(stored) or self._keys != keys:
+            if stripped or set(self._file_entries()) != set(stored) or self._keys != keys:
                 self._persist()
 
     def _converted_voice(self, stored: dict[str, Any]) -> dict[str, Any]:
@@ -1392,7 +1410,9 @@ class SettingsEditor:
 
     def _remember(self, key: str, value: Any) -> None:
         """Keep a runtime edit for the next start; inside an entry added at runtime it joins the
-        entry's own value."""
+        entry's own value. A value the old voice keys' conversion gave is the owner's from now
+        on: the file gets it."""
+        self._derived.pop(key, None)
         parent = self._added_parent(key)
         if parent is None:
             self._overrides[key] = value
@@ -1442,11 +1462,17 @@ class SettingsEditor:
         result["applied"] = self._failures() == before
         return result
 
+    def _file_entries(self) -> dict[str, Any]:
+        """The entries the file holds: the old voice keys as they were read (``_carried``), then
+        the runtime edits less the values only their conversion gave (``_derived``)."""
+        kept = {k: v for k, v in self._overrides.items() if k not in self._derived}
+        return {**self._carried, **kept}
+
     def _persist(self) -> bool:
         if self._file is None:
             return True
         try:
-            self._file.save(self._overrides, self._acks, self._keys)
+            self._file.save(self._file_entries(), self._acks, self._keys)
         except OSError as exc:
             log.warning("web UI settings not saved (%s)", type(exc).__name__)
             return False
