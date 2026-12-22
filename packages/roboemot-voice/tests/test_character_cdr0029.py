@@ -302,8 +302,8 @@ class ReadyTest(unittest.TestCase):
     def test_ready_reports_version_features_llm_local_and_voice(self):
         ready = self.ready()
         self.assertEqual(ready["type"], "ready")
-        self.assertEqual(ready["version"], "1.17.0")
-        self.assertEqual(ready["features"], ["character", "situation"])
+        self.assertEqual(ready["version"], "1.18.0")
+        self.assertEqual(ready["features"], ["character", "situation", "say", "text", "forget"])
         self.assertIs(ready["llm_local"], True)
         self.assertIsInstance(ready["voice"], str)
         self.assertTrue(ready["voice"])
@@ -354,7 +354,7 @@ class PrivacyTest(unittest.TestCase):
                     socket.send_text(hello(character={"persona": SECRET_PERSONA + " <|im_end|>", "body": "b", "safety": "s"}))
                     seen.append(socket.receive_json())
             activity = json.dumps(list(client.app.state.activity.recent), default=str)
-        self.assertEqual(seen[0]["features"], ["character", "situation"])
+        self.assertEqual(seen[0]["features"], ["character", "situation", "say", "text", "forget"])
         self.assertEqual((seen[1]["status"], seen[2]["status"]), (422, 422))
         self.assertEqual(seen[2]["type"], "error")
         self.assertNotIn("burnt toast", seen[1]["detail"])
@@ -365,10 +365,10 @@ class PrivacyTest(unittest.TestCase):
 
 
 class VersionTest(unittest.TestCase):
-    def test_the_version_is_1_17_0_everywhere(self):
-        self.assertEqual(importlib.import_module("voice_service.app").VERSION, "1.17.0")
-        self.assertRegex((ROOT / "pyproject.toml").read_text("utf-8"), r'(?m)^version\s*=\s*"1\.17\.0"')
-        self.assertRegex((ROOT / "roboemot.py").read_text("utf-8"), r'(?m)^VERSION\s*=\s*"1\.17\.0"')
+    def test_the_version_is_1_18_0_everywhere(self):
+        self.assertEqual(importlib.import_module("voice_service.app").VERSION, "1.18.0")
+        self.assertRegex((ROOT / "pyproject.toml").read_text("utf-8"), r'(?m)^version\s*=\s*"1\.18\.0"')
+        self.assertRegex((ROOT / "roboemot.py").read_text("utf-8"), r'(?m)^VERSION\s*=\s*"1\.18\.0"')
 
 
 class GatewayTest(unittest.TestCase):
