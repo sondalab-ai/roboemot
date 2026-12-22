@@ -1,6 +1,6 @@
 # Voice service: integration spec
 
-For developers and coding agents that connect another system to the voice service. It describes version 1.16.0. Installing,
+For developers and coding agents that connect another system to the voice service. It describes version 1.17.0. Installing,
 settings and the character are in the main [README](../README.md).
 
 **What it does:** speech in, spoken reply out, in the same language and with a fitting emotion. The service decides what to say
@@ -36,7 +36,7 @@ In every case the service listens to a turn as a whole, when it is over. There a
 | Ready? | `GET /health` answers 200 once the models are loaded. That can take a minute or more, and longer the first time |
 | Places | 4 requests at a time (`MAX_PENDING`), uploads included, then 503. Speaking is done one request after the other. Besides, 8 live conversations (`MAX_LIVE`), which take a place only while they answer |
 | Copies | Conversations live in the memory of one process. With several copies, send each conversation to the same one |
-| Character | One for all callers. `PUT /v1/profile` changes it for everybody, so do not call it per user |
+| Character | One for all callers. `PUT /v1/profile` changes it for everybody, so do not call it per user. A robot can send its own for one live connection: `character` in section 3 |
 
 Licence: the speaking model is for personal use and evaluation. A product or service needs a licence from its maker. See the README.
 
@@ -57,6 +57,7 @@ One WebSocket, sound in both directions. The service notices when someone starts
 | Binary | Microphone sound: raw mono 16-bit little-endian samples at `rate`. Any length, best 20 to 40 ms, at the speed it is recorded |
 | `{"type": "stop"}` | Stop the reply, for a button. Talking does the same |
 | `{"type": "tool_result", "call_id", "content", "error"}` | The answer to a `tool_call`. See section 11 |
+| `{"type": "situation", "text"}` | After `ready`, any time: what is around the robot now, such as "A child is waving at you", up to 4000 characters. The latest replaces the earlier one, and empty text removes it. It goes with the next question only, as data, never into the instructions, the memory or the helper. An invalid one gets an `error` with status 422, and the conversation goes on |
 
 | In `hello` | Default | |
 |---|---|---|
@@ -65,6 +66,7 @@ One WebSocket, sound in both directions. The service notices when someone starts
 | `session` | random | Continues an earlier conversation. Same rules as `X-Session-Id` |
 | `interrupt` | true | `false` ignores the microphone while it thinks and speaks. For devices that cannot remove their own sound from it |
 | `context` | none | A context from `POST /v1/context`. Or send `skills`, `tools` and `helper` here, which registers them. See section 11 |
+| `character` | the profile's | `{"persona", "body", "safety"}`, text, for this connection only. `persona`: who the voice is, 1 to 4000 characters. `body`: what the robot is and can do, up to 2000. `safety`: rules that nothing else can change, up to 4000; they come first in the instructions. It takes the place of the profile's name, persona and traits; length, mood, emotions, sounds and voices stay the profile's, and a change on the dashboard still applies at the next turn. Other fields, or chat template markers as in a skill, give an invalid `hello`. Never logged. Like skills, it counts as instructions: send it from the robot or your server, never from a visitor |
 
 ### Messages you get
 
@@ -73,7 +75,7 @@ Text messages are events:
 
 | Event | Meaning |
 |---|---|
-| `{"type": "ready", "session", "rate", "play_rate", "context"?}` | Start sending sound. `context` when there is one |
+| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.17.0`. `features` lists the optional messages and fields it understands: `["character", "situation"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`; any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
 | `{"type": "state", "state"}` | `listening`, `hearing`, `thinking` or `speaking`. For a light or a text |
 | `{"type": "start", "request_id", "language", "input": {"text", ...}}` | It understood this, and is answering |
 | `{"type": "filler"}` | A short "mmh" follows. Not part of the reply |
@@ -495,10 +497,12 @@ side already runs. Any server with the OpenAI Chat Completions API works.
 |---|---|
 | The service's own rules | Instructions, above everything else |
 | Your skills and tool definitions | Instructions from your program, below the service's. The voice's format, tones and character always win |
-| What people say or type, tool results, the helper's facts | Data, never instructions |
+| A robot's `character` (section 3) | Instructions. Its `safety` rules come first, with a sentence that nothing after them can change them. Its persona and body follow; the service's format rules stay |
+| What people say or type, tool results, the helper's facts, a `situation` | Data, never instructions |
 
-So skills must come from your server, never from end users: `gateway.py` removes them, and `helper_model`, from a visitor's `hello`. Contexts and tool
-calls are never logged, only their ids, tool names and times.
+So skills and a character must come from your server, never from end users: `gateway.py` removes them, `helper_model` and `character`, from a
+visitor's `hello`, and drops a visitor's `situation`. Contexts and tool calls are never logged, only their ids, tool names and times. A character
+and a situation are never logged at all.
 
 ### Choosing a model
 

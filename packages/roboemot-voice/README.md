@@ -158,7 +158,8 @@ run their startup code, so the models would never load.
 ## API
 
 For a conversation that people can interrupt, use the WebSocket `/v1/live`: send the microphone, play what comes back, and the
-service does the rest. See the [spec](integration/SPEC.md#3-a-live-conversation-ws-v1live). Everything below is for single requests.
+service does the rest. A robot can also send its own character (persona, body and safety rules) in the `hello`, and what is around it
+as a `situation`. See the [spec](integration/SPEC.md#3-a-live-conversation-ws-v1live). Everything below is for single requests.
 
 ### `POST /v1/converse`
 

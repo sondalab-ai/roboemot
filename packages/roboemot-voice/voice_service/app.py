@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import ipaddress
 import json
 import logging
 import mimetypes
@@ -26,7 +27,7 @@ from . import audio, builtins
 from .activity import Activity
 from .brain import EMOTIONS, SOUNDS, Brain, BrainError, Passages, Reply, build_prompt, clock, remember
 from .config import Settings
-from .context import Contexts, Registration
+from .context import Character, Contexts, Registration
 from .health import Health
 from .helper import ASK, Calls, Helper, Tools, instructions
 from .live import Conversation, Refused
@@ -52,7 +53,10 @@ HUM_AFTER, HUM_AGAIN_AFTER = 0.7, 4
 LOOKUP_HUMS = 2     # thinking sounds at most while a helper finds the facts, or 1 after a spoken reaction
 HUM = object()      # where one of them may go
 LIGHT = {"neutral", "calm", "happy", "curious", "interested", "excited", "surprised"}  # moods that bear a "let me see"
-VERSION = "1.16.0"
+VERSION = "1.17.0"
+FEATURES = ["character", "situation"]  # what /v1/live understands beyond sound, stop and tool_result
+MAX_SITUATION = 4000
+BAD_SITUATION = f"Send a situation as {{\"type\": \"situation\", \"text\"}}, with at most {MAX_SITUATION} characters."
 DASHBOARD = Path(__file__).with_name("dashboard")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 HEARD = {"alias": "X-Heard", "ge": 0, "description": "How many passages of the last reply were heard, if not all."}
@@ -125,6 +129,8 @@ class Hello(BaseModel):
     tools: list | None = None
     helper: Literal["service", "client"] | None = None
     helper_model: dict | None = None
+    # Who the voice is on this connection, in place of the profile's name, persona and traits
+    character: Character | None = None
 
 
 class ToolResult(BaseModel):
@@ -165,6 +171,21 @@ def is_loopback(host: str) -> bool:
         return urlsplit(f"//{host}").hostname in LOOPBACK
     except ValueError:
         return False
+
+
+def is_local_url(url: str) -> bool:
+    """Whether a URL's host is this computer or the local network, by its name or address alone: no DNS lookup."""
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    if host == "localhost" or host.endswith(".local"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False  # any other name could be anywhere
+    return address.is_loopback or address.is_private or address.is_link_local
 
 
 def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper_factory=Helper) -> FastAPI:
@@ -254,6 +275,18 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         app.state.activity.send({"type": "programs", **programs()})
         return context
 
+    def llm_local(context) -> bool:
+        """Whether every language model a connection uses runs on this computer or the local network."""
+        urls = [s.llm_url, *([s.info_llm_url] if s.info_llm_url else [])]
+        if context and context.r.helper_model:
+            urls.append(context.r.helper_model.url)
+        return all(is_local_url(url) for url in urls)
+
+    def voice_of(profile, language: str | None) -> str:
+        """The voice a connection speaks with: of its language, or of English when that is not fixed."""
+        name = profile.voices.get(language or "English", "")
+        return f"{name} (human)" if name and profile.samples == "human" and s.tts_engine == "higgs" else name
+
     def known_language(language: str) -> str:
         language = language.strip().capitalize()
         if language not in s.voices:
@@ -308,7 +341,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             # What people say is private, so transcripts are never logged.
             log.info("request=%s kind=%s status=%s times=%s", job.id, kind, job.status, job.times)
 
-    async def think(job, question: str, session, profile, written, eager: bool, menu: str = "", find_out=None):
+    async def think(job, question: str, session, profile, written, eager: bool, menu: str = "", find_out=None, character=None):
         """The model's passages. It keeps writing while earlier ones are being spoken.
 
         Also yields the events of a lookup, as dicts, and HUM where a thinking sound may fill the wait for the facts."""
@@ -319,7 +352,8 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             mark(job, "think", True)
             node = "think"  # or "lookup", while layer 2 finds the facts
             try:
-                async with aclosing(app.state.brain.passages(question, session, profile, written, eager, menu, find_out)) as made:
+                async with aclosing(app.state.brain.passages(question, session, profile, written, eager, menu, find_out,
+                                                                   character=character)) as made:
                     async for reply in made:
                         if isinstance(reply, dict) and reply["type"] in ("looking_up", "found"):
                             mark(job, node, False)
@@ -573,9 +607,9 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         app.state.chores.add(task)  # or it could be thrown away before it is done
         task.add_done_callback(app.state.chores.discard)
 
-    def warm(session, profile, menu: str = ""):
+    def warm(session, profile, menu: str = "", character=None):
         if profile.quick:
-            chore(app.state.brain.warm(session, profile, menu))
+            chore(app.state.brain.warm(session, profile, menu, character))
 
     def add_to_last(session, said: dict, heard: int | None) -> dict:
         """What was said, seen together with how the last reply ended."""
@@ -622,13 +656,18 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         return hum
 
     async def answer(job, session, said: dict, language: str, profile, live: bool, written, context=None, events: bool = False,
-                     owner: str | None = None, cancelled=None):
-        """Think of a reply and speak it. Run it while holding the session's lock."""
-        question = app.state.brain.question(said["text"], said["emotions"] + said["delivery"], language, said.pop("cut_off", False))
+                     owner: str | None = None, cancelled=None, character=None, situation: str | None = None):
+        """Think of a reply and speak it. Run it while holding the session's lock.
+
+        `character` and `situation` come from a live connection. The situation goes only into this question: never into
+        the instructions, the memory (see remember) or the helper."""
+        question = app.state.brain.question(said["text"], said["emotions"] + said["delivery"], language, said.pop("cut_off", False),
+                                            situation=situation)
         menu, find_out = lookup_for(job, context, session, said, language, events, owner, cancelled)
         spoken, lines = [], []
         try:
-            async with aclosing(speak_all(job, think(job, question, session, profile, written, live and profile.quick, menu, find_out),
+            async with aclosing(speak_all(job, think(job, question, session, profile, written, live and profile.quick, menu, find_out,
+                                                     character),
                                           language, profile, live, lookup_hum(session, language, profile) if live else None)) as made:
                 async for step in made:
                     if isinstance(step, tuple):
@@ -644,7 +683,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             if spoken:
                 session.turns.append(remember(question, lines, session.note))  # see Session.heard for what was made but not heard
                 session.parts = [reply.markup for reply in spoken]
-                warm(session, profile, menu)
+                warm(session, profile, menu, character)
 
     async def talk(job, live: bool, samples, language: str | None, session, heard_before: int | None, profile, written, left,
                    **lookup):
@@ -803,6 +842,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 return await socket.close(1008)
             session_id = hello.session or secrets.token_urlsafe(24)
             spoken = language
+            situation = None  # the latest one the robot sent, for the next question only
             owner = "live:" + secrets.token_urlsafe(12)  # tool results on this connection belong to its calls only
 
             async def tell(event: dict):
@@ -837,12 +877,14 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             async def reply(samples, heard_before):
                 nonlocal spoken
                 profile, session = app.state.profiles.current, app.state.memory.open(session_id)
+                around = situation  # as it is when the turn ends
                 if heard_before is None:
                     heard_before = session.left  # they were here before
 
                 async def work(job, live):
                     async with aclosing(talk(job, live, await to_hear(samples), language, session, heard_before, profile, None, None,
-                                             context=context, events=True, owner=owner, cancelled=cancelled)) as steps:
+                                             context=context, events=True, owner=owner, cancelled=cancelled,
+                                             character=hello.character, situation=around)) as steps:
                         async for step in steps:
                             yield step
 
@@ -873,7 +915,9 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
 
             conversation = Conversation(hello.rate, hello.play_rate, s.max_audio_seconds - 1, hello.interrupt, tell, send, text_of, reply)
             await tell({"type": "ready", "session": session_id, "rate": hello.rate, "play_rate": hello.play_rate,
-                        **({"context": context.id} if context and context is not app.state.contexts.default else {})})
+                        **({"context": context.id} if context and context is not app.state.contexts.default else {}),
+                        "version": VERSION, "features": FEATURES, "llm_local": llm_local(context),
+                        "voice": voice_of(app.state.profiles.current, language)})
             while (message := await socket.receive())["type"] != "websocket.disconnect":
                 if piece := message.get("bytes"):
                     await conversation.feed(piece)
@@ -885,12 +929,19 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                         order, kind = None, None
                     if kind == "stop":
                         await conversation.stop_reply()
+                    elif kind == "situation":
+                        text = order.get("text")
+                        if not isinstance(text, str) or len(text) > MAX_SITUATION:
+                            await tell({"type": "error", "status": 422, "detail": BAD_SITUATION})  # never with the text
+                        else:
+                            situation = text if text.strip() else None
                     elif kind == "tool_result":
                         if not app.state.calls.resolve(owner, str(order.get("call_id")), order.get("content", ""), bool(order.get("error"))):
                             await tell({"type": "error", "status": 404, "detail": "No tool call waits for that id."})
                     else:
                         await tell({"type": "error", "status": 422,
-                                    "detail": "Unknown message. Send sound, {\"type\": \"stop\"} or {\"type\": \"tool_result\"}."})
+                                    "detail": "Unknown message. Send sound, {\"type\": \"stop\"}, {\"type\": \"tool_result\"} "
+                                              "or {\"type\": \"situation\"}."})
         except WebSocketDisconnect:
             pass
         finally:
