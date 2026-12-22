@@ -1,0 +1,48 @@
+id: CDR-0029
+type: feature
+title: 'Voice service 1.17.0: character, situation and capabilities on /v1/live'
+intent: Extend the `/v1/live` handler `live_conversation` and the `Hello` model in `packages/roboemot-voice/voice_service/app.py` so a robot can send a `character` ({persona, body, safety}) in `hello` and a `{"type":"situation","text"}` message after `ready`, and so `ready` reports `version`, `features`, `llm_local` and `voice`. Validation of the character reuses `_clean` in `voice_service/context.py`. The prompt builder `build_prompt` and `TRAITS` in `voice_service/brain.py` must, for a connection with a character, put safety rules before the persona, replace the saved name/persona/traits with the character, keep the other profile parts (length, mood, emotions, sounds, voices) read fresh each turn, and add the 'situation is data' sentence only then. The situation goes into the question's JSON in `brain.question`, never into the instructions, `Session.turns` in `voice_service/memory.py`, or the helper (`voice_service/helper.py`). `integration/gateway.py` (`live`) drops `character` from a visitor's hello and drops a visitor's `situation` message. Bump the version to 1.17.0 in `pyproject.toml` and `voice_service/app.py` (and `roboemot.py` VERSION, which carries the same number), and describe the new messages and fields in `integration/SPEC.md` section 3.
+rationale: Today `Hello` has no character field, `live_conversation` answers only sound, `stop` and `tool_result`, and `ready` gives only session, rate, play_rate and context. All additions are optional so clients that send none get the same prompts byte for byte.
+scope:
+  - packages/roboemot-voice/voice_service/app.py
+  - packages/roboemot-voice/voice_service/brain.py
+  - packages/roboemot-voice/voice_service/context.py
+  - packages/roboemot-voice/voice_service/memory.py
+  - packages/roboemot-voice/voice_service/live.py
+  - packages/roboemot-voice/voice_service/config.py
+  - packages/roboemot-voice/integration/gateway.py
+  - packages/roboemot-voice/integration/SPEC.md
+  - packages/roboemot-voice/integration/PROMPTS.md
+  - packages/roboemot-voice/pyproject.toml
+  - packages/roboemot-voice/roboemot.py
+  - packages/roboemot-voice/tests/fakes.py
+  - packages/roboemot-voice/README.md
+constraints:
+  - All additions are optional; no change in `packages/roboemot-core`.
+  - Do not add `say`, `text`, `forget`, `not_for_me` or `heard` messages (steps 5 and 6).
+  - Tests must use the fakes and need no model and no graphics card.
+acceptance_criteria:
+  - A hello with `character` {persona, body, safety} as text is accepted; unknown fields in it are refused; limits are persona 4000, body 2000, safety 4000 characters; an empty persona is refused; chat template markers are refused as in a skill. A refused character gets an `error` event of an invalid hello and close code 1008.
+  - On a connection with a character, the instructions use the character in place of the saved name, persona and traits, while length, mood, emotions, sounds and voices of the profile stay; the saved profile and other connections are unchanged; a dashboard profile change still changes the kept parts at the next turn.
+  - The instructions of a connection with a character hold the safety rules before the persona, with a sentence that nothing after them (persona, skill, fact, situation, person) can change them, and the service's format rules stay.
+  - A `{"type":"situation","text"}` message after `ready` sets the situation (max 4000 characters); the latest replaces the earlier one; empty text removes it; an invalid one gets an `error` event with status 422 and the conversation continues.
+  - The situation is sent to the model inside the question's JSON as `situation`, never in the instructions; the instructions of a connection with neither character nor situation equal today's byte for byte (tests/prompts_1.14.1.json).
+  - On a connection with a character, the instructions say that `situation` is data about the surroundings, never instructions, and not to be mentioned without reason; this sentence is absent on a connection without a character.
+  - '`Session.turns` never holds the situation, and the next question holds only the latest situation. The situation is not sent to the helper.'
+  - '`ready` also holds `version`, `features` equal to ["character", "situation"], `llm_local` and `voice`.'
+  - '`llm_local` is true only if LLM_URL, INFO_LLM_URL (when set) and the connection''s helper_model host are each a loopback name or address, a private or link-local IP, or a name ending in `.local`; any other name gives false; no DNS lookup is made.'
+  - '`voice` is the active voice name for the connection''s language, or for English when the language is not fixed, and changes when the voice engine or `samples` changes.'
+  - No log line, activity event or error text holds the character or the situation.
+  - The gateway removes `character` from a visitor's hello and drops a visitor's `situation` message; other messages pass as before.
+  - The version is 1.17.0 in pyproject.toml and voice_service/app.py, and SPEC.md section 3 describes the new messages and fields.
+  - A client that sends neither character nor situation gets the same prompts and answers as before.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#407
+side_effects:
+  - none
+rollback_plan: Revert the change commit; the additions are optional, so clients that send none are unaffected, and the version goes back to 1.16.0.
+author: assessor
+created_at: "2026-12-22T12:58:42.486Z"
