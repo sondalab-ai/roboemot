@@ -53,10 +53,15 @@ HUM_AFTER, HUM_AGAIN_AFTER = 0.7, 4
 LOOKUP_HUMS = 2     # thinking sounds at most while a helper finds the facts, or 1 after a spoken reaction
 HUM = object()      # where one of them may go
 LIGHT = {"neutral", "calm", "happy", "curious", "interested", "excited", "surprised"}  # moods that bear a "let me see"
-VERSION = "1.17.0"
-FEATURES = ["character", "situation"]  # what /v1/live understands beyond sound, stop and tool_result
+VERSION = "1.18.0"
+FEATURES = ["character", "situation", "say", "text", "forget"]  # what /v1/live understands beyond sound, stop and tool_result
 MAX_SITUATION = 4000
 BAD_SITUATION = f"Send a situation as {{\"type\": \"situation\", \"text\"}}, with at most {MAX_SITUATION} characters."
+# Never with the text itself: what is said is private
+BAD_TEXT = f"Send a text as {{\"type\": \"text\", \"text\", \"language\"}}, with 1 to {MAX_QUESTION_CHARS} characters."
+BAD_SAY = f"Send a say as {{\"type\": \"say\", \"text\", \"language\", \"emotion\"}}, with 1 to {MAX_LINE_CHARS} characters."
+NO_LANGUAGE = "Name the language, here or in the hello."
+TOO_MANY_WAIT = "Too many texts and says wait for their turn. Send it again later."
 DASHBOARD = Path(__file__).with_name("dashboard")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 HEARD = {"alias": "X-Heard", "ge": 0, "description": "How many passages of the last reply were heard, if not all."}
@@ -842,7 +847,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 return await socket.close(1008)
             session_id = hello.session or secrets.token_urlsafe(24)
             spoken = language
-            situation = None  # the latest one the robot sent, for the next question only
+            situation = None  # the latest one the robot sent: it goes with every question until replaced or removed
             owner = "live:" + secrets.token_urlsafe(12)  # tool results on this connection belong to its calls only
 
             async def tell(event: dict):
@@ -874,29 +879,19 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 except Exception as exc:
                     raise refused(exc) from exc
 
-            async def reply(samples, heard_before):
+            def out(voice):
+                return audio.resample(voice, app.state.speech.rate, hello.play_rate)
+
+            async def events_of(work, kind: str | None = None):
+                """The events of `work(job, live)` for the conversation. `kind` is "text" or "say", and None for speech."""
                 nonlocal spoken
-                profile, session = app.state.profiles.current, app.state.memory.open(session_id)
-                around = situation  # as it is when the turn ends
-                if heard_before is None:
-                    heard_before = session.left  # they were here before
-
-                async def work(job, live):
-                    async with aclosing(talk(job, live, await to_hear(samples), language, session, heard_before, profile, None, None,
-                                             context=context, events=True, owner=owner, cancelled=cancelled,
-                                             character=hello.character, situation=around)) as steps:
-                        async for step in steps:
-                            yield step
-
-                def out(voice):
-                    return audio.resample(voice, app.state.speech.rate, hello.play_rate)
-
                 try:
                     async with aclosing(stages("live", work, True)) as running:
                         job, first = await anext(running)
-                        spoken = first["language"]
-                        yield opening(job, first)
-                        async with aclosing(fill_silence(running, job, first["thinking"])) as events:
+                        if kind is None:
+                            spoken = first["language"]
+                        yield {**opening(job, first), **({"kind": kind} if kind else {})}
+                        async with aclosing(fill_silence(running, job, first.get("thinking"))) as events:
                             async for event in events:
                                 if isinstance(event, np.ndarray):
                                     yield {"type": "filler", "sound_samples": out(event)}
@@ -912,6 +907,92 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                                            "sound_samples": out(voice)}
                 except Exception as exc:
                     raise refused(exc) from exc
+
+            async def reply(samples, heard_before):
+                profile, session = app.state.profiles.current, app.state.memory.open(session_id)
+                around = situation  # as it is when the turn ends
+                if heard_before is None:
+                    heard_before = session.left  # they were here before
+
+                async def work(job, live):
+                    async with aclosing(talk(job, live, await to_hear(samples), language, session, heard_before, profile, None, None,
+                                             context=context, events=True, owner=owner, cancelled=cancelled,
+                                             character=hello.character, situation=around)) as steps:
+                        async for step in steps:
+                            yield step
+
+                async with aclosing(events_of(work)) as events:
+                    async for event in events:
+                        yield event
+
+            def language_of(order) -> str:
+                given = order.get("language")
+                if given is None:
+                    if language is None:
+                        raise HTTPException(422, NO_LANGUAGE)
+                    return language
+                if not isinstance(given, str):
+                    raise HTTPException(422, NO_LANGUAGE)
+                return known_language(given)
+
+            def text_reply(order):
+                """What answers a text, as POST /v1/reply does. Raises HTTPException 422 for a wrong one."""
+                text = order.get("text")
+                if not isinstance(text, str) or not text or len(text) > MAX_QUESTION_CHARS:
+                    raise HTTPException(422, BAD_TEXT)
+                given = language_of(order)
+
+                async def make(heard_before):
+                    profile, session = app.state.profiles.current, app.state.memory.open(session_id)
+                    around = situation  # as it is when its turn comes
+                    if heard_before is None:
+                        heard_before = session.left
+
+                    async def work(job, live):
+                        async with session.lock:
+                            job.lap("wait")
+                            said = add_to_last(session, {"text": text, "emotions": [], "delivery": [], "sounds": []}, heard_before)
+                            yield {"language": given, "input": said, "thinking": thinking(session, said, given, profile)}
+                            async with aclosing(answer(job, session, said, given, profile, live, None, context, True, owner=owner,
+                                                       cancelled=cancelled, character=hello.character, situation=around)) as steps:
+                                async for step in steps:
+                                    yield step
+
+                    async with aclosing(events_of(work, "text")) as events:
+                        async for event in events:
+                            yield event
+                return make
+
+            def say_reply(order):
+                """What speaks a say, as POST /v1/say does: no language model, nothing remembered."""
+                text, emotion = order.get("text"), order.get("emotion", "mundane")
+                if not isinstance(text, str) or not text or len(text) > MAX_LINE_CHARS:
+                    raise HTTPException(422, BAD_SAY)
+                if not isinstance(emotion, str) or emotion not in EMOTIONS:
+                    raise HTTPException(422, f"Unknown emotion. Use one of: {', '.join(EMOTIONS)}.")
+                given = language_of(order)
+                reader = Passages(emotion=emotion)
+                replies = [found for row in text.splitlines() for found in reader.read(row)]
+                if not replies:
+                    raise HTTPException(422, "There is nothing to say.")
+
+                async def make(heard_before):
+                    profile = app.state.profiles.current
+
+                    async def lines():
+                        for line in replies:
+                            yield line
+
+                    async def work(job, live):
+                        yield {"language": given, "input": None}
+                        async with aclosing(speak_all(job, lines(), given, profile, live)) as steps:
+                            async for step in steps:
+                                yield step
+
+                    async with aclosing(events_of(work, "say")) as events:
+                        async for event in events:
+                            yield event
+                return make
 
             conversation = Conversation(hello.rate, hello.play_rate, s.max_audio_seconds - 1, hello.interrupt, tell, send, text_of, reply)
             await tell({"type": "ready", "session": session_id, "rate": hello.rate, "play_rate": hello.play_rate,
@@ -938,18 +1019,32 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                     elif kind == "tool_result":
                         if not app.state.calls.resolve(owner, str(order.get("call_id")), order.get("content", ""), bool(order.get("error"))):
                             await tell({"type": "error", "status": 404, "detail": "No tool call waits for that id."})
+                    elif kind in ("text", "say"):
+                        try:
+                            make = text_reply(order) if kind == "text" else say_reply(order)
+                        except HTTPException as exc:
+                            await tell({"type": "error", "status": exc.status_code, "detail": exc.detail})  # never with the text
+                        else:
+                            if not conversation.add(make, remembered=kind == "text"):
+                                await tell({"type": "error", "status": 503, "detail": TOO_MANY_WAIT})
+                    elif kind == "forget":
+                        await conversation.forget()
+                        app.state.memory.forget(session_id)  # an answer still in work keeps only the old, unreachable session
+                        situation = None
+                        await tell({"type": "forgotten"})
                     else:
                         await tell({"type": "error", "status": 422,
-                                    "detail": "Unknown message. Send sound, {\"type\": \"stop\"}, {\"type\": \"tool_result\"} "
-                                              "or {\"type\": \"situation\"}."})
+                                    "detail": "Unknown message. Send sound, {\"type\": \"stop\"}, {\"type\": \"tool_result\"}, "
+                                              "{\"type\": \"situation\"}, {\"type\": \"text\"}, {\"type\": \"say\"} "
+                                              "or {\"type\": \"forget\"}."})
         except WebSocketDisconnect:
             pass
         finally:
             app.state.live -= 1
             if conversation:
                 await conversation.close()
-                if conversation.player:
-                    app.state.memory.open(session_id).left = conversation.player.heard
+                if conversation.replied:  # after forget, or with only says, there is nothing to remember
+                    app.state.memory.open(session_id).left = conversation.replied.heard
 
     @app.delete("/v1/session", status_code=204, dependencies=[Depends(authorise)])
     async def forget(session_id: str = Header(**SESSION_ID)):

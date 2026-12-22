@@ -106,10 +106,14 @@ async def lost(request, exc):
     return JSONResponse({"detail": "The voice service cannot be reached."}, 502)
 
 
+ROBOT_ONLY = ("situation", "say", "text", "forget")
+
+
 def from_robot_only(text: str | None) -> bool:
-    """Whether a visitor's message is one that only a robot may send: a situation, which the model reads."""
+    """Whether a visitor's message is one that only a robot may send: a situation, which the model reads, words to say or
+    to answer in the robot's name, or forgetting the conversation."""
     try:
-        return json.loads(text or "").get("type") == "situation"
+        return json.loads(text or "").get("type") in ROBOT_ONLY
     except (ValueError, AttributeError):
         return False
 
