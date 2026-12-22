@@ -13,6 +13,7 @@ import threading
 
 import numpy as np
 import pytest
+from decided_voice import decide_cloud
 from realtime_helpers import wait_until
 from roboemot.realtime import protocol
 from roboemot.realtime.input import InputJob, _Burst, _Owed
@@ -111,9 +112,10 @@ def test_the_realtime_check_never_lets_the_server_answer_on_its_own():
     with FakeServer(delete_reply="deleted") as server:
         cfg = RoboEmotConfig(
             llm_routes=[make_route(server.http_base())],
-            voice={"realtime_route": {**SERVER, "input": "audio"}},
+            voice={"provider": "cloud", "route": "rt"},
             privacy=OPT_INS["privacy"],
         )
+        decide_cloud(**SERVER)
         assert server_turns(cfg)
         assert run(cfg, make_router(cfg)).ok
     (update,) = [e for e in server.received if e["type"] == "session.update"]
@@ -128,7 +130,7 @@ def test_robot_turns_back_at_runtime_turn_the_servers_own_answers_off(ears):  # 
         assert ear.settle(lambda: len(ear.utterances) == 1, 10.0)
         stack = ear.rt.stack
         stack.set("privacy.realtime_audio_unaddressed", False, source="test")
-        stack.set("voice.realtime_route.audio_gate", "addressed", source="t", admin=True)
+        decide_cloud(audio_gate="addressed")
         ear.r.listener.apply_config(stack.effective())
         server.stream_vad = False  # robot turns: the fake answers the burst's commit
         ear.say()

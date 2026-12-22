@@ -56,7 +56,7 @@ def make_cfg(route: LLMRoute, *, language: str = "it", **rt: object) -> RoboEmot
     return RoboEmotConfig(
         llm_routes=[route],
         conversation={"language": language},
-        voice={"realtime_route": {"mode": "direct", **rt}},
+        voice={"provider": "cloud", "route": route.name, "realtime_route": rt},
     )
 
 

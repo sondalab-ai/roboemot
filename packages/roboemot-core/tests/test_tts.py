@@ -579,9 +579,9 @@ def test_a_reload_takes_the_piper_timeouts_and_keeps_its_restart_fields(tmp_path
     assert kept == (before.intra_op_threads, before.inter_op_threads)
 
 
-def test_the_backend_choice_is_a_restart_field_like_the_backend():
+def test_the_voice_choice_is_made_of_restart_fields():
     fields = type(VOICE).model_fields
-    for name in ("backend", "fallback_backend"):
+    for name in ("provider", "route", "backend"):
         assert fields[name].json_schema_extra["restart"], name
 
 

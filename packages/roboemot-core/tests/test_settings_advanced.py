@@ -50,8 +50,6 @@ WHOLLY_ADVANCED = {
 ADVANCED_ADMIN_ONLY = {
     "voice.piper.python",
     "voice.barge_in.duck.confirm_ms",
-    "voice.realtime_route.audio_gate",
-    "voice.realtime_route.turns",
     "voice.realtime_route.server_gates",
     "webui.frame_ancestors",
     "tools.weather.base_url",

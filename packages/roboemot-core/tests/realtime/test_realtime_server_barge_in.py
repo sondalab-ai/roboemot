@@ -15,6 +15,7 @@ import time
 
 import numpy as np
 import pytest
+from decided_voice import decide_cloud
 from realtime_helpers import wait_until
 from roboemot.realtime.route import Request
 from roboemot.voice.bargein import BargeIn
@@ -555,10 +556,9 @@ def test_a_revoke_and_restore_while_the_opening_waits_sends_nothing_of_it(ears):
         opened = route.snapshot()["opened"]
         # a gate change forbids streams without closing the session (an opt-in would close
         # it, which refuses the opening anyway): only the epoch can stop the piece
-        key = "voice.realtime_route.audio_gate"
-        stack.set(key, "addressed", source="test", admin=True)
+        decide_cloud(audio_gate="addressed")
         route.apply_config(stack.effective())
-        stack.set(key, "server_gates", source="test", admin=True)
+        decide_cloud(audio_gate="server_gates")
         route.apply_config(stack.effective())
         assert route.connected and route.snapshot()["opened"] == opened
         gate.set()

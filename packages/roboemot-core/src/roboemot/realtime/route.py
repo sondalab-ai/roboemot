@@ -246,7 +246,7 @@ class ServerResponse:
 
 
 def select_provider(cfg: RoboEmotConfig, robot_id: str, manifest: Any) -> SessionProvider | None:
-    """The session provider ``voice.realtime_route.mode`` asks for: direct mode is
+    """The session provider the decided voice's mode asks for (``decide``): direct mode is
     :class:`DirectSession` (even when the robot registers a provider); platform mode needs the
     robot's registered provider, and None (the route is blocked, ``provider``) when there is
     none or it cannot be built. Never direct mode in its place (SPEC 8)."""

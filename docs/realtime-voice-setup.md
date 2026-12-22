@@ -20,7 +20,8 @@ changes anything when the robot has none (no token: it stops with nothing change
 `--secret hf_token` replaces an expired one), and removes Piper and its voice files (SPEC 4A,
 Installer). Settings saved in the web UI win over `app.yaml`: the installer stops when one would
 widen what leaves the robot (for example the facing check off), or when it keeps the audio on the
-robot (`voice.realtime_route.input: text`, which `voice.provider` would override), and names it;
+robot (for example an old `voice.realtime_route.input: text` saved by an older version, which
+RoboEmot would convert to the local voice), and names it;
 reset it in the web UI and run again. A voice provider chosen in the web UI (for example Gemini) is kept by a
 reinstall in every mode, `-y` included; only `--cloud-voice` asks `Switch the voice back to
 Pollen's server (Hugging Face)?` (default no), and a yes removes only the voice switch's saved
@@ -97,15 +98,13 @@ that voice. It works once the token is stored (step 2); empty keeps `voice.realt
 ## 4. Turn on the route
 
 An install with `--cloud-voice` has turned it on already (`voice.provider: cloud`): skip this step.
-While `voice.provider` is set, the four `voice.realtime_route` keys below have no effect.
 
 **Settings** tab (**Impostazioni**), **Search** field (**Cerca**):
 
-1. Search `realtime_route` and set:
-   - `voice.realtime_route.enabled`: true
-   - `voice.realtime_route.route`: `pollen`
-   - `voice.realtime_route.mode`: `platform`
-   - `voice.realtime_route.input`: `audio`
+1. In the `voice` group's first row, **Voice provider** (**Fornitore della voce**), pick the
+   Pollen choice (`Pollen's server (Hugging Face) (route pollen)`). It writes
+   `voice.provider: cloud` and `voice.route: pollen`; the robot's own route runs in platform mode
+   and sends the utterances' audio.
 2. Search `realtime_audio`. The field is private: select **Show with PIN** (**Mostra con il PIN**),
    then turn on `privacy.realtime_audio`.
 
@@ -302,7 +301,8 @@ notices, the late token counts, the emulated item deletes and the codec's counts
 
 ### 4. Switch to Gemini
 
-A `gemini_live` route needs `voice.realtime_route.mode: direct` and `turns: robot`. In the
+A `gemini_live` route needs direct mode and robot turns, which every route but the robot's own
+gets. In the
 **Settings** tab, open the `voice` group:
 
 1. In **Voice provider**, the first row, pick `Route gemini (direct)`. The choice is greyed out,
@@ -330,6 +330,6 @@ hand); picking a choice then replaces them all.
   route reports `server_refused` after `voice.realtime_route.refusals_to_report` refusals in a
   row (3) and keeps retrying with a growing wait; the local pipeline answers meanwhile.
 
-Or set `voice.provider: cloud` and `voice.route: gemini` in `app.yaml` and restart. While
-`voice.provider` is set (an install with `--cloud-voice` sets it), an edit of
-`voice.realtime_route.enabled`, `route`, `mode`, `input`, `turns` or `audio_gate` has no effect.
+Or set `voice.provider: cloud` and `voice.route: gemini` in `app.yaml` and restart. The old keys
+`voice.realtime_route.enabled`, `route`, `mode`, `input`, `turns` and `audio_gate` are gone: a file
+that still holds them is converted at start (see the configuration guide, Older files).

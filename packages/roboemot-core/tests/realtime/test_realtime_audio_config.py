@@ -9,7 +9,6 @@ from roboemot.config.schema import PrivacyConfig, RealtimeRouteConfig, RoboEmotC
 
 def test_audio_defaults_and_ranges():
     rt = RealtimeRouteConfig()
-    assert rt.audio_gate == "addressed"
     assert rt.transcript_timeout_s == 9.0
     assert rt.server_silence_ms == 600.0
     assert rt.close_silence_ms == 900.0
@@ -23,8 +22,6 @@ def test_audio_defaults_and_ranges():
     ):
         meta = {type(m).__name__: m for m in fields[name].metadata}
         assert meta["Ge"].ge == lo and meta["Le"].le == hi, name
-    with pytest.raises(ValidationError):
-        RealtimeRouteConfig(audio_gate="live")
 
 
 def test_realtime_audio_is_an_off_by_default_opt_in():

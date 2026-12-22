@@ -632,7 +632,7 @@ def test_restore_keeps_a_stored_link_event_of_no_monitored_link(editor, stack, t
     ("call", "field"),
     [
         (lambda e, s: e.change("voice.openai_speech.route", "ghost"), "value"),
-        (lambda e, s: e.change("voice.realtime_route.route", "lan"), "value"),  # a chat route
+        (lambda e, s: e.change("voice.route", "lan"), "value"),  # a chat route
         (lambda e, s: e.change("attention.priority_order", ["nearest_face", "gone"]), "value"),
         (lambda e, s: e.change("speech_motion.mood_gain", {"calm": 0.5, "pride": 1.0}), "key"),
         (lambda e, s: e.add_entry("expression_map", "pride", {}), "key"),

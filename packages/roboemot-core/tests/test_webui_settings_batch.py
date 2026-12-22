@@ -9,14 +9,18 @@ import json
 
 import pytest
 from roboemot.config.stack import ConfigError, ConfigStack, get_path
+from roboemot.config.voice_provider import decide
 from roboemot.webui.api import WebApi
 from roboemot.webui.settings import MAX_BATCH_CHANGES, SettingNotAllowed, SettingsEditor
 from roboemot.webui.validation import ValidationError
 from test_webui import PIN
 from test_webui_settings import FILE, serve
 
-MODE = "voice.realtime_route.mode"
-ROUTE = "voice.realtime_route.route"
+PROVIDER = "voice.provider"
+ROUTE = "voice.route"
+# a final state the stack refuses: the server's VAD must not end a turn before the local endpointer
+INVALID = [{"path": "voice.realtime_route.server_silence_ms", "value": 64}]
+REFUSED = "server_silence_ms must be at least"
 GEMINI_URL = (
     "wss://generativelanguage.googleapis.com/ws/"
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -44,16 +48,12 @@ CLOUD_VOICE = {
         },
     ],
     "voice": {
-        "backend": "none",
-        "fallback_backend": "none",
+        "provider": "cloud",
+        "route": "platform",
         "wake_word_policy": "never",
         "direction": {"enabled": True},
         "facing": {"enabled": True},
         "realtime_route": {
-            "enabled": True,
-            "route": "platform",
-            "mode": "platform",
-            "input": "audio",
             "skip_tool": True,
             "tone_tool": True,
             "transcript_timeout_s": 10.0,
@@ -61,7 +61,7 @@ CLOUD_VOICE = {
     },
     "privacy": {"realtime_audio": True, "realtime_audio_unaddressed": True},
 }
-TO_GEMINI = [{"path": MODE, "value": "direct"}, {"path": ROUTE, "value": "gemini"}]
+TO_GEMINI = [{"path": ROUTE, "value": "gemini"}, {"path": "affect.update_hz", "value": 25.0}]
 
 
 def make_stack(tmp_path):
@@ -84,9 +84,9 @@ def editor(tmp_path, stack):
 def snapshot(stack, tmp_path):
     """Everything a refused batch must leave as it was: values, runtime layer, audit, file."""
     file = tmp_path / FILE
-    rt = stack.effective().voice.realtime_route
+    voice = stack.effective().voice
     return (
-        (rt.mode, rt.route, stack.effective().affect.update_hz),
+        (voice.provider, voice.route, stack.effective().affect.update_hz),
         dict(stack._runtime),
         len(stack.audit),
         file.read_text() if file.exists() else None,
@@ -106,19 +106,22 @@ def test_a_refused_second_key_leaves_the_first_unwritten(editor, stack, tmp_path
     batch = [{"path": "affect.update_hz", "value": 25.0}, {"path": "affect.update_hz2", "value": 1}]
     with pytest.raises(SettingNotAllowed):
         editor.change_many(batch)
-    bad_range = [{"path": "affect.update_hz", "value": 25.0}, {"path": MODE, "value": "nope"}]
+    bad_range = [
+        {"path": "affect.update_hz", "value": 25.0},
+        {"path": PROVIDER, "value": "nope"},
+    ]
     with pytest.raises(ValidationError) as caught:
         editor.change_many(bad_range)
-    assert caught.value.code == "value_choice" and caught.value.extra == {"path": MODE}
+    assert caught.value.code == "value_choice" and caught.value.extra == {"path": PROVIDER}
     assert snapshot(stack, tmp_path) == before
 
 
 def test_a_batch_the_stack_refuses_writes_nothing_in_memory_or_on_disk(editor, stack, tmp_path):
     editor.change("affect.half_life_s", 9.0)
     before = snapshot(stack, tmp_path)
-    batch = [{"path": "affect.update_hz", "value": 25.0}, {"path": ROUTE, "value": "gemini"}]
-    with pytest.raises(ConfigError):
-        editor.change_many(batch)  # gemini needs mode: direct, which the batch does not set
+    batch = [{"path": "affect.update_hz", "value": 25.0}, *INVALID]
+    with pytest.raises(ConfigError, match=REFUSED):
+        editor.change_many(batch)  # each entry is valid; the final state is not
     assert snapshot(stack, tmp_path) == before
     assert saved(tmp_path) == {"affect.half_life_s": 9.0}
 
@@ -139,38 +142,42 @@ def test_a_safety_loosening_refuses_the_whole_batch(editor, stack, tmp_path):
 
 def test_the_platform_to_gemini_switch_lands_in_one_save(editor, stack, tmp_path):
     out = editor.change_many(TO_GEMINI)
-    rt = stack.effective().voice.realtime_route
-    assert (rt.mode, rt.route, rt.turns) == ("direct", "gemini", "robot")
+    voice = decide(stack.effective())
+    assert (voice.provider, voice.route, voice.mode, voice.turns) == (
+        "cloud",
+        "gemini",
+        "direct",
+        "robot",
+    )
     assert out["changed"] and out["layer"] == "runtime"
     assert out["persisted"] and out["applied"] and out["restart_required"]
-    assert [r["path"] for r in out["results"]] == [MODE, ROUTE]
+    assert [r["path"] for r in out["results"]] == [ROUTE, "affect.update_hz"]
     assert all(r["layer"] == "runtime" and r["persisted"] for r in out["results"])
-    assert saved(tmp_path) == {MODE: "direct", ROUTE: "gemini"}
+    assert saved(tmp_path) == {ROUTE: "gemini", "affect.update_hz": 25.0}
     assert len(stack.changes) == 1, "one reload for the whole batch"
     replayed = make_stack(tmp_path)
     SettingsEditor(replayed, store=tmp_path / FILE).restore()
-    assert replayed.effective().voice.realtime_route.route == "gemini"
+    assert replayed.effective().voice.route == "gemini"
 
 
-def test_the_gemini_route_alone_is_refused(tmp_path):
-    for one in TO_GEMINI[1:]:
-        stack = make_stack(tmp_path)
-        with pytest.raises(ConfigError, match="mode must be direct"):
-            SettingsEditor(stack, store=tmp_path / FILE).change(one["path"], one["value"])
+def test_a_final_state_the_stack_refuses_is_refused_for_one_entry_too(tmp_path):
+    stack = make_stack(tmp_path)
+    with pytest.raises(ConfigError, match=REFUSED):
+        SettingsEditor(stack, store=tmp_path / FILE).change(INVALID[0]["path"], 64)
 
 
 def test_restart_required_aggregates_over_the_paths(editor):
     quiet = editor.change_many([{"path": "affect.update_hz", "value": 25.0}])
     assert quiet["restart_required"] is False
     mixed = editor.change_many(
-        [{"path": "affect.update_hz", "value": 26.0}, {"path": MODE, "value": "direct"}]
+        [{"path": "affect.update_hz", "value": 26.0}, {"path": ROUTE, "value": "gemini"}]
     )
     assert mixed["restart_required"] is True
     assert [r["restart_required"] for r in mixed["results"]] == [False, True]
 
 
 def test_an_unchanged_batch_writes_nothing(editor, stack, tmp_path):
-    out = editor.change_many([{"path": MODE, "value": "platform"}])
+    out = editor.change_many([{"path": ROUTE, "value": "platform"}])
     assert not out["changed"] and not out["restart_required"] and out["persisted"]
     assert out["results"][0]["changed"] is False
     assert stack.audit == [] and stack.changes == [] and not (tmp_path / FILE).exists()
@@ -194,11 +201,11 @@ def test_a_secret_shaped_value_in_any_change_is_refused(editor, stack, tmp_path,
     ("changes", "code"),
     [
         ([], "batch_empty"),
-        ([{"path": MODE, "value": "direct"}] * 2, "batch_duplicate"),
+        ([{"path": PROVIDER, "value": "cloud"}] * 2, "batch_duplicate"),
         ([{"path": "affect.update_hz", "value": 25.0}] * (MAX_BATCH_CHANGES + 1), "batch_too_long"),
-        ({"path": MODE, "value": "direct"}, "value_type"),
-        ([{"path": MODE}], "value_type"),
-        ([{"path": MODE, "value": "direct", "pin": PIN}], "value_type"),
+        ({"path": PROVIDER, "value": "cloud"}, "value_type"),
+        ([{"path": PROVIDER}], "value_type"),
+        ([{"path": PROVIDER, "value": "cloud", "pin": PIN}], "value_type"),
     ],
 )
 def test_a_malformed_batch_is_refused_whole(editor, stack, tmp_path, changes, code):
@@ -220,12 +227,12 @@ MOVE = "llm_routes.platform.base_url"
         [
             {"path": MOVE, "value": "https://moved.example/session"},
             {"path": "llm_routes.platform.kind", "value": "chat"},
-            {"path": MODE, "value": "direct"},
+            {"path": PROVIDER, "value": "local"},
         ],
         [
             {"path": MOVE, "value": "wss://moved.example/ws"},
             {"path": "llm_routes.platform.protocol", "value": "gemini_live"},
-            {"path": MODE, "value": "direct"},
+            {"path": PROVIDER, "value": "local"},
         ],
     ],
     ids=["alone", "with_kind", "with_protocol"],
@@ -251,21 +258,21 @@ def test_a_file_that_cannot_be_written_keeps_the_edit_live(editor, stack, monkey
     monkeypatch.setattr(editor._file, "save", fail)
     out = editor.change_many(TO_GEMINI)
     assert out["persisted"] is False and all(r["persisted"] is False for r in out["results"])
-    assert stack.effective().voice.realtime_route.route == "gemini"
-    assert editor._overrides == {MODE: "direct", ROUTE: "gemini"}
+    assert stack.effective().voice.route == "gemini"
+    assert editor._overrides == {ROUTE: "gemini", "affect.update_hz": 25.0}
 
 
 # ------------------------------------------------------------------ preview
 
 
 def test_preview_lists_the_diff_and_never_writes(editor, stack, tmp_path):
-    keep = [{"path": "affect.update_hz", "value": 20.0}]  # the default: unchanged, not listed
-    diff = editor.preview_many([*TO_GEMINI, *keep])
+    keep = [{"path": "affect.half_life_s", "value": stack.effective().affect.half_life_s}]
+    diff = editor.preview_many([*TO_GEMINI, *keep])  # unchanged: not listed
     assert diff == [
-        {"path": MODE, "old": "platform", "new": "direct", "restart": True, "opt_in": False},
         {"path": ROUTE, "old": "platform", "new": "gemini", "restart": True, "opt_in": False},
+        {"path": "affect.update_hz", "old": 20.0, "new": 25.0, "restart": False, "opt_in": False},
     ]
-    assert stack.effective().voice.realtime_route.mode == "platform"
+    assert stack.effective().voice.route == "platform"
     assert stack._runtime == {} and stack.audit == [] and stack.changes == []
     assert not (tmp_path / FILE).exists()
 
@@ -298,8 +305,8 @@ def test_preview_masks_a_credential_holding_route_url(tmp_path):
 
 
 def test_preview_of_an_invalid_final_state_is_refused(editor):
-    with pytest.raises(ConfigError):
-        editor.preview_many(TO_GEMINI[1:])
+    with pytest.raises(ConfigError, match=REFUSED):
+        editor.preview_many(INVALID)
 
 
 # ------------------------------------------------------------------ API
@@ -321,20 +328,20 @@ def test_the_api_checks_the_pin_once_for_the_batch(served, stack, monkeypatch):
     resp = served.request("POST", "/api/settings/batch", {"changes": TO_GEMINI, "pin": PIN})
     assert resp.status == 200 and checks == [PIN]
     assert resp.json["restart_required"] and len(resp.json["results"]) == 2
-    assert stack.effective().voice.realtime_route.route == "gemini"
+    assert stack.effective().voice.route == "gemini"
 
 
 def test_a_wrong_pin_writes_nothing(served, stack, tmp_path):
     resp = served.request("POST", "/api/settings/batch", {"changes": TO_GEMINI, "pin": "000000"})
     assert resp.status == 401 and resp.json["error"] == "bad_pin"
-    assert stack.effective().voice.realtime_route.route == "platform"
+    assert stack.effective().voice.route == "platform"
     assert not (tmp_path / FILE).exists()
 
 
 def test_a_malformed_body_costs_no_pin_attempt(served, monkeypatch):
     checks = []
     monkeypatch.setattr(WebApi, "_check_pin", lambda self, req, pin: checks.append(pin))
-    for changes in ([], [{"path": MODE}], "x"):
+    for changes in ([], [{"path": PROVIDER}], "x"):
         resp = served.request("POST", "/api/settings/batch", {"changes": changes, "pin": PIN})
         assert resp.status == 422
     assert served.request("POST", "/api/settings/batch", {"pin": PIN}).status == 400
@@ -348,13 +355,13 @@ def test_the_api_maps_batch_refusals_to_codes(served):
     loosen = [{"path": "webui.name_max_chars", "value": 100}]
     resp = post("/api/settings/batch", loosen)
     assert resp.status == 422 and resp.json["error"] == "batch_loosens_safety"
-    resp = post("/api/settings/batch", [{"path": MODE, "value": "nope"}])
+    resp = post("/api/settings/batch", [{"path": PROVIDER, "value": "nope"}])
     assert resp.status == 422 and resp.json == {
         "error": "value_choice",
         "field": "value",
-        "path": MODE,
+        "path": PROVIDER,
     }
-    resp = post("/api/settings/batch", TO_GEMINI[1:])
+    resp = post("/api/settings/batch", INVALID)
     assert resp.status == 422 and resp.json["error"] == "setting_invalid"
     resp = post("/api/settings/batch", [{"path": MOVE, "value": "https://moved.example/s"}])
     assert resp.status == 422 and resp.json == {
@@ -398,10 +405,10 @@ def test_the_preview_api_returns_the_diff(served, stack):
     resp = served.request("POST", "/api/settings/batch/preview", {"changes": TO_GEMINI, "pin": PIN})
     assert resp.status == 200
     assert [(c["path"], c["new"]) for c in resp.json["changes"]] == [
-        (MODE, "direct"),
         (ROUTE, "gemini"),
+        ("affect.update_hz", 25.0),
     ]
-    assert stack.effective().voice.realtime_route.route == "platform"
+    assert stack.effective().voice.route == "platform"
 
 
 def test_the_image_switch_moves_between_two_routes_in_one_save(tmp_path):

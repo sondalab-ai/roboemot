@@ -108,13 +108,13 @@ def test_the_runtime_runs_a_non_reachy_robot_and_stops_within_the_budget():
 
 def test_web_ui_settings_are_replayed_before_the_pipeline_is_built(tmp_path, monkeypatch):
     """Regression (robot QA 2026-10-28): a restart-only edit saved from the web UI (here
-    ``voice.realtime_route.mode``) is in the config the pipeline is built from, so it takes
+    ``voice.provider``) is in the config the pipeline is built from, so it takes
     effect at the next start. The overrides file was replayed only when the web UI started,
     after the realtime provider had been chosen from the config without it."""
     data = tmp_path / "data"
     data.mkdir(mode=0o700)
     store = paths.settings_overrides_path(str(data))
-    store.write_text(json.dumps({"v": 1, "overrides": {"voice.realtime_route.mode": "platform"}}))
+    store.write_text(json.dumps({"v": 1, "overrides": {"voice.provider": "cloud"}}))
     store.chmod(0o600)
     stack = ConfigStack(app={"data_dir": str(data)}, audit_path=tmp_path / "audit.jsonl")
     manifest = load_manifest(
@@ -129,13 +129,13 @@ def test_web_ui_settings_are_replayed_before_the_pipeline_is_built(tmp_path, mon
         """Stops the run once the pipeline would be built."""
 
     def assemble(host, stack, *args):
-        seen.append(stack.effective().voice.realtime_route.mode)
+        seen.append(stack.effective().voice.provider)
         raise Assembled
 
     monkeypatch.setattr(runtime_module, "assemble", assemble)
     with pytest.raises(Assembled):
         Runtime(stack, manifest, platform, platform.bind(object())).run(threading.Event())
-    assert seen == ["platform"]
+    assert seen == ["cloud"]
 
 
 def test_breathing_goes_on_while_alone_and_the_nap_hears_only_a_conversation(monkeypatch):

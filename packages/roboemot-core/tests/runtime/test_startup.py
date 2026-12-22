@@ -258,7 +258,6 @@ def test_an_item_due_at_start_is_announced_even_when_the_conversation_starts_slo
             "data_dir": str(tmp_path),
             "conversation": {"language": "en"},
             "tools": {"scheduler": {"tick_s": tick_s}},
-            "voice": {"realtime_route": {"enabled": False}},
         }
     )
     cfg = stack.effective()

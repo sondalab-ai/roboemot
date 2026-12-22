@@ -34,7 +34,7 @@ def stack(language: str = "it", **rt) -> ConfigStack:
     return ConfigStack(
         app={
             "conversation": {"language": language},
-            "voice": {"realtime_route": {"input": "audio", **rt}},
+            "voice": {"provider": "cloud", "realtime_route": rt},
         }
     )
 
@@ -80,7 +80,7 @@ def test_transcription_language_wins_over_the_conversation_language():
 
 
 def test_no_code_without_a_language_or_a_mapping():
-    text = ConfigStack(app={"voice": {"realtime_route": {"input": "text"}}})
+    text = ConfigStack()  # the local voice
     assert setup_of(text)["inputAudioTranscription"] == {}  # text input: no language at all
     assert setup_of(stack("fr"))["inputAudioTranscription"] == {}  # no code for fr
     assert language_codes({}, {"it": "it-IT"}) == []
@@ -294,7 +294,7 @@ def test_an_idle_close_after_a_refusal_reconnects_without_the_codes(gemini, rigs
 
 def test_the_check_sends_the_codes_without_a_fallback_and_reports_it(gemini):
     srv = gemini([["audio"]], refuse_language=UNKNOWN_FIELD_CLOSE)
-    cfg = check_cfg(check_gemini_route(srv.base_url()), input="audio", connect_timeout_s=5.0)
+    cfg = check_cfg(check_gemini_route(srv.base_url()), connect_timeout_s=5.0)
     report = run_check(cfg)
     assert report.language_codes_sent and not report.ok
     assert report.close_code == UNKNOWN_FIELD_CLOSE and len(srv.setups) == 1  # shown, not hidden
@@ -302,7 +302,7 @@ def test_the_check_sends_the_codes_without_a_fallback_and_reports_it(gemini):
 
 def test_the_preview_sends_no_codes(gemini):
     srv = gemini([["audio"]], refuse_language=UNKNOWN_FIELD_CLOSE)
-    assert run_preview(preview_cfg(preview_gemini_route(srv.base_url()), input="audio"))
+    assert run_preview(preview_cfg(preview_gemini_route(srv.base_url())))
     assert srv.setups[0]["inputAudioTranscription"] == {} and srv.language_closes == 0
 
 

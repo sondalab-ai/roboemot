@@ -16,16 +16,13 @@ from test_realtime_listener import FACE_RAD, Ear
 from test_realtime_turns import tooled
 from turn_server import TurnServer
 
-NO_VOICE = {"voice": {"backend": "none", "fallback_backend": "none"}}
-
 
 @pytest.fixture()
 def rigs():
     made = []
 
     def make(server, **kw):
-        app = {**NO_VOICE, **kw.pop("app", {})}
-        rig = build_rt(server, app=app, **kw)
+        rig = build_rt(server, local_voice=False, **kw)
         made.append(rig)
         return rig
 
@@ -247,11 +244,11 @@ def test_no_voice_follows_the_built_backend_not_a_hot_override(rigs):
         assert rig.cues.played == ["fallback"] and rig.chat_hosts() == []
 
 
-def test_a_hot_override_to_none_keeps_the_built_local_voice():
+def test_a_change_to_the_cloud_voice_keeps_the_built_local_voice_until_a_restart():
     with TurnServer() as srv:
         rig = build_rt(srv, extra=False)
         try:
-            rig.stack.set("voice.backend", "none", source="test", admin=True)
+            assert rig.stack.effective().voice.provider == "cloud"
             assert not rig.worker._no_voice()
             rig.turn()
             assert rig.chat_hosts() == ["lan.local"] and rig.cues.played == []

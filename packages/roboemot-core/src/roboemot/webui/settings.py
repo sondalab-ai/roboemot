@@ -70,7 +70,11 @@ from roboemot.config.stack import (
     set_path,
     without_dropped,
 )
-from roboemot.config.voice_provider import PROVIDER_KEY, ROUTE_KEY
+from roboemot.config.voice_provider import (
+    PROVIDER_KEY,
+    ROUTE_KEY,
+    convert_settings,
+)
 from roboemot.llm.pseudonyms import this_machine
 from roboemot.redact import REDACTED, secret_shaped
 from roboemot.redact import origin as plain_origin
@@ -758,14 +762,17 @@ class SettingsEditor:
         return checked
 
     def _only_derived(self, one: _Checked, tree: dict[str, Any]) -> bool:
-        """Whether ``one`` is ``voice.provider`` or ``voice.route`` and no layer of ``tree`` (the
-        merged tree, before the voice is decided) holds its value: the effective value is only
-        derived from the old voice keys. The value then counts as a change, so a voice switch
-        saves the choice itself and not only what differs from the old keys."""
+        """Whether ``one`` is ``voice.provider`` or ``voice.route`` and its value is not one the
+        owner set: no layer of ``tree`` (the merged tree) holds it (only the schema default), or
+        only the conversion of the file layers' old voice keys gave it (no file layer sets a
+        provider, ``ConfigStack.voice_old``). The value then counts as a change, so a voice
+        switch saves the choice itself and not only what differs from the defaults."""
         if one.path not in (PROVIDER_KEY, ROUTE_KEY):
             return False
+        converted_below = bool(self.stack.voice_old)
         return (
-            get_path(tree, one.path) != one.clean
+            (converted_below and one.path not in self._overrides)
+            or get_path(tree, one.path) != one.clean
             or self.stack.source_of(one.path, tree) == "schema"
         )
 
@@ -1091,7 +1098,10 @@ class SettingsEditor:
         An unsafe or malformed file is ignored. An entry that is not writable, no longer valid,
         refused by a guardrail or for a language that is gone is dropped; warnings name the path
         only. If the batch is refused as a whole, the entries are tried one by one. The file is
-        rewritten without dropped entries.
+        rewritten without dropped entries. Old voice keys are converted first, together with the
+        file layers' (``_converted_voice``), and the file is rewritten with the result at once: an
+        old key left in it could decide the voice again at a later start, after the owner reset
+        the provider or a write of ``app.yaml`` saved another one there (SPEC 12).
         """
         if self._file is None:
             return
@@ -1100,7 +1110,8 @@ class SettingsEditor:
         except ValueError as exc:
             log.warning("web UI settings file ignored: %s", exc)
             return
-        migrated, stripped = _migrated(stored, str(self._file.path))
+        converted = self._converted_voice(stored)
+        migrated, stripped = _migrated(converted, str(self._file.path))
         with self._lock:
             # a tab-owned field was written by its own tab after its checks: it is restored too
             tree, rows = self.stack.merged_tree(), without_choices(self._owned_rows())
@@ -1124,8 +1135,18 @@ class SettingsEditor:
             self._overrides, self._acks = self._commit_batch(cleaned, acks)
             self._warn_local_routes()
             self._restore_keys(keys, acks)
-            if stripped or set(self._overrides) != set(stored) or self._keys != keys:
+            old = converted is not stored
+            if old or stripped or set(self._overrides) != set(stored) or self._keys != keys:
                 self._persist()
+
+    def _converted_voice(self, stored: dict[str, Any]) -> dict[str, Any]:
+        """``stored`` (the file's entries) with its old voice keys converted (SPEC 11A,
+        ``voice_provider.convert``) together with those of the file layers below it
+        (``ConfigStack.voice_old``): a file that sets no provider gets the derived
+        ``voice.provider`` and ``voice.route`` instead. A file without old keys is returned as it
+        is."""
+        source = str(self._file.path) if self._file is not None else "web UI settings"
+        return convert_settings(stored, self.stack.voice_old, source)
 
     def _warn_local_routes(self) -> None:
         """A route added or moved from the web before the address rule (``this_machine``) that

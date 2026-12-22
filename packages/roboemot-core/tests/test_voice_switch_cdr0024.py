@@ -59,7 +59,16 @@ TUNING = (
 )
 OPT_INS = ("privacy.realtime_audio", "privacy.realtime_audio_unaddressed")
 KEPT = ("voice.provider", "voice.route", "voice.enabled", "voice.backend", *TUNING, *OPT_INS)
-PREVIOUS = (*KEPT, *OLD_KEYS)  # what a choice wrote before this change
+# the old keys left the schema: their last defaults
+OLD_DEFAULTS = {
+    f"{RT}.enabled": False,
+    f"{RT}.route": "",
+    f"{RT}.mode": "direct",
+    f"{RT}.input": "text",
+    f"{RT}.turns": "robot",
+    f"{RT}.audio_gate": "addressed",
+    "voice.fallback_backend": "piper",
+}
 
 GEMINI_ENTRY = {
     "name": "gemini",
@@ -83,7 +92,7 @@ OTHER_ENTRY = {
 def previous(choice_id: str) -> dict:
     """Every key and value the switch wrote for ``choice_id`` before this change."""
     defaults = RoboEmotConfig()
-    values = {key: get_path(defaults, key) for key in PREVIOUS}
+    values = {key: get_path(defaults, key) for key in KEPT} | OLD_DEFAULTS
     values["voice.enabled"] = True
     if choice_id == LOCAL:
         values |= {
@@ -172,23 +181,29 @@ def test_a_choice_writes_the_provider_keys_and_no_old_key(choice_id):
     choice = choice_of(editor_of(), choice_id)
     assert len(choice["changes"]) == len(KEPT)
     before = previous(choice_id)
-    assert written(choice) == {key: before[key] for key in KEPT}
+    # a cloud choice no longer writes ``voice.backend: none`` (the value is refused): it stays
+    kept = [key for key in KEPT if key != "voice.backend" or choice_id == LOCAL]
+    assert {k: v for k, v in written(choice).items() if k in kept} == {
+        key: before[key] for key in kept
+    }
 
 
 @pytest.mark.parametrize("fixture", ["cloud_voice", "gemini_switch"])
 @pytest.mark.parametrize("choice_id", [LOCAL, PLATFORM, GEMINI, OTHER])
-def test_a_switch_decides_the_same_voice_as_the_previous_full_key_set(fixture, choice_id):
+def test_a_switch_decides_the_voice_it_names(fixture, choice_id):
     old_robot(fixture)
     editor = editor_of()
     choice = choice_of(editor, choice_id)
     assert_no_old_key(written(choice))
     editor.change_many(choice["changes"])
-    new = decide(editor.stack.effective())
-
-    old_robot(fixture)  # the same robot again, its saved settings as before the switch
-    editor = editor_of()
-    editor.change_many([{"path": k, "value": v} for k, v in previous(choice_id).items()])
-    assert new == decide(editor.stack.effective())
+    voice = decide(editor.stack.effective())
+    want = previous(choice_id)
+    assert voice.provider == want["voice.provider"]
+    assert voice.realtime is (choice_id != LOCAL)
+    assert voice.route == (want["voice.route"] if choice_id != LOCAL else "")
+    if choice_id != LOCAL:
+        assert voice.mode == ("platform" if choice_id == PLATFORM else "direct")
+        assert (voice.input, voice.turns) == ("audio", "robot")
 
 
 # ------------------------------------------------------------------ a robot with old keys only
@@ -206,34 +221,27 @@ def test_a_switch_decides_the_same_voice_as_the_previous_full_key_set(fixture, c
 def test_a_switch_on_old_keys_saves_the_provider_and_route_and_survives_a_restart(fixture, picks):
     old_robot(fixture)
     editor = editor_of()
-    before = saved()
-    assert "voice.provider" not in before and "voice.route" not in before
     for choice_id in picks:
         editor.change_many(choice_of(editor, choice_id)["changes"])
         now = saved()
         want = previous(choice_id)
         assert now.get("voice.provider") == want["voice.provider"]
         assert now.get("voice.route") == want["voice.route"]
-        # the switch writes no old key: what the file held stays as it was
-        assert {k: now[k] for k in OLD_KEYS if k in now} == {
-            k: before[k] for k in OLD_KEYS if k in before
-        }
+        assert_no_old_key(now)  # the start converted the file's own
         live = decide(editor.stack.effective())
         editor = editor_of()  # restart
         assert decide(editor.stack.effective()) == live
         assert editor.voice_switch(revealed=True)["value"] == choice_id
 
 
-@pytest.mark.parametrize("layer", ["app", "web"])
-@pytest.mark.parametrize(("leaf", "value"), [("input", "text"), ("mode", "direct")])
-def test_a_custom_platform_robot_gets_the_platform_route(layer, leaf, value):
-    old_robot("cloud_voice", {f"{RT}.{leaf}": value} if layer == "app" else None)
+def test_an_old_text_input_platform_robot_gets_the_platform_route_on_the_switch():
+    """The old ``input: text`` converts to the local voice (no audio is sent); the platform
+    choice then puts the robot on the platform route again."""
+    old_robot("cloud_voice", {f"{RT}.input": "text"})
     editor = editor_of()
-    if layer == "web":
-        editor.change(f"{RT}.{leaf}", value)
-    assert editor.voice_switch(revealed=True)["value"] == CUSTOM
+    assert editor.voice_switch()["value"] == LOCAL
     choice = choice_of(editor, PLATFORM)
-    assert editor.preview_many(choice["changes"])  # an empty diff: the page would save nothing
+    assert editor.preview_many(choice["changes"])
     editor.change_many(choice["changes"])
     assert saved().get("voice.provider") == "cloud"
     assert saved().get("voice.route") == platform_route()
@@ -284,8 +292,6 @@ def confirmation(tmp_path: Path, choice: dict, diff: dict) -> str:
 @pytest.mark.parametrize(
     ("fixture", "app_edits", "choice_id"),
     [
-        ("cloud_voice", {f"{RT}.input": "text"}, PLATFORM),
-        ("gemini_switch", {f"{RT}.input": "text"}, GEMINI),
         ("cloud_voice", {}, GEMINI),
         ("gemini_switch", {}, PLATFORM),
         ("cloud_voice", {}, OTHER),
@@ -317,14 +323,9 @@ def test_the_confirmation_names_who_receives_the_audio(tmp_path, fixture, app_ed
         ("cloud_voice", {}, PLATFORM, PLATFORM),
         ("gemini_switch", {}, GEMINI, GEMINI),
         ("local_voice", {}, LOCAL, LOCAL),
-        ("cloud_voice", {f"{RT}.mode": "direct"}, CUSTOM, CUSTOM),
-        ("cloud_voice", {f"{RT}.input": "text"}, CUSTOM, CUSTOM),
-        ("gemini_switch", {f"{RT}.input": "text"}, CUSTOM, CUSTOM),
-        ("cloud_voice", {"voice.backend": "piper"}, CUSTOM, CUSTOM),
-        ("cloud_voice", {"voice.fallback_backend": "piper"}, CUSTOM, CUSTOM),
+        ("cloud_voice", {f"{RT}.input": "text"}, LOCAL, CUSTOM),  # converted: no audio is sent
+        ("gemini_switch", {f"{RT}.input": "text"}, LOCAL, CUSTOM),
         ("cloud_voice", {"voice.enabled": False}, CUSTOM, CUSTOM),
-        ("local_voice", {"voice.backend": "none"}, CUSTOM, CUSTOM),
-        ("local_voice", {"voice.fallback_backend": "none"}, CUSTOM, CUSTOM),
         ("cloud_voice", {f"{RT}.turns": "server"}, PLATFORM, PLATFORM),
         ("cloud_voice", {f"{RT}.audio_gate": "server_gates"}, PLATFORM, PLATFORM),
         ("cloud_voice", {"privacy.realtime_audio": False}, PLATFORM, CUSTOM),
@@ -371,5 +372,5 @@ def test_a_switch_back_removes_the_old_keys_of_an_earlier_switch_and_the_new_one
     settings = {"v": 1, "overrides": previous(choice_id)}
     found = web_voice.robot_voice(REPO, robot_id, app, settings)
     assert found is not None
-    assert set(found.switch_back) == set(PREVIOUS)
+    assert set(found.switch_back) == {*KEPT, *OLD_KEYS}
     assert web_voice.without(settings, found.switch_back)["overrides"] == {}

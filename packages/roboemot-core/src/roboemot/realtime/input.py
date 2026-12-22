@@ -1,6 +1,6 @@
 """Addressed microphone audio to the realtime route (SPEC 8, Realtime speech route; SPEC 12).
 
-With ``voice.realtime_route.input: audio`` and the ``privacy.realtime_audio`` opt-in, an
+With the cloud voice provider (audio input) and the ``privacy.realtime_audio`` opt-in, an
 utterance the local wake gate addressed leaves the robot as audio, after the local decision,
 never live. :class:`RealtimeInput` takes it from the listener (``submit``: never blocks) and,
 on a thread of its own, sends it through the route's send gate (``RealtimeRoute.send_audio``)
@@ -58,7 +58,7 @@ route (a cancelled job, a transcript after the cancel, an empty or oversized tra
 deleted at once, on the session that holds it, so it is never answered. Nothing here logs or
 reports audio, a transcript or an item id.
 
-Live streams (``voice.realtime_route.turns: server``, SPEC 8 and 12): the listener opens a
+Live streams (server turns, SPEC 8 and 12; no setting turns them on now): the listener opens a
 stream once a speech segment passed its gates (``open_stream``, the pre-roll and any held
 audio), hands over each piece of the segment as it is heard (``stream``) and closes it at the
 segment's end (``close_stream``: ``close_silence_ms`` of zeros, so the server's VAD ends the
@@ -120,7 +120,7 @@ from .route import (
 )
 
 log = logging.getLogger(__name__)
-GATE = "addressed"  # the gate this input sends under (voice.realtime_route.audio_gate)
+GATE = "addressed"  # the gate this input sends under (the decided voice's audio_gate)
 MS_PER_S = 1000.0
 JOIN_S = 2.0
 HOLD_POLL_S = 0.05  # how often a held burst looks again (a realtime turn, a reconnect)

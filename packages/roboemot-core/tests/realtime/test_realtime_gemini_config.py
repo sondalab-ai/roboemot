@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 import test_secret_store as guard
 import test_webui_route_api as route_api
+from decided_voice import decide_cloud
 from realtime_helpers import route as rt_route
 from realtime_helpers import settings as rt_settings
 from roboemot.config import ConfigStack
@@ -20,6 +21,7 @@ from roboemot.config.schema import (
     realtime_voice,
 )
 from roboemot.config.stack import secret_violations
+from roboemot.config.voice_provider import decide
 from roboemot.health.network import NetworkMonitor
 from roboemot.realtime import route as rt_mod
 from roboemot.realtime.input import RealtimeInput, reopen_limit_s
@@ -47,7 +49,10 @@ NEW_FIELDS = ("protocol", "voice", "connect_timeout_s")
 
 def config(route: dict, **realtime: object) -> RoboEmotConfig:
     return RoboEmotConfig.model_validate(
-        {"llm_routes": [route], "voice": {"realtime_route": {"route": route["name"], **realtime}}}
+        {
+            "llm_routes": [route],
+            "voice": {"provider": "cloud", "route": route["name"], "realtime_route": realtime},
+        }
     )
 
 
@@ -101,34 +106,29 @@ def test_the_route_connect_timeout_keeps_the_shared_range(value):
         LLMRoute(**{**GEMINI, "connect_timeout_s": value})
 
 
-def test_the_active_gemini_route_needs_direct_mode():
-    with pytest.raises(ValueError, match="gemini_live route: voice.realtime_route.mode must be"):
-        config(GEMINI, mode="platform")
+def test_the_decided_gemini_route_runs_direct_with_robot_turns():
+    voice = decide(config(GEMINI))
+    assert (voice.route, voice.mode, voice.turns) == ("gemini", "direct", "robot")
 
 
-def test_the_active_gemini_route_needs_robot_turns():
-    with pytest.raises(ValueError, match="gemini_live route: voice.realtime_route.turns must be"):
-        config(GEMINI, turns="server")
-
-
-def test_an_inactive_gemini_route_leaves_the_active_route_alone():
+def test_an_inactive_gemini_route_leaves_the_decided_route_alone():
     cfg = RoboEmotConfig.model_validate(
         {
             "llm_routes": [GEMINI, POLLEN],
-            "voice": {"realtime_route": {"route": "pollen", "mode": "platform"}},
+            "voice": {"provider": "cloud", "route": "pollen"},
         }
     )
-    assert cfg.voice.realtime_route.mode == "platform"
+    voice = decide(cfg)
+    assert (voice.route, voice.mode) == ("pollen", "direct")
 
 
-def test_a_gemini_route_in_platform_mode_fails_at_load():
-    with pytest.raises(ValueError, match="mode must be direct"):
-        ConfigStack(
-            app={
-                "llm_routes": [GEMINI],
-                "voice": {"realtime_route": {"route": "gemini", "mode": "platform"}},
-            }
-        )
+def test_an_old_gemini_route_in_platform_mode_still_loads():
+    """An older file that asked for platform mode on a gemini route loads (the old keys are
+    converted) with the local voice: it never ran before, so it must not start to send audio."""
+    old = {"enabled": True, "route": "gemini", "mode": "platform", "input": "audio"}
+    loaded = ConfigStack(app={"llm_routes": [GEMINI], "voice": {"realtime_route": old}})
+    voice = decide(loaded.effective())
+    assert (voice.provider, voice.route, voice.realtime) == ("local", "", False)
 
 
 # ------------------------------------------------------------------- precedence
@@ -164,7 +164,11 @@ def test_the_route_session_update_reads_the_active_route_voice():
     cfg_stack = ConfigStack(
         app={
             "llm_routes": [{**POLLEN, "voice": "Kore"}],
-            "voice": {"realtime_route": {"enabled": True, "route": "pollen", "voice": "Serena"}},
+            "voice": {
+                "provider": "cloud",
+                "route": "pollen",
+                "realtime_route": {"voice": "Serena"},
+            },
         }
     )
     route = RealtimeRoute(
@@ -314,6 +318,7 @@ def test_the_key_confirmation_of_a_gemini_route_names_no_provider_hosts(stack): 
 def test_session_update_without_a_route_voice_is_unchanged():
     """Golden: the update an openai_realtime route without a voice of its own sends, as it was
     before the route fields existed."""
+    decide_cloud(input="text")
     cfg = config(POLLEN, voice="Serena")
     golden = {
         "type": "session.update",

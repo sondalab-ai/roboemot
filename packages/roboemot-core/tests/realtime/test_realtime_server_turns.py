@@ -1,5 +1,5 @@
 """Server turns, first part (SPEC 8, Realtime speech route; SPEC 12): with
-``voice.realtime_route.turns: server`` a speech segment that passed the server gates streams
+server turns (no setting turns them on now) a speech segment that passed the server gates streams
 while it is heard, the server's VAD ends the turn and the robot sends no commit. The gates
 decide only whether a segment streams, before any of its audio leaves; the upload budget and
 the opt-in hold on every piece. The server answers on its own (S1b: its created responses are
@@ -11,8 +11,10 @@ import threading
 
 import numpy as np
 import pytest
+from decided_voice import decide_cloud
 from realtime_helpers import wait_until
-from roboemot.config.schema import RealtimeRouteConfig
+from roboemot.config.schema import RealtimeRouteConfig, RoboEmotConfig
+from roboemot.config.voice_provider import decide
 from test_realtime_listener import FACE_RAD, OFF_FACE_RAD, appended, ears  # noqa: F401 (fixture)
 from test_voice_listener import RATE, SpyMusic, silence, voice
 from turn_server import TurnServer
@@ -99,7 +101,8 @@ def test_text_input_never_has_server_turns():
     from roboemot.config import ConfigStack
     from roboemot.realtime.route import server_turns
 
-    stack = ConfigStack(app={"voice": {"realtime_route": {"turns": "server"}}})
+    decide_cloud(turns="server", input="text")
+    stack = ConfigStack(app={**OPT_INS, "voice": {"provider": "cloud"}})
     assert not server_turns(stack.effective())
 
 
@@ -318,7 +321,9 @@ def test_the_budget_cuts_a_stream_and_its_closing_silence_still_fits(ears):  # n
 
 def test_the_server_gates_default_and_check():
     rt = RealtimeRouteConfig()
-    assert rt.turns == "robot" and rt.server_gates == ["music"] and rt.audio_gate == "addressed"
+    assert rt.server_gates == ["music"]
+    voice = decide(RoboEmotConfig(voice={"provider": "cloud"}))
+    assert (voice.turns, voice.audio_gate) == ("robot", "addressed")
     with pytest.raises(ValueError):
         RealtimeRouteConfig(server_gates=["asleep"])  # asleep is no gate: it always holds
     with pytest.raises(ValueError, match="repeats"):
@@ -415,7 +420,7 @@ def test_the_opt_in_turned_off_at_runtime_brings_robot_turns_back_at_once(ears):
         assert ear.settle(lambda: len(ear.utterances) == 1, 10.0)
         assert ear.rt.route.snapshot()["streams"] == 1
         ear.rt.stack.set("privacy.realtime_audio_unaddressed", False, source="test")
-        ear.rt.stack.set("voice.realtime_route.audio_gate", "addressed", source="t", admin=True)
+        decide_cloud(audio_gate="addressed")
         ear.r.listener.apply_config(ear.rt.stack.effective())
         server.stream_vad = False  # the fake answers bursts on their commit only
         ear.say()
@@ -452,9 +457,7 @@ def test_nothing_streams_while_asleep_whatever_the_gates(ears):  # noqa: F811
     ("key", "value"),
     [
         ("privacy.realtime_audio_unaddressed", True),
-        ("voice.realtime_route.turns", "server"),
         ("voice.realtime_route.server_gates", []),
-        ("voice.realtime_route.audio_gate", "server_gates"),
     ],
 )
 def test_a_runtime_change_that_widens_the_stream_needs_the_admin(key, value):

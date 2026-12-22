@@ -534,7 +534,7 @@ def test_route_references_offer_unset_and_the_routes_of_the_right_kind():
     r = rows(ConfigStack(app={"llm_routes": [chat, realtime]}))
     assert r["voice.openai_speech.route"]["kind"] == "enum"
     assert r["voice.openai_speech.route"]["choices"] == ["", "lan"]
-    assert r["voice.realtime_route.route"]["choices"] == ["", "rt"]
+    assert r["voice.route"]["choices"] == ["", "rt"]
 
 
 def test_attention_order_is_an_enum_list_of_the_categories():

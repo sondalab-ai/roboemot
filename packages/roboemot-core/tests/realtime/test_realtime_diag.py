@@ -8,7 +8,7 @@ import time
 import pytest
 from roboemot.realtime.turn import SKIP_TOOL
 from rt_rig import build_rt, rt_route, wait_for
-from test_realtime_cues import NO_VOICE, ears  # noqa: F401 (fixture)
+from test_realtime_cues import ears  # noqa: F401 (fixture)
 from test_realtime_skip import SKIP
 from test_realtime_skip import tooled as skip_tooled
 from turn_server import PENDING, TurnServer
@@ -36,7 +36,7 @@ def test_a_refused_answer_shows_the_fallback_cue_with_the_servers_code(rigs):
     """The owner's case: the server refuses the response (function_call_output_pending), the
     session is reset, no local voice: the fallback cue's reason says all of it."""
     with TurnServer(["pending"]) as srv:
-        rig = rigs(srv, app=NO_VOICE, rt={"retry": {"enabled": False}})  # one attempt
+        rig = rigs(srv, local_voice=False, rt={"retry": {"enabled": False}})  # one attempt
         rig.turn()
         assert rig.cues.played == ["fallback"]
         kind, reason, detail = rig.cues.reasons[-1]
@@ -52,7 +52,7 @@ def test_a_refused_answer_shows_the_fallback_cue_with_the_servers_code(rigs):
 
 def test_a_route_down_at_start_says_the_route_was_not_ready(rigs):
     with TurnServer() as srv:
-        rig = rigs(srv, extra=False, app=NO_VOICE)
+        rig = rigs(srv, extra=False, local_voice=False)
         rig.turn()
         kind, reason, detail = rig.cues.reasons[-1]
         assert (kind, reason, detail["failure"]) == ("fallback", "no_voice", "not_ready")
@@ -61,7 +61,7 @@ def test_a_route_down_at_start_says_the_route_was_not_ready(rigs):
 
 def test_a_session_lost_mid_turn_is_published_with_its_reason(rigs):
     with TurnServer(["close_before"]) as srv:
-        rig = rigs(srv, app=NO_VOICE)
+        rig = rigs(srv, local_voice=False)
         rig.turn()
         assert rig.cues.reasons[-1][2]["failure"] == "closed"
         assert wait_for(lambda: of(rig, "session", "lost"))
@@ -113,7 +113,7 @@ def test_no_event_of_a_turn_carries_its_words_or_the_key(rigs):
     key = "sk-Live-Secret-Key"
     for script in (["pending"], ["close_before"], ["reply"]):
         with TurnServer(script) as srv:
-            rig = rigs(srv, route=rt_route(srv, api_key=key), app=NO_VOICE)
+            rig = rigs(srv, route=rt_route(srv, api_key=key), local_voice=False)
             rig.turn(words)
             assert wait_for(lambda r=rig: of(r, "turn") or of(r, "cue") or r.cues.reasons)
             for ev in rig.diag:

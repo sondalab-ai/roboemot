@@ -236,10 +236,9 @@ def live_route(server, name):
             "llm_routes": [CHAT, rt_route],
             "voice": {
                 "sample_rate_hz": 16000,
+                "provider": "cloud",
+                "route": "rt",
                 "realtime_route": {
-                    "enabled": True,
-                    "route": "rt",
-                    "input": "audio",
                     "connect_timeout_s": 2,
                     "send_timeout_s": 1,
                 },

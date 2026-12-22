@@ -13,6 +13,7 @@ import logging
 import time
 
 import pytest
+from decided_voice import decide_cloud
 from fake_server import ERROR_MESSAGE, REPLY_TEXT, FakeServer
 from realtime_helpers import KEY
 from roboemot.config.schema import LLMRoute, RoboEmotConfig
@@ -42,7 +43,9 @@ def make_route(base_url: str, *, keyed: bool = False, **kw: object) -> LLMRoute:
 
 
 def make_cfg(route: LLMRoute, *, mode: str = "direct", **kw: object) -> RoboEmotConfig:
-    return RoboEmotConfig(llm_routes=[route], voice={"realtime_route": {"mode": mode}}, **kw)
+    decide_cloud(mode=mode)
+    voice = {"provider": "cloud", "route": route.name}
+    return RoboEmotConfig(llm_routes=[route], voice=voice, **kw)
 
 
 def make_router(cfg: RoboEmotConfig, *, secret: str | None = KEY) -> Router:
@@ -304,7 +307,8 @@ def app_file(tmp_path, base_url: str, *, mode: str = "direct") -> str:
     route = {"name": "rt", "base_url": base_url, "model": "s2s", "kind": "realtime"}
     route |= {"locality": "local", "api_key": "none"}
     path = tmp_path / "app.yaml"
-    body = {"llm_routes": [route], "voice": {"realtime_route": {"mode": mode}}}
+    decide_cloud(mode=mode)
+    body = {"llm_routes": [route], "voice": {"provider": "cloud", "route": "rt"}}
     path.write_text(yaml.safe_dump(body))
     return str(path)
 
