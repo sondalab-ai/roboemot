@@ -25,6 +25,7 @@ AHEAD = 0.2          # seconds of sound the other side has in reserve, against a
 QUIETER = 0.25       # the volume while it is unclear whether someone is interrupting
 HUSH = 0.6           # seconds to find that out before going silent: talking on over someone is worse
 NEARLY_DONE = 2.5    # seconds before the end of a reply from which a "yes" is an answer
+MOST_WAITING = 8     # texts and says that wait for their turn
 
 # What people say to show that they are listening, in all nine languages. It is no reason to stop.
 MURMUR = re.compile(
@@ -199,18 +200,24 @@ class Refused(Exception):
 
 class Conversation:
     """Connects the parts above. `tell` sends an event, `send` sound, `hear(sound)` returns text, and
-    `reply(sound, heard)` yields the events of a reply, with samples under "sound"."""
+    `reply(sound, heard)` yields the events of a reply, with samples under "sound_samples".
+
+    `add(make, remembered)` puts a reply that does not answer speech (a text or a say) in the queue: `make(heard)` yields its
+    events as `reply` does. It waits until nobody talks and nothing is made or played."""
 
     def __init__(self, rate: int, play_rate: int, longest: float, interrupt: bool, tell, send, hear, reply):
         self.rate, self.play_rate, self.longest, self.interrupt = rate, play_rate, longest, interrupt
         self.tell, self.send, self.hear, self.reply = tell, send, hear, reply
         self.finder, self.left_over = TurnFinder(rate, longest), b""
         self.player: Player | None = None
+        self.counted: Player | None = None  # the player of the last reply that is remembered: a say is not
         self.answering: asyncio.Task | None = None
         self.turns, self.order = set(), asyncio.Lock()  # one turn is dealt with at a time
         self.number = 0      # of times that someone began to talk
         self.unsent = None   # speech that is not part of the conversation yet
         self.state = None
+        self.waiting = deque()  # (make, remembered) of the texts and says that wait, oldest first
+        self.server = asyncio.create_task(self._serve())
 
     @property
     def thinking(self) -> bool:
@@ -219,6 +226,32 @@ class Conversation:
     @property
     def playing(self) -> bool:
         return bool(self.player and self.player.playing)
+
+    @property
+    def free(self) -> bool:
+        """Nobody talks, no speech waits for its answer, and nothing is made or played."""
+        return not (self.finder.talking or self.thinking or self.turns or self.unsent is not None
+                    or self.player and not self.player.over)
+
+    async def add(self, make, remembered: bool):
+        """A text or a say. It starts at once when the conversation is free, and otherwise waits in order."""
+        if len(self.waiting) >= MOST_WAITING:
+            raise Refused(503, f"At most {MOST_WAITING} texts and says can wait. Send it again when one was spoken.")
+        self.waiting.append((make, remembered))
+        await self._next()
+
+    async def _next(self):
+        async with self.order:
+            if self.waiting and self.free:
+                make, remembered = self.waiting.popleft()
+                self.answering = asyncio.create_task(self._answer(make, remembered))
+
+    async def _serve(self):
+        """Starts the next text or say once the turn before it is over."""
+        while True:
+            await asyncio.sleep(PIECE)
+            if self.waiting and self.free:
+                await self._next()
 
     async def tell_state(self):
         state = "hearing" if self.finder.talking else "speaking" if self.playing else \
@@ -295,16 +328,24 @@ class Conversation:
             hush.cancel()
         return is_murmur(text) and (self.thinking or left >= NEARLY_DONE)
 
-    async def _answer(self):
-        before, player, sound = self.player, None, self.unsent
+    async def _answer(self, make=None, remembered: bool = True):
+        """Answer the speech in `unsent`, or without `make` run a text or a say from the queue."""
+        spoken = make is None
+        if spoken:
+            sound = self.unsent
+            make = lambda heard: self.reply(sound, heard)  # noqa: E731
+        before, player, counted = self.player, None, self.counted
         try:
-            async with aclosing(self.reply(sound, before.heard if before else None)) as events:
+            async with aclosing(make(counted.heard if counted else None)) as events:
                 async for event in events:
                     samples = event.pop("sound_samples", None)
                     if event["type"] == "start":
-                        self.unsent = None  # from here on it is remembered
+                        if spoken:
+                            self.unsent = None  # from here on it is remembered
                         await self._drop(before)
                         player = self.player = Player(self.play_rate, self.send, self.tell, held=self.finder.talking)
+                        if remembered:
+                            self.counted = player
                         await self.tell(event)
                     elif event["type"] in ("tool_call", "tool_cancel", "looking_up"):
                         await self.tell(event)  # at once, not when the sound before it plays
@@ -313,7 +354,8 @@ class Conversation:
                     else:
                         player.finish(event)
         except Refused as exc:
-            self.unsent = None if player is None else self.unsent
+            if spoken:
+                self.unsent = None if player is None else self.unsent
             if player:
                 player.finish({"type": "error", "status": None, "detail": exc.detail})
             else:
@@ -338,13 +380,39 @@ class Conversation:
         if self.answering:
             await asyncio.wait({self.answering})
 
+    def _hold(self):
+        # Without this, a reply stopped before its first sound would be over at once, and nobody would hear of it: no cut.
+        if self.player and not self.player.over:
+            self.player.hold()
+
     async def stop_reply(self):
-        """Stop talking because the other side says so."""
+        """Stop talking because the other side says so. The texts and says that wait are dropped too."""
+        self.waiting.clear()
         async with self.order:
+            self._hold()
             await self.stop_answering()
             await self._drop(self.player)
 
+    async def forget(self):
+        """Cut the reply, and drop the texts and says that wait and the speech that waits for its answer. An answer that was
+        being made is ended before this returns, so the caller can empty the memory after it."""
+        self.waiting.clear()
+        turns = list(self.turns)
+        for task in turns:
+            task.cancel()
+        if turns:
+            await asyncio.wait(turns)
+        async with self.order:
+            self._hold()
+            await self.stop_answering()
+            await self._drop(self.player)
+            self.waiting.clear()
+            self.unsent = self.counted = None
+
     async def close(self):
+        self.server.cancel()
+        await asyncio.wait({self.server})
+        self.waiting.clear()
         for task in list(self.turns):
             task.cancel()
         await self.stop_answering()

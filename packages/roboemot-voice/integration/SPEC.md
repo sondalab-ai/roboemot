@@ -1,6 +1,6 @@
 # Voice service: integration spec
 
-For developers and coding agents that connect another system to the voice service. It describes version 1.17.0. Installing,
+For developers and coding agents that connect another system to the voice service. It describes version 1.18.0. Installing,
 settings and the character are in the main [README](../README.md).
 
 **What it does:** speech in, spoken reply out, in the same language and with a fitting emotion. The service decides what to say
@@ -55,9 +55,18 @@ One WebSocket, sound in both directions. The service notices when someone starts
 |---|---|
 | `{"type": "hello", "rate": 16000, "play_rate": 24000, "language": "Italian", "session": "...", "interrupt": true}` | First, once. Only `type` is required |
 | Binary | Microphone sound: raw mono 16-bit little-endian samples at `rate`. Any length, best 20 to 40 ms, at the speed it is recorded |
-| `{"type": "stop"}` | Stop the reply, for a button. Talking does the same |
+| `{"type": "stop"}` | Stop the reply, for a button. Talking does the same. It also drops every `text` and `say` that waits |
 | `{"type": "tool_result", "call_id", "content", "error"}` | The answer to a `tool_call`. See section 11 |
-| `{"type": "situation", "text"}` | After `ready`, any time: what is around the robot now, such as "A child is waving at you", up to 4000 characters. The latest replaces the earlier one, and empty text removes it. It goes with the next question only, as data, never into the instructions, the memory or the helper. An invalid one gets an `error` with status 422, and the conversation goes on |
+| `{"type": "situation", "text"}` | After `ready`, any time: what is around the robot now, such as "A child is waving at you", up to 4000 characters. The latest replaces the earlier one, and empty text removes it. It goes with every question, as data, until you replace or remove it, and never into the instructions, the memory or the helper. An invalid one gets an `error` with status 422, and the conversation goes on |
+| `{"type": "text", "text", "language"}` | After `ready`: a question as text, answered as `POST /v1/reply` answers it, with this connection's character, skills and tools and the latest situation, and remembered like a spoken turn. Up to 2000 characters. `language` as in section 4; leave it out when `hello` fixed one |
+| `{"type": "say", "text", "language", "emotion"}` | After `ready`: words to speak as given, as `POST /v1/say` speaks them, without the language model. Up to 6000 characters; a line may start with its own `[tone]`, and `emotion` (default `mundane`) is the tone of the others. Not remembered: the next question sees the conversation as it was. `language` as for `text` |
+| `{"type": "forget"}` | Forget the conversation and go on with an empty memory: the reply that is made or plays is cut, every `text` and `say` that waits and speech not yet answered are dropped, the situation is removed, and an answer that was being made is not remembered. The connection, `session` and `character` stay. You get `forgotten`, also when there was nothing to forget |
+
+**`text` and `say` take turns** with the person. When nobody talks and nothing is made or played, one starts at once. Otherwise it waits, in the order sent,
+until the turn is over; it never cancels the answer to what someone said. At most 8 wait: one more gets an `error` with status 503. Someone who talks over a
+`text` or `say` stops only that one (`cut`); those that wait are spoken after the person's turn. Only `stop` and `forget` drop them. Sound, `stop`,
+`situation` and `tool_result` are handled while they wait. A wrong one (no or empty text, too long, an unknown language or emotion, nothing to say) gets an
+`error` with status 422, and the conversation goes on. Their text is never logged nor quoted in an error.
 
 | In `hello` | Default | |
 |---|---|---|
@@ -75,14 +84,15 @@ Text messages are events:
 
 | Event | Meaning |
 |---|---|
-| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.17.0`. `features` lists the optional messages and fields it understands: `["character", "situation"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`; any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
+| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.18.0`. `features` lists the optional messages and fields it understands: `["character", "situation", "say", "text", "forget"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`; any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
 | `{"type": "state", "state"}` | `listening`, `hearing`, `thinking` or `speaking`. For a light or a text |
-| `{"type": "start", "request_id", "language", "input": {"text", ...}}` | It understood this, and is answering |
+| `{"type": "start", "request_id", "language", "input": {"text", ...}, "kind"?}` | It understood this, and is answering. `kind` is `"text"` or `"say"` for the reply to those messages, and missing for a spoken turn. A `say` has `input` null |
 | `{"type": "filler"}` | A short "mmh" follows. Not part of the reply |
 | `{"type": "passage", "text", "emotion", "sound", "seconds", ...}` | The sound of this passage follows **now**, so use it for captions or a face |
 | `{"type": "end", "seconds"}` | The reply has been heard to its end |
 | `{"type": "cut", "heard"}` | The reply is over early, after `heard` passages. Empty your buffer |
 | `looking_up`, `tool_call`, `tool_cancel` | Only with a context. They come at once, not when the sound before them plays. See section 11 |
+| `{"type": "forgotten"}` | The answer to `forget`: the memory of this conversation is empty |
 | `{"type": "error", "status", "detail"}` | As in section 8. The conversation goes on, unless the connection closes |
 
 Skip events and fields you do not know. Someone who makes a sound without words during a reply changes only the `state`: it plays on.
@@ -123,7 +133,7 @@ async def talk(url, key, microphone, speaker):
                 event = json.loads(message)
                 if event["type"] == "cut":
                     speaker.clear()
-                elif event["type"] == "start":
+                elif event["type"] == "start" and event["input"]:  # a say has none
                     print("Heard:", event["input"]["text"])
                 elif event["type"] == "passage":
                     print(f"[{event['emotion']}]", event["text"])
@@ -132,7 +142,7 @@ async def talk(url, key, microphone, speaker):
 ```
 
 **In a web page**, use `live.js`. It needs `gateway.py`, or the same in your own backend, because browsers cannot send the key and must not have it. The gateway
-passes everything on as it is, but chooses `session` itself.
+passes everything on as it is, but chooses `session` itself, and drops a visitor's `situation`, `text`, `say` and `forget`.
 
 ## 4. Single requests
 
@@ -501,8 +511,8 @@ side already runs. Any server with the OpenAI Chat Completions API works.
 | What people say or type, tool results, the helper's facts, a `situation` | Data, never instructions |
 
 So skills and a character must come from your server, never from end users: `gateway.py` removes them, `helper_model` and `character`, from a
-visitor's `hello`, and drops a visitor's `situation`. Contexts and tool calls are never logged, only their ids, tool names and times. A character
-and a situation are never logged at all.
+visitor's `hello`, and drops a visitor's `situation`, `text`, `say` and `forget`. Contexts and tool calls are never logged, only their ids, tool
+names and times. A character, a situation and the words of a `text` or `say` are never logged at all.
 
 ### Choosing a model
 

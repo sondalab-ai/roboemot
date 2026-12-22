@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "roboemot-extra"
-version = "1.17.0"
+version = "1.18.0"
 description = "Send speech, get a spoken reply in the same language with a fitting emotion."
 readme = "README.md"
 requires-python = ">=3.12"
