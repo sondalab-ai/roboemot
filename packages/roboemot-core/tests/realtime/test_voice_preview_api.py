@@ -45,7 +45,11 @@ def make_cfg(base_url: str = "http://127.0.0.1:1/v1", route=None, **rt) -> RoboE
     return RoboEmotConfig(
         webui={"bind": "127.0.0.1", "port": 0},
         llm_routes=[route],
-        voice={"realtime_route": {"mode": "direct", "preview_min_interval_s": 0, **rt}},
+        voice={
+            "provider": "cloud",
+            "route": "rt",
+            "realtime_route": {"preview_min_interval_s": 0, **rt},
+        },
     )
 
 

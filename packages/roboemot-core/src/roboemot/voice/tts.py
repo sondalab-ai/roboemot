@@ -104,9 +104,9 @@ NO_VOICE = "none"
 
 
 class NoVoice:
-    """``voice.backend: none`` (SPEC 8, CV-2): no local speech synthesis. Never available, so
-    the speech output refuses sentences (``say`` returns None) and builds nothing; raw sounds
-    (``SpeechOutput.play``) and the realtime route's streams play as usual."""
+    """The cloud voice provider's backend (SPEC 8, CV-2): no local speech synthesis. Never
+    available, so the speech output refuses sentences (``say`` returns None) and builds nothing;
+    raw sounds (``SpeechOutput.play``) and the realtime route's streams play as usual."""
 
     name = NO_VOICE
     controls: frozenset[str] = frozenset()

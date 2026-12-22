@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from decided_voice import decide_cloud
 from gemini_server import HEARD
 from roboemot.conversation import TranscriptRing
 from rt_rig import build_rt, wait_for
@@ -268,7 +269,7 @@ def _opt_in_off(c, flag):
 
 
 def _text_input(c, flag):
-    c.rig.stack.set("voice.realtime_route.input", "text", source="test", admin=True)
+    decide_cloud(input="text")
 
 
 def _refused(c, flag):

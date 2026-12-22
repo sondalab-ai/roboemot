@@ -7,6 +7,7 @@ import base64
 import datetime as dt
 
 import pytest
+from decided_voice import split
 from roboemot.config import ConfigStack
 from roboemot.health.network import NetworkMonitor
 from roboemot.realtime import protocol
@@ -45,7 +46,9 @@ def audio_stack(rt=None, **app):
         "llm_routes": [CHAT, RT],
         "voice": {
             "sample_rate_hz": RATE,
-            "realtime_route": {"enabled": True, "route": "rt", "input": "audio", **(rt or {})},
+            "provider": "cloud",
+            "route": "rt",
+            "realtime_route": split(rt or {}),
         },
         "privacy": {"realtime_audio": True, **app.pop("privacy", {})},
         **app,
@@ -170,10 +173,10 @@ def test_a_hot_reload_of_the_language_reaches_the_next_session_update():
 
 def test_only_an_audio_route_sends_the_transcription_object():
     audio = audio_stack().effective()
-    text = audio_stack({"input": "text"}).effective()
     assert session_update(audio, "")["session"]["audio"]["input"]["transcription"] == {
         "language": "it"
     }
+    text = audio_stack({"input": "text"}).effective()
     assert "transcription" not in session_update(text, "")["session"]["audio"]["input"]
 
 

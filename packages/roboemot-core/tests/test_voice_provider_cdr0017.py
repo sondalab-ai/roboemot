@@ -1,16 +1,14 @@
-"""CDR-0017: one provider setting (``voice.provider``, ``voice.route``) over the old voice keys.
+"""CDR-0017 (kept by CDR-0027): one provider setting (``voice.provider``, ``voice.route``).
 
-Design: docs/specs/2026-12-18-voice-service-design.md, step 1. The module
-``roboemot.config.voice_provider`` decides; ``ConfigStack`` applies it to the merged tree before
-validation. These tests go through the stack and the effective configuration: with no provider set
-the effective ``voice.provider`` and ``voice.route`` are the ones derived from the old keys.
+The module ``roboemot.config.voice_provider`` decides; ``ConfigStack`` converts the old voice keys
+of an older file before validation. These tests go through the stack and the effective
+configuration: an older file's old keys give the provider and route they always amounted to.
 """
 
 from __future__ import annotations
 
 import ast
 import copy
-import logging
 import types
 from pathlib import Path
 
@@ -19,7 +17,7 @@ import yaml
 from pydantic import ValidationError
 from roboemot.config import schema
 from roboemot.config.schema import RoboEmotConfig, VoiceConfig
-from roboemot.config.stack import ConfigError, ConfigStack, deep_merge
+from roboemot.config.stack import ConfigError, ConfigStack
 from roboemot.config.voice_provider import decide
 from roboemot.realtime.route import RealtimeRoute
 from roboemot.webui import voice_switch as vs
@@ -40,12 +38,11 @@ ROUTES = [
         "model": "m",
     },
     {"name": "o", "kind": "realtime", "base_url": "https://o.example", "model": "m"},
-    {"name": "zq-marker-route", "kind": "realtime", "base_url": "https://z.example", "model": "m"},
     {"name": "chat", "kind": "chat", "base_url": "https://c.example", "model": "m"},
 ]
 OPT_INS = {"realtime_audio": True, "realtime_audio_unaddressed": True}
 
-# name -> (app config, provider, route) for the keys of a robot before this change
+# name -> (app config with the old keys of a robot before this change, provider, route)
 SCENARIOS = {
     "local_piper": ({"voice": {"enabled": True}}, "local", ""),
     "openai_speech": (
@@ -120,28 +117,6 @@ def build(app: dict) -> RoboEmotConfig:
     return ConfigStack(app=full(app)).effective()
 
 
-def old_behaviour(app: dict) -> dict:
-    """The configuration the old code gives: the schema defaults with the layers on top, no
-    provider module. Dumped without the two new keys."""
-    tree = deep_merge(RoboEmotConfig().model_dump(mode="python"), full(app))
-    return settings(RoboEmotConfig.model_validate(tree))
-
-
-def settings(cfg: RoboEmotConfig) -> dict:
-    dumped = cfg.model_dump(mode="python")
-    dumped["voice"].pop("provider", None)
-    dumped["voice"].pop("route", None)
-    return dumped
-
-
-def leaves(tree: dict, prefix: str = "") -> dict:
-    out: dict = {}
-    for key, value in tree.items():
-        path = f"{prefix}.{key}" if prefix else key
-        out.update(leaves(value, path) if isinstance(value, dict) else {path: value})
-    return out
-
-
 def blocked(cfg: RoboEmotConfig) -> str | None:
     fake = types.SimpleNamespace(provider=object())
     fake.settings = lambda c=None: RealtimeRoute.settings(fake, c)
@@ -185,41 +160,18 @@ def test_the_provider_module_imports_nothing_of_the_web_ui_the_installer_or_a_ro
         assert not any(w.startswith("roboemot_") for w in words), name
 
 
-# ------------------------------------------------------------------ no provider set
+# ------------------------------------------------------------------ older files
 
 
 @pytest.mark.parametrize("name", list(SCENARIOS))
-def test_with_no_provider_the_settings_are_the_old_ones_and_the_choice_is_derived(name):
+def test_the_old_keys_convert_to_the_choice_they_always_amounted_to(name):
     app, provider, route = SCENARIOS[name]
     cfg = build(app)
-    assert settings(cfg) == old_behaviour(app)
     assert cfg.voice.provider == provider
     assert (cfg.voice.route or "") == route
-
-
-def test_the_old_keys_give_the_same_result_in_app_yaml_in_the_web_settings_or_both():
-    app, provider, route = SCENARIOS["platform_cloud"]
-    flat = leaves(app)
-    web = ConfigStack(app={"llm_routes": copy.deepcopy(ROUTES)})
-    web.set_many(dict(flat), admin=True, source="web")
-    half = dict(list(flat.items())[::2])
-    both = ConfigStack(app=deep_merge(full({}), _nest(half)))
-    both.set_many(dict(flat), admin=True, source="web")
-    expected = old_behaviour(app)
-    for cfg in (build(app), web.effective(), both.effective()):
-        assert settings(cfg) == expected
-        assert (cfg.voice.provider, cfg.voice.route) == (provider, route)
-
-
-def _nest(flat: dict) -> dict:
-    tree: dict = {}
-    for path, value in flat.items():
-        node = tree
-        *parents, leaf = path.split(".")
-        for part in parents:
-            node = node.setdefault(part, {})
-        node[leaf] = value
-    return tree
+    voice = decide(cfg)
+    assert voice.realtime is (provider == "cloud")
+    assert voice.route == route
 
 
 def test_the_conversion_writes_nothing_to_a_file(tmp_path):
@@ -228,55 +180,23 @@ def test_the_conversion_writes_nothing_to_a_file(tmp_path):
     path.write_text(yaml.safe_dump(full(app)))
     before = path.read_bytes()
     stack = ConfigStack.from_files(app=path)
-    loaded = copy.deepcopy(stack.app)
     cfg = stack.effective()
     assert cfg.voice.provider == "cloud"
     assert path.read_bytes() == before
-    assert stack.app == loaded and "provider" not in stack.app.get("voice", {})
 
 
 # ------------------------------------------------------------------ a provider is set
 
 
-def test_a_set_provider_wins_over_old_keys_and_the_log_names_each_key_once(caplog):
-    app = {
-        "privacy": OPT_INS,
-        "voice": {
-            "provider": "cloud",
-            "route": "o",
-            "backend": "piper",
-            "fallback_backend": "piper",
-            "realtime_route": {"enabled": False, "route": "zq-marker-route"},
-        },
-    }
-    stack = ConfigStack(app=full(app))
-    with caplog.at_level(logging.DEBUG):
-        cfg = stack.effective()
-        stack.app = copy.deepcopy(stack.app)  # a rebuild
-        stack.effective()
-    voice = decide(cfg)
-    assert (voice.realtime, voice.route) == (True, "o")
-    assert (voice.backend, voice.fallback) == ("none", "none")
-    text = "\n".join(r.getMessage() for r in caplog.records)
-    for key in (
-        "voice.backend",
-        "voice.fallback_backend",
-        "voice.realtime_route.enabled",
-        "voice.realtime_route.route",
-    ):
-        assert text.count(key) == 1, key
-    assert "zq-marker-route" not in text
-
-
 def test_provider_local_turns_the_realtime_route_off_and_the_backend_speaks():
     voice = decide(build({"voice": {"provider": "local", "backend": "piper"}}))
     assert not voice.realtime
-    assert (voice.backend, voice.fallback) == ("piper", "piper")
+    assert voice.backend == "piper"
     app = {"voice": {"provider": "local", "backend": "openai_speech"}}
     app["voice"]["openai_speech"] = {"route": "chat"}
     voice = decide(build(app))
     assert not voice.realtime
-    assert (voice.backend, voice.fallback) == ("openai_speech", "piper")
+    assert voice.backend == "openai_speech"
 
 
 @pytest.mark.parametrize("route", ["o", "g"])
@@ -290,7 +210,6 @@ def test_provider_cloud_turns_the_route_on_as_the_switch_writes_it_today(route):
         "audio",
         "robot",
     )
-    assert (rt.backend, rt.fallback) == ("none", "none")
     assert (cfg.voice.provider, cfg.voice.route) == ("cloud", route)
 
 
@@ -331,10 +250,9 @@ def test_a_set_provider_does_not_override_the_switch():
     stack.set_many(dict(options[vs.LOCAL].values), admin=True, source="web")
     voice = decide(stack.effective())
     assert (voice.provider, voice.realtime) == ("local", False)
-    assert (voice.backend, voice.fallback) == ("piper", "piper")
+    assert voice.backend == "piper"
     stack.set_many(dict(options["route:g"].values), admin=True, source="web")
     cfg = stack.effective()
     rt = decide(cfg)
     assert (cfg.voice.provider, cfg.voice.route) == ("cloud", "g")
     assert (rt.realtime, rt.route, rt.mode, rt.turns) == (True, "g", "direct", "robot")
-    assert (rt.backend, rt.fallback) == ("none", "none")

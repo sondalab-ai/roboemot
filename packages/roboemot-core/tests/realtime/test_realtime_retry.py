@@ -18,7 +18,6 @@ from test_realtime_listener import ears  # noqa: F401 (fixture)
 from test_realtime_turns import tooled
 from turn_server import REPLY, TurnServer
 
-NO_VOICE = {"voice": {"backend": "none"}}
 SORRY_IT = "Scusa, ho perso la connessione. Puoi ripetere?"
 
 
@@ -114,7 +113,7 @@ def test_the_announcement_can_be_turned_off(rigs):
 
 def test_two_failed_retries_end_with_the_sorry_clip_on_a_robot_without_local_voice(rigs):
     with TurnServer(["close_before"]) as srv:
-        rig = rigs(srv, app=NO_VOICE)
+        rig = rigs(srv, local_voice=False)
         rig.turn()
         counts = retry(rig)
         assert counts["attempts"] == 2 and counts["gave_up"] == 1
@@ -128,7 +127,7 @@ def test_two_failed_retries_end_with_the_sorry_clip_on_a_robot_without_local_voi
 
 def test_without_a_sorry_clip_the_fallback_cue_shows(rigs):
     with TurnServer(["close_before"]) as srv:
-        rig = rigs(srv, clips=FakeClips(missing=("sorry",)), app=NO_VOICE)
+        rig = rigs(srv, clips=FakeClips(missing=("sorry",)), local_voice=False)
         rig.turn()
         assert retry(rig)["gave_up"] == 1
         assert rig.cues.played == ["fallback"]
@@ -239,7 +238,7 @@ def test_the_total_budget_skips_a_retry_that_cannot_start_in_time(rigs):
             srv,
             route=rt_route(srv, first_token_timeout_s=1, stall_timeout_s=1.5),
             rt={"retry": {"total_budget_s": 1}},
-            app=NO_VOICE,
+            local_voice=False,
         )
         rig.turn()
         counts = retry(rig)
@@ -332,7 +331,7 @@ def lost_and_unreachable(rigs, srv, **kw):
 def test_a_session_not_back_in_time_is_a_failed_attempt(rigs):
     rt = {"retry": {"max_retries": 1, "reconnect_wait_s": 0.5}}
     with TurnServer(["close_before"]) as srv:
-        rig = lost_and_unreachable(rigs, srv, rt=rt, app=NO_VOICE)
+        rig = lost_and_unreachable(rigs, srv, rt=rt, local_voice=False)
         rig.turn()
         counts = retry(rig)
         assert counts["attempts"] == 1 and counts["gave_up"] == 1
@@ -347,7 +346,7 @@ def test_a_barge_in_during_the_reconnect_wait_ends_the_turn(rigs):
     once, says nothing, and holds neither the audio input nor the realtime lock."""
     rt = {"retry": {"reconnect_wait_s": 10}}
     with TurnServer(["close_before"]) as srv:
-        rig = lost_and_unreachable(rigs, srv, rt=rt, app=NO_VOICE)
+        rig = lost_and_unreachable(rigs, srv, rt=rt, local_voice=False)
         n = rig.say()
         assert wait_for(lambda: reply_events(rig), 5.0)  # the first retry is waiting
         assert rig.worker.interrupt()
@@ -367,7 +366,7 @@ def test_a_barge_in_during_the_reconnect_wait_ends_the_turn(rigs):
 def test_a_newer_utterance_during_the_reconnect_wait_ends_the_wait(rigs):
     rt = {"retry": {"reconnect_wait_s": 10}}
     with TurnServer(["close_before"]) as srv:
-        rig = lost_and_unreachable(rigs, srv, rt=rt, app=NO_VOICE)
+        rig = lost_and_unreachable(rigs, srv, rt=rt, local_voice=False)
         n = rig.say("prima")
         assert wait_for(lambda: reply_events(rig), 5.0)  # the first retry is waiting
         rig.say("seconda")

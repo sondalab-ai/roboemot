@@ -2,15 +2,13 @@
 
 One choice per way the robot can speak: "local" (Piper and Vosk on the robot) and one per
 ``kind: realtime`` route of the configuration. A choice is a full set of voice keys
-(``voice_profiles.yaml``): every choice writes the same keys, so a switch never depends on the
-state before it, and the page saves it as one batch (``SettingsEditor.change_many``). The robot
-platform's own route takes its keys from the robot's settings plugin (``VoiceProfile``); any
-other route gets the core direct-mode keys, with the extra ones of its protocol.
+(``profiles``): every choice writes the same keys, so a switch never depends on the state before
+it, and the page saves it as one batch (``SettingsEditor.change_many``). The robot platform's own
+route takes its keys from the robot's settings plugin (``VoiceProfile``); any other route gets the
+core direct-mode keys, with the extra ones of its protocol.
 
-``voice.provider`` and ``voice.route`` are the choice itself: they decide the old voice keys
-(``DECIDED_KEYS``, ``config.voice_provider``), which no choice writes. The current choice is read
-from the decided voice (``decide``), so a robot set up with the old keys alone shows its choice as
-it is, or ``custom``.
+``voice.provider`` and ``voice.route`` are the choice itself, with ``voice.backend`` for the local
+voice. The current choice is read from the decided voice (``decide``), or ``custom``.
 """
 
 from __future__ import annotations
@@ -18,24 +16,20 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 from functools import cache
-from pathlib import Path
 from typing import Any
-
-import yaml
 
 from roboemot.config.schema import RoboEmotConfig
 from roboemot.config.stack import get_path
 from roboemot.config.voice_provider import (
     BACKEND,
     CLOUD,
-    CLOUD_VALUES,
-    FALLBACK,
-    LOCAL_VALUES,
+    CLOUD_VOICE,
+    LOCAL_VOICE,
+    OLD_KEYS,
     PROVIDER_KEY,
     ROUTE_KEY,
-    ROUTE_KEYS,
-    RT,
     decide,
+    route_fields,
 )
 from roboemot.redact import endpoint, is_private, origin
 from roboemot.secret_store import SECRET_REF
@@ -44,7 +38,6 @@ from .robot_section import VoiceProfile
 
 log = logging.getLogger(__name__)
 
-PROFILES_FILE = Path(__file__).with_name("voice_profiles.yaml")
 LOCAL = "local"
 CUSTOM = "custom"
 ROUTE_CHOICE = "route:"  # a route's choice id is this plus the route name
@@ -53,23 +46,67 @@ KIND_LOCAL, KIND_PLATFORM, KIND_DIRECT = "local", "platform", "direct"
 SECRET_MISSING = "secret_missing"
 MODELS_MISSING = "models_missing"
 PIPER_MISSING = "piper_missing"
-# The old keys the provider decides: no choice writes them, but a switch of an earlier version did.
-DECIDED_KEYS = frozenset(LOCAL_VALUES)
-# The fields of the decided voice a choice is recognised by, with the old key that holds each.
-LOCAL_FIELDS = {"realtime": f"{RT}.enabled", "backend": BACKEND, "fallback": FALLBACK}
-ROUTE_FIELDS = {
-    **LOCAL_FIELDS,
-    "route": f"{RT}.route",
-    "mode": f"{RT}.mode",
-    "input": f"{RT}.input",
+# The old voice keys (``config.voice_provider.OLD_KEYS``): no choice writes them, but a switch of
+# an earlier version did, and a platform's profile still names some (its route's mode and input).
+DECIDED_KEYS = frozenset(OLD_KEYS)
+# The fields of the decided voice a choice is recognised by.
+LOCAL_FIELDS = ("realtime", "backend", "fallback")
+ROUTE_FIELDS = (*LOCAL_FIELDS, "route", "mode", "input")
+
+# Every choice writes every key of ``SWITCH_KEYS``; a key a choice does not name takes its schema
+# default. ``voice.provider`` and ``voice.route`` are the choice itself; a route's choice gets
+# both from the code. The cloud choices write the schema's voice.backend: the cloud provider uses
+# no local backend, whatever it says.
+SWITCH_KEYS = (
+    "voice.provider",
+    "voice.route",
+    "voice.enabled",
+    "voice.realtime_route.transcript_timeout_s",
+    "voice.realtime_route.skip_tool",
+    "voice.realtime_route.tone_tool",
+    BACKEND,
+    "voice.wake_word_policy",
+    "voice.direction.enabled",
+    "voice.facing.enabled",
+    "privacy.realtime_audio",
+    "privacy.realtime_audio_unaddressed",
+)
+# The current choice is the one whose voice is the decided voice of the effective config
+# (``decide``) and whose ``MATCH`` keys all equal it; a direct route does not compare
+# ``UNMATCHED_DIRECT``. The private keys (the privacy opt-ins) are compared only after the PIN.
+# The other keys are tuning: a hand-tuned timeout or wake policy keeps the choice, and a switch
+# writes them all again.
+MATCH = ("voice.enabled", "privacy.realtime_audio", "privacy.realtime_audio_unaddressed")
+# A Gemini choice writes realtime_audio_unaddressed off (robot turns only, so it can never act);
+# a robot switched before keeps it on and still reads as its route (owner decision 2026-11-16).
+UNMATCHED_DIRECT = ("privacy.realtime_audio_unaddressed",)
+COMMON: dict[str, Any] = {"voice.enabled": True}
+# Piper speaks and Vosk listens on the robot; nothing leaves it.
+LOCAL_KEYS: dict[str, Any] = {"voice.provider": "local", BACKEND: "piper"}
+# Any other kind: realtime route, connected to its own URL. The tuning and privacy keys are the
+# cloud-voice profile's.
+DIRECT_KEYS: dict[str, Any] = {
+    # Kept from the owner's tested Gemini setup (2026-11-16), not the schema's 4 s.
+    "voice.realtime_route.transcript_timeout_s": 10.0,
+    "voice.realtime_route.skip_tool": True,
+    "voice.realtime_route.tone_tool": True,
+    "voice.wake_word_policy": "never",
+    "voice.direction.enabled": True,
+    "voice.facing.enabled": True,
+    "privacy.realtime_audio": True,
+    "privacy.realtime_audio_unaddressed": True,
+}
+# On top of ``DIRECT_KEYS``, per route protocol.
+PROTOCOL_KEYS: dict[str, dict[str, Any]] = {
+    "gemini_live": {"privacy.realtime_audio_unaddressed": False},
 }
 
 
 @dataclass(frozen=True)
 class Profiles:
-    """``voice_profiles.yaml``: the keys every choice writes, the keys that decide the current
-    choice beside the decided voice (``match``, less ``unmatched_direct`` for a direct route),
-    and the values of the core choices."""
+    """The switch's data: the keys every choice writes, the keys that decide the current choice
+    beside the decided voice (``match``, less ``unmatched_direct`` for a direct route), and the
+    values of the core choices."""
 
     keys: tuple[str, ...]
     match: tuple[str, ...]
@@ -104,24 +141,22 @@ class Choice:
 
 @cache
 def profiles() -> Profiles:
-    """The switch's data file, read once. Every key a section names must be one of ``keys``,
-    and so must every ``match`` key: a data error fails loud at the first use."""
-    raw = yaml.safe_load(PROFILES_FILE.read_text())
-    keys = tuple(raw["keys"])
+    """The switch's data, built once. Every key a section names must be one of ``keys``, and so
+    must every ``match`` key: a data error fails loud at the first use."""
     data = Profiles(
-        keys,
-        tuple(raw["match"]),
-        tuple(raw["unmatched_direct"]),
-        dict(raw["common"]),
-        dict(raw["local"]),
-        dict(raw["direct"]),
-        {name: dict(values) for name, values in raw["protocols"].items()},
+        SWITCH_KEYS,
+        MATCH,
+        UNMATCHED_DIRECT,
+        dict(COMMON),
+        dict(LOCAL_KEYS),
+        dict(DIRECT_KEYS),
+        {name: dict(values) for name, values in PROTOCOL_KEYS.items()},
     )
     named = [*data.match, *data.unmatched_direct, *data.common, *data.local, *data.direct]
     named += [k for values in data.protocols.values() for k in values]
-    unknown = sorted(set(named) - set(keys))
+    unknown = sorted(set(named) - set(data.keys))
     if unknown:
-        raise ValueError(f"{PROFILES_FILE.name}: keys outside the key list: {unknown}")
+        raise ValueError(f"voice switch: keys outside the key list: {unknown}")
     return data
 
 
@@ -137,7 +172,7 @@ def schema_defaults() -> dict[str, Any]:
 def full(*layers: dict[str, Any]) -> dict[str, Any]:
     """Every switch key with its value: the schema default, then each of ``layers`` in turn
     (a later one wins). A layer key outside the key list is not written (logged, by name, unless
-    it is one the provider decides: a platform's profile names those too)."""
+    it is an old voice key: a platform's profile names some)."""
     data = profiles()
     values = dict(schema_defaults())
     for layer in layers:
@@ -156,17 +191,19 @@ def choices(cfg: RoboEmotConfig, platform: VoiceProfile | None) -> list[Choice]:
     here (``judged``)."""
     data = profiles()
     local = full(data.common, data.local)
-    speaks = _fields(LOCAL_FIELDS, {**LOCAL_VALUES, BACKEND: local[BACKEND]})
+    speaks = _fields(LOCAL_FIELDS, {**LOCAL_VOICE, "backend": local[BACKEND]})
     out = [Choice(LOCAL, KIND_LOCAL, local, speaks)]
     for route in cfg.llm_routes:
         if route.kind != REALTIME_KIND:
             continue
         named = {PROVIDER_KEY: CLOUD, ROUTE_KEY: route.name}
-        decided = {**CLOUD_VALUES, f"{RT}.route": route.name}
+        decided = {**CLOUD_VOICE, "route": route.name}
         if platform is not None and is_platform(route.name, route.base_url, platform):
             kind, label, audio_to = KIND_PLATFORM, platform.label, platform.label
-            values = full(data.common, platform.keys, named)
-            decided |= {k: platform.keys[k] for k in ROUTE_KEYS if k in platform.keys}
+            # the profile's backend is the cloud voice's own (none): the schema's is written
+            own = {k: v for k, v in platform.keys.items() if k != BACKEND}
+            values = full(data.common, own, named)
+            decided |= route_fields(platform.keys)
         else:
             kind, label, audio_to = KIND_DIRECT, None, endpoint(route.base_url) or route.name
             extra = data.protocols.get(route.protocol, {})
@@ -178,10 +215,10 @@ def choices(cfg: RoboEmotConfig, platform: VoiceProfile | None) -> list[Choice]:
     return out
 
 
-def _fields(names: dict[str, str], decided: dict[str, Any]) -> dict[str, Any]:
-    """The ``DecidedVoice`` fields ``names`` (each with the key that holds it) from the values
-    ``decided`` that ``config.voice_provider`` gives the old keys."""
-    return {name: decided[key] for name, key in names.items()}
+def _fields(names: tuple[str, ...], decided: dict[str, Any]) -> dict[str, Any]:
+    """The ``DecidedVoice`` fields ``names`` from ``decided``, the fields
+    ``config.voice_provider`` gives the choice's provider."""
+    return {name: decided[name] for name in names}
 
 
 def is_platform(name: str, base_url: str, platform: VoiceProfile) -> bool:

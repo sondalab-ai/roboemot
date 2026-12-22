@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+from decided_voice import split
 from roboemot.bus import Bus
 from roboemot.config import ConfigStack
 from roboemot.config.schema import LinkPolicy, StateEffects
@@ -22,7 +23,7 @@ from roboemot.realtime.route import RealtimeRoute
 from roboemot.realtime.session import DirectSession
 from roboemot.voice.bargein import PlaybackReference
 from roboemot.voice.speech import SpeechOutput
-from roboemot.voice.tts import NO_VOICE, NoVoice
+from roboemot.voice.tts import NoVoice
 from test_conversation_worker import LAN, FakeAffect, FakeResponder, Server, utt, wait_for
 from test_speech import FakeBackend
 from turn_server import RATE, TurnServer
@@ -144,19 +145,24 @@ def build_rt(
     extra: bool = True,
     provider: Any = None,
     app: dict[str, Any] | None = None,
+    local_voice: bool = True,
 ) -> RtRig:
+    """``rt`` holds ``voice.realtime_route`` settings and decided fields (``decided_voice``); the
+    input is text unless it says audio. The rig has a fake local voice, which a robot with the
+    cloud voice has not: ``local_voice=False`` builds it without one."""
+    settings = split({"input": "text", **(rt or {})})
     cfg: dict[str, Any] = {
         "llm_routes": [LAN, route or rt_route(server)],
         "conversation": {"language": "it"},
         "voice": {
             "sample_rate_hz": RATE,
+            "provider": "cloud",
+            "route": "rt",
             "realtime_route": {
-                "enabled": True,
-                "route": "rt",
                 "prebuffer_ms": 0,
                 "connect_timeout_s": 2,
                 "send_timeout_s": 1,
-                **(rt or {}),
+                **settings,
             },
         },
     }
@@ -176,7 +182,7 @@ def build_rt(
     hub = RouterHub(make(stack.effective()), make)
     reference = PlaybackReference(RATE, 30.0)
     sink = PacedSink(reference)
-    voice = NoVoice() if stack.effective().voice.backend == NO_VOICE else FakeBackend()
+    voice = FakeBackend() if local_voice else NoVoice()
     speech = SpeechOutput(stack.effective(), sink, voice)
     speech.start()
     provider = provider if provider is not None else DirectSession()

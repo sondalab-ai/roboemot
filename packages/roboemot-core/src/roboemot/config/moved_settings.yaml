@@ -64,6 +64,15 @@ dropped:
   surroundings.shown: no picture of a shown thing (SPEC 8, 2026-11-25)
   surroundings.room.max_per_day: one kind of picture, one daily cap (SPEC 8, 2026-11-25)
   surroundings.room.wait_s: a photo sweep's dwell bounds each view (SPEC 8, 2026-11-25)
+  # The old voice keys (SPEC 11A, Single voice provider setting, 2026-12-21): a file layer's are
+  # converted into voice.provider and voice.route first (config.voice_provider.convert).
+  voice.realtime_route.enabled: voice.provider decides the voice (SPEC 11A, 2026-12-21)
+  voice.realtime_route.route: voice.route names the cloud voice's route (SPEC 11A, 2026-12-21)
+  voice.realtime_route.mode: the route decides its session mode (SPEC 8, 11A, 2026-12-21)
+  voice.realtime_route.input: the cloud voice sends the utterance's audio (SPEC 8, 11A, 12, 2026-12-21)
+  voice.realtime_route.turns: the robot ends every turn (SPEC 8, 11A, 2026-12-21)
+  voice.realtime_route.audio_gate: only addressed utterances' audio goes (SPEC 8, 12, 2026-12-21)
+  voice.fallback_backend: Piper is the local voice's fallback (SPEC 8, 11A, 2026-12-21)
 dropped_entries:
   appraisal.rules:
     person.known_child: one person.known event for everyone (SPEC 7, 2026-10-23)

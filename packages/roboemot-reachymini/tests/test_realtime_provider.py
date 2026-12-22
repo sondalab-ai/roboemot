@@ -53,7 +53,8 @@ UPDATE = protocol.session_update(
     create_response=False,
     interrupt_response=False,
 )
-PLATFORM_MODE = {"realtime_route": {"enabled": True, "route": "platform", "mode": "platform"}}
+CLOUD = {"provider": "cloud", "route": "platform"}
+AUDIO = {"realtime_audio": True}  # the cloud voice sends audio
 POLICY = LinkPolicy(failures_to_offline=1, successes_to_online=1)
 
 
@@ -228,8 +229,8 @@ def test_the_identifier_and_the_key_are_never_logged_or_reported(caplog):
         stack = ConfigStack(
             app={
                 "llm_routes": [route().model_dump(mode="json")],
-                "voice": PLATFORM_MODE,
-                "privacy": {"realtime_platform_id": True},
+                "voice": CLOUD,
+                "privacy": {**AUDIO, "realtime_platform_id": True},
             }
         )
         made: list[RealtimeClient] = []
@@ -367,7 +368,11 @@ def test_another_space_gets_no_key_and_the_route_falls_back(caplog):
     caplog.set_level(logging.DEBUG)
     allocator = Allocator()  # answers CLOUD_RT, on rt-7.hf.space
     stack = ConfigStack(
-        app={"llm_routes": [route().model_dump(mode="json")], "voice": PLATFORM_MODE}
+        app={
+            "llm_routes": [route().model_dump(mode="json")],
+            "voice": CLOUD,
+            "privacy": AUDIO,
+        }
     )
     rt = RealtimeRoute(
         stack,
@@ -430,7 +435,8 @@ def test_an_allocator_error_falls_back_to_the_local_pipeline_with_its_reason():
     stack = ConfigStack(
         app={
             "llm_routes": [route().model_dump(mode="json")],
-            "voice": PLATFORM_MODE,
+            "voice": CLOUD,
+            "privacy": AUDIO,
         }
     )
     rt = RealtimeRoute(
@@ -560,8 +566,8 @@ def test_with_pseudonyms_a_cloud_allocator_blocks_the_route():
     stack = ConfigStack(
         app={
             "llm_routes": [route().model_dump(mode="json")],
-            "voice": PLATFORM_MODE,
-            "privacy": {"pseudonyms_to_cloud": True},
+            "voice": CLOUD,
+            "privacy": {**AUDIO, "pseudonyms_to_cloud": True},
         }
     )
     rt = RealtimeRoute(

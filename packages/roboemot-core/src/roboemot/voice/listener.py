@@ -43,7 +43,7 @@ and the conversation does not answer it; its keywords still count). Hand-offs ke
 of the utterances; each carries the fast path's state of its utterance, so a newer utterance
 can begin while an older one waits.
 
-With server turns (``voice.realtime_route.turns: server``) a speech segment streams instead,
+With server turns (no setting turns them on now) a speech segment streams instead,
 while it is heard: at its start the realtime input says whether it may stream at all
 (``stream_refusal``), then the server gates (``server_gates``: music, another known speaker,
 the voice at a face, that face looking) decide once, at the start or, for the two that need the

@@ -169,6 +169,18 @@ def test_no_cloud_voice_removes_the_provider_and_the_route(offline, robot, daemo
     assert recorded(robot) == []
 
 
+def test_no_cloud_voice_removes_the_converted_keys_of_an_older_install():
+    """The app may have saved ``app.yaml`` with the provider in place of the recorded old keys."""
+    from types import SimpleNamespace
+
+    from roboemot.install import WebVoice, profile_app_config
+
+    record = SimpleNamespace(app_config_keys=[["voice", "realtime_route", "route"]])
+    _, owned, profile = profile_app_config(None, record, {}, set(), {}, WebVoice())
+    assert {("voice", "provider"), ("voice", "route")} <= owned
+    assert profile == frozenset()
+
+
 def test_uninstall_removes_the_provider_and_the_route(offline, robot, daemon, monkeypatch):
     before = snapshot(robot, daemon)
     fresh_cloud_install(monkeypatch, robot)

@@ -21,9 +21,8 @@ PROFILES = {
         "privacy": {"realtime_audio": True},
         "voice": {
             "enabled": True,
-            "backend": "none",
-            "fallback_backend": "none",
-            "realtime_route": {"enabled": True, "route": "rt", "input": "audio"},
+            "provider": "cloud",
+            "route": "rt",
         },
     },
 }

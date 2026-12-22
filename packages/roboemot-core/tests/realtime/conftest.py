@@ -6,6 +6,13 @@ import shutil
 
 import pytest
 from gemini_server import GeminiServer, tls
+from roboemot.config import voice_provider
+
+
+@pytest.fixture(autouse=True)
+def decided_cloud_voice(monkeypatch):
+    """A cloud voice of the test's own: what ``decided_voice`` sets on it ends with the test."""
+    monkeypatch.setattr(voice_provider, "CLOUD_VOICE", dict(voice_provider.CLOUD_VOICE))
 
 
 @pytest.fixture(scope="module")
