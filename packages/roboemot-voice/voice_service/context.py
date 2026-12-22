@@ -36,6 +36,19 @@ class Skill(BaseModel):
         return _clean(value, f"skill {info.field_name}")
 
 
+class Character(BaseModel):
+    """Who the voice is on one live connection, sent by the robot in its hello. Never logged or shown."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    persona: str = Field(min_length=1, max_length=4000)
+    body: str = Field("", max_length=2000)
+    safety: str = Field("", max_length=4000)
+
+    @field_validator("persona", "body", "safety")
+    @classmethod
+    def no_markers(cls, value, info):
+        return _clean(value, f"character {info.field_name}")
+
+
 class Function(BaseModel):
     model_config = ConfigDict(extra="allow")
     name: str = Field(pattern=NAME)

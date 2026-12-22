@@ -106,6 +106,14 @@ async def lost(request, exc):
     return JSONResponse({"detail": "The voice service cannot be reached."}, 502)
 
 
+def from_robot_only(text: str | None) -> bool:
+    """Whether a visitor's message is one that only a robot may send: a situation, which the model reads."""
+    try:
+        return json.loads(text or "").get("type") == "situation"
+    except (ValueError, AttributeError):
+        return False
+
+
 @app.websocket("/voice/live")
 async def live(socket: WebSocket):
     """Passes a live conversation on in both directions. The messages are described in SPEC.md, section 3."""
@@ -115,8 +123,9 @@ async def live(socket: WebSocket):
     await socket.accept()
     try:
         hello = {**json.loads(await socket.receive_text()), "session": secrets.token_urlsafe(24)}  # never the visitor's choice
-        # Skills and tools count as instructions, so they come from your server, never from a visitor. See SPEC.md, section 11.
-        for name in ("context", "skills", "tools", "helper", "helper_model"):
+        # Skills, tools and a character count as instructions, so they come from your server, never from a visitor. See SPEC.md,
+        # sections 3 and 11.
+        for name in ("context", "skills", "tools", "helper", "helper_model", "character"):
             hello.pop(name, None)
         if CONTEXT:
             hello["context"] = CONTEXT
@@ -126,6 +135,8 @@ async def live(socket: WebSocket):
 
             async def up():
                 while (message := await socket.receive())["type"] != "websocket.disconnect":
+                    if not message.get("bytes") and from_robot_only(message.get("text")):
+                        continue
                     await service.send(message.get("bytes") or message.get("text") or "")
 
             async def down():
