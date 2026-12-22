@@ -113,7 +113,9 @@ class CharacterPromptTest(unittest.TestCase):
         prompt = system_of(model)
         for part in CHARACTER.values():
             self.assertIn(part, prompt)
-        for gone in ("Neve", "You are Neve.", "Be very affectionate", "Be strictly serious"):
+        # "Neve" as a whole word: the fixed format rules hold "Never".
+        self.assertIsNone(re.search(r"\bNeve\b", prompt))
+        for gone in ("You are Neve.", "Be very affectionate", "Be strictly serious"):
             self.assertNotIn(gone, prompt)
 
     def test_the_kept_parts_of_the_profile_stay(self):
