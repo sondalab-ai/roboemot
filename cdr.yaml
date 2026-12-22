@@ -1,0 +1,48 @@
+id: CDR-0030
+type: feature
+title: 'Voice service 1.18.0: say, text and forget on /v1/live'
+intent: 'Add the client messages `text`, `say` and `forget` to `live_conversation` in `packages/roboemot-voice/voice_service/app.py`, with the turn queue in `Conversation` in `packages/roboemot-voice/voice_service/live.py`. `text` is answered like `POST /v1/reply` (character, latest situation, skills, tools, remembered). `say` is spoken like `POST /v1/say`, with no language model, and is not remembered: `Session.turns`, `parts`, `asked` and `left` stay as they were. Events are those of a reply, and `start` also has `kind` "text" or "say". They run at once when nobody talks and nothing is made or played; otherwise they wait in order, at most 8 (the ninth gets `error` 503), and are spoken after the person''s turn is over. A person talking over a text or say stops only the one that is made or played; the waiting ones stay in the queue. Only `stop` and `forget` drop the waiting ones. `forget` cuts the running reply, drops waiting text/say and unanswered speech, clears session memory and situation, keeps the connection, session id and character, sends `{"type": "forgotten"}`, and an answer in work is not remembered; closing afterwards leaves no words in memory (note the `session.left` write in the `finally`). `FEATURES` becomes `["character","situation","say","text","forget"]`. Wrong messages get a 422 `error` without the text, and no log, activity event or error holds the text. `integration/gateway.py` drops a visitor''s `say`, `text` and `forget` as it drops `situation`. Version 1.18.0 in `pyproject.toml`, `voice_service/app.py`, `roboemot.py`. `integration/SPEC.md` section 3 describes the new messages, `kind` and `forgotten`; its wording and the comment at `situation = None` in `app.py` are corrected: a situation goes with every question until replaced or removed. Fix two missing spaces in `voice_service/brain.py` (`return heard,"\n"` and `},*session.messages()`).'
+rationale: 'Today the handler knows only sound, stop, situation and tool_result, and replies only to heard speech. Design: docs/specs/2026-12-18-voice-service-design.md.'
+scope:
+  - packages/roboemot-voice/voice_service/app.py
+  - packages/roboemot-voice/voice_service/live.py
+  - packages/roboemot-voice/voice_service/brain.py
+  - packages/roboemot-voice/voice_service/memory.py
+  - packages/roboemot-voice/integration/gateway.py
+  - packages/roboemot-voice/integration/SPEC.md
+  - packages/roboemot-voice/pyproject.toml
+  - packages/roboemot-voice/roboemot.py
+  - packages/roboemot-voice/tests/**
+constraints:
+  - No change in packages/roboemot-core.
+  - '`not_for_me` and `heard` are not part of this step.'
+  - Behavior of a client that sends none of the new messages stays the same.
+acceptance_criteria:
+  - 'A `text` is answered as POST /v1/reply does: 2000-character limit, same language names, the connection''s character, latest situation, skills and tools; it is remembered in the session; `language` may be left out when the hello fixed one.'
+  - A `say` is spoken as given with POST /v1/say limits (6000 characters), emotions and default, with no language model; `language` may be left out when the hello fixed one.
+  - A `say` does not change Session.turns, Session.parts, Session.asked or Session.left; a `say` between a reply and the next question does not change heard_before.
+  - Events of text and say are start, passage, sound, end or cut; their start has kind "text" or "say"; the start of a spoken turn is unchanged and has no kind.
+  - With nobody talking and nothing made or played, a text or say starts at once. Otherwise it waits in order until the turn is over and never cancels the answer to a person's question.
+  - At most 8 wait; the ninth gets an error with status 503.
+  - When a person talks over a text or say that is made or played, only that one stops (cut); the waiting text and say stay in the queue and are spoken in order after the person's turn is over.
+  - '`stop` stops the one that plays and drops those that wait; waiting ones are not spoken afterwards.'
+  - While a text or say waits or plays, microphone sound, stop, situation and tool_result are still handled.
+  - A wrong text or say (missing or empty text, too long, unknown language or emotion, nothing to say) gets an error with status 422 that does not quote the text, and the conversation goes on.
+  - '`forget` cuts the running reply, drops waiting text and say and unanswered speech, empties the session memory and drops the situation; an answer in work when it came is not remembered; `{"type": "forgotten"}` is sent, also when there was nothing to forget.'
+  - After forget the connection stays open with the same session id and character, the next turn starts with empty memory, and closing the connection leaves no words of the conversation in memory.
+  - '`ready` features equal ["character","situation","say","text","forget"], and version is 1.18.0 in pyproject.toml, voice_service/app.py and roboemot.py.'
+  - No log line, activity event or error text holds the text of a say or text.
+  - gateway.py drops a visitor's say, text and forget as it drops situation.
+  - A client that sends none of the new messages gets the same events as before.
+  - SPEC.md section 3 describes text, say, forget, kind and forgotten, and says a situation goes with every question until the client replaces or removes it.
+  - The tests use tests/fakes.py and need no model and no graphics card.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#410
+side_effects:
+  - none
+rollback_plan: Revert the commit; the new messages are optional and no stored data changes.
+author: assessor
+created_at: "2026-12-22T18:24:13.302Z"
