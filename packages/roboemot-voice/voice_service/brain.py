@@ -442,7 +442,7 @@ def remember(heard: str, spoken: list, note: str = "") -> tuple[str, str]:
     if isinstance(asked, dict) and "situation" in asked:
         del asked["situation"]
         heard = json.dumps(asked, ensure_ascii=False)
-    return heard,"\n".join(filter(None, (note, *(r.markup if isinstance(r, Reply) else r for r in spoken))))
+    return heard, "\n".join(filter(None, (note, *(r.markup if isinstance(r, Reply) else r for r in spoken))))
 
 
 class Brain:
@@ -561,7 +561,7 @@ class Brain:
 
     def _body(self, question: str, session, profile, menu: str = "", character=None) -> dict:
         return {"model": self.s.llm_model, "temperature": 0.7, "max_tokens": MAX_TOKENS,
-                "messages": [{"role": "system", "content": build_prompt(profile, menu, character)},*session.messages(),
+                "messages": [{"role": "system", "content": build_prompt(profile, menu, character)}, *session.messages(),
                              {"role": "user", "content": question}],
                 **self.s.llm_extra, "stream": True}
 
