@@ -4,16 +4,19 @@ A codec turns the route's client events (the OpenAI realtime subset of ``protoco
 messages its server takes, and one server frame into the subset's ``ServerEvent`` types:
 
 - ``encode(event) -> (messages, local)``: the messages to send (dicts, JSON-encoded by the
-  client), and the events the codec answers itself (the client hands them out as it does
-  the server's);
+  client, or ``bytes``, sent as one binary message), and the events the codec answers itself
+  (the client hands them out as it does the server's);
 - ``decode(frame) -> events``: never raises; a bad frame is ``Malformed``.
 
 :class:`OpenAIWire` is the identity over ``protocol.parse`` (Pollen and every
-``openai_realtime`` route); ``gemini_wire.GeminiWire`` maps Gemini Live.
+``openai_realtime`` route); ``gemini_wire.GeminiWire`` maps Gemini Live;
+``voice_service_wire.VoiceServiceWire`` maps the voice service's ``/v1/live``, the only codec
+that returns ``bytes`` messages.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from roboemot.realtime import protocol
@@ -27,7 +30,7 @@ class Wire(Protocol):
 
     def encode(
         self, event: dict[str, Any]
-    ) -> tuple[list[dict[str, Any]], list[protocol.ServerEvent]]: ...
+    ) -> tuple[Sequence[dict[str, Any] | bytes], list[protocol.ServerEvent]]: ...
 
     def decode(self, frame: str | bytes) -> list[protocol.ServerEvent]: ...
 

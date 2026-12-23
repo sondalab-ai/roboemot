@@ -175,35 +175,38 @@ All of them are optional. A client that sends none of them gets today's behaviou
 | The route sends | The codec sends |
 | --- | --- |
 | First `session.update` | `hello`: rates, language, session id, `character`, `not_for_me`, the skill packs as `skills`, the tools as `tools` |
-| Later `session.update` | `situation`, only when its text changed |
-| `input_audio_buffer.append` | The PCM as binary frames |
+| Later `session.update` | Nothing |
+| `session.situation` (a new client event) | `situation`, cut to 4000 characters, only when its text changed. Before `ready` the latest is kept and goes right before the first message after `ready` |
+| `input_audio_buffer.append` | The PCM as one binary message. Before `ready` it is dropped |
 | `input_audio_buffer.commit` | Nothing: the service ends the turns |
 | `conversation.item.create` with `input_text` | `text` at the next `response.create` |
 | `conversation.item.create` with `function_call_output` | `tool_result` |
-| `response.create` | `text` when a text item waits, else nothing: the service answers its own turns |
+| `response.create` | The kept text items as one `text`, joined by a newline, without `language` (`hello` fixed it). With no kept text, more than 2000 characters, or no language in `hello`, a local server error that names the request's `event_id`. Its `response.created` comes with the service's `start` of kind `text` |
 | `response.create` that records a saved line | `say` with the line |
-| `response.cancel` | `stop` |
+| `response.cancel` | `stop`, only when it names the open response or none, or names none while a text waits. The open response ends at once, cancelled, and what the service still sends of it is dropped until its `cut` or `end`. Each waiting text ends locally with `response.created` and a cancelled `response.done`, since `stop` drops them on the service too. A cancel that names another response sends nothing |
 | `conversation.item.delete` | A local ack marked `emulated` |
 | `conversation.item.truncate` | Nothing; a local ack marked `emulated`. The service counts what was heard itself |
 
 | The service sends | The codec gives the route |
 | --- | --- |
-| `ready` | `session.updated` with the play rate and the active voice |
-| `state` `hearing` | `input_audio_buffer.speech_started`, the server's confirmation of speech and of a barge-in |
-| `heard` | The completed input transcript, and the person's emotions for the `speech.tone` events |
-| `not_for_me` | The skip of the turn, as the skip tool's (`ignore_utterance`): nothing is answered |
-| `start` | `response.created` |
+| `ready` | `session.updated` with the play rate, the active voice, `version`, `features` and `llm_local` (false when missing) |
+| `state`, `hearing` included | Nothing. A `speech_started` on `hearing` would cut the robot's reply on a cough |
+| `heard` | Nothing yet. The latest is kept for the turn's `start`, a second one replaces the first |
+| `not_for_me` | One event without words for the route. The kept `heard` is dropped, nothing is answered, and an open reply goes on |
+| `start` of a spoken turn | One new input item: `speech_started` without a position, `speech_stopped` at the milliseconds of sound sent, the completed input transcript of the kept `heard` with the person's emotions, then `response.created`. `RealtimeInput.claim` needs the stop before it judges the answer. A response still open ends first, cancelled |
+| `start` of kind `text` | `response.created` for the oldest waiting text. With none waiting, it and its sound are dropped until its `end` or `cut` |
 | Binary sound | Audio deltas of the open response |
 | `passage` | The reply transcript, and the robot's tone for the face and body table, never a `speech.tone` event |
 | `filler` | Nothing for the event. Its sound plays and is never reply text |
 | `tool_call` | The function call |
 | `tool_cancel` | Nothing. The late result is dropped |
 | `end`, `cut` | `response.done`, completed or cancelled |
-| `error` | A server error with its status as the code, never its `detail` |
-| `looking_up`, other `state`s, anything unknown | Counted and ignored |
+| `error` | A server error with its status as the code, never its `detail`. It names the newest waiting text's `event_id` for 422 and 503 and the oldest for other statuses, none when no text waits. With a null status it fails the open response |
+| `looking_up`, `forgotten`, anything unknown | Counted and ignored |
 
 - **Binary frames are new to the client.** Today the client JSON-encodes every message a codec returns and the codecs read frames as JSON. The `Wire` contract grows to allow bytes in both directions. `OpenAIWire` and `GeminiWire` do not change.
 - The service reports no token count, so the route charges its estimate, as for any server without usage.
+- Until step 7b the codec sends no skill packs, tools, `tool_result`, `say` or `forget`, and counts and ignores `tool_call` and `tool_cancel`.
 
 ### Privacy
 

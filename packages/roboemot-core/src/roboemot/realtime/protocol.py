@@ -37,6 +37,9 @@ ITEM_DELETE = "conversation.item.delete"
 ITEM_TRUNCATE = "conversation.item.truncate"
 RESPONSE_CREATE = "response.create"
 RESPONSE_CANCEL = "response.cancel"
+# What is true around the robot now (data, never instructions): only a wire codec for a server
+# that takes it reads it (``voice_service_wire``); no OpenAI realtime server knows it.
+SESSION_SITUATION = "session.situation"
 
 # Server events.
 SESSION_CREATED = "session.created"
@@ -264,6 +267,12 @@ def response_cancel(response_id: str | None = None, event_id: str | None = None)
     return event
 
 
+def session_situation(text: str) -> dict[str, Any]:
+    """``session.situation``: what is true around the robot now (who is present, what is
+    visible), the latest replacing the one before; empty text removes it."""
+    return {"type": SESSION_SITUATION, "text": text}
+
+
 def encode(event: dict[str, Any]) -> str:
     """The text frame of a client event."""
     return json.dumps(event, ensure_ascii=False, separators=(",", ":"))
@@ -280,10 +289,18 @@ class ServerEvent:
 @dataclass(frozen=True)
 class SessionEvent(ServerEvent):
     """``session.created`` or ``session.updated``; ``output_rate_hz`` when the server says;
-    ``interrupt_response`` as its turn detection says (None: it does not say)."""
+    ``interrupt_response`` as its turn detection says (None: it does not say). A server that
+    reports them (the voice service's ``ready``, ``voice_service_wire``) also gives its active
+    ``voice``, its ``version``, the optional ``features`` it understands, and ``llm_local``
+    (its language models run on this machine or the home network; False when it does not
+    say); other servers leave them at their defaults."""
 
     output_rate_hz: int | None = None
     interrupt_response: bool | None = None
+    voice: str | None = None
+    version: str | None = None
+    features: tuple[str, ...] = ()
+    llm_local: bool = False
 
 
 @dataclass(frozen=True)
@@ -306,11 +323,13 @@ class SpeechBoundary(ServerEvent):
 
 @dataclass(frozen=True)
 class InputTranscript(ServerEvent):
-    """The user's words as the server heard them: a ``delta`` or the ``final`` transcript."""
+    """The user's words as the server heard them: a ``delta`` or the ``final`` transcript;
+    ``emotions`` it heard in the voice, when the server says (the voice service)."""
 
     item_id: str | None = field(default=None, repr=False)
     text: str = field(default="", repr=False)
     final: bool = False
+    emotions: tuple[str, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
@@ -335,12 +354,14 @@ class AudioDone(ServerEvent):
 
 @dataclass(frozen=True)
 class ReplyTranscript(ServerEvent):
-    """The text of the reply's audio: a ``delta`` or the ``final`` transcript."""
+    """The text of the reply's audio: a ``delta`` or the ``final`` transcript; ``emotion`` the
+    tone of a delta's passage, when the server says (the voice service)."""
 
     response_id: str | None = field(default=None, repr=False)
     item_id: str | None = field(default=None, repr=False)
     text: str = field(default="", repr=False)
     final: bool = False
+    emotion: str | None = None
 
 
 @dataclass(frozen=True)
