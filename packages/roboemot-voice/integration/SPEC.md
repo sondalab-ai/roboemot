@@ -1,6 +1,6 @@
 # Voice service: integration spec
 
-For developers and coding agents that connect another system to the voice service. It describes version 1.18.0. Installing,
+For developers and coding agents that connect another system to the voice service. It describes version 1.19.0. Installing,
 settings and the character are in the main [README](../README.md).
 
 **What it does:** speech in, spoken reply out, in the same language and with a fitting emotion. The service decides what to say
@@ -76,6 +76,7 @@ until the turn is over; it never cancels the answer to what someone said. At mos
 | `interrupt` | true | `false` ignores the microphone while it thinks and speaks. For devices that cannot remove their own sound from it |
 | `context` | none | A context from `POST /v1/context`. Or send `skills`, `tools` and `helper` here, which registers them. See section 11 |
 | `character` | the profile's | `{"persona", "body", "safety"}`, text, for this connection only. `persona`: who the voice is, 1 to 4000 characters. `body`: what the robot is and can do, up to 2000. `safety`: rules that nothing else can change, up to 4000; they come first in the instructions. It takes the place of the profile's name, persona and traits; length, mood, emotions, sounds and voices stay the profile's, and a change on the dashboard still applies at the next turn. Other fields, or chat template markers as in a skill, give an invalid `hello`. Never logged. Like skills, it counts as instructions: send it from the robot or your server, never from a visitor |
+| `not_for_me` | false | `true` lets the model decide that a spoken turn is not for the robot: people talking to each other, a phone call, a television. Each spoken turn then gets `heard` first, and either `start` and the reply as usual, or `{"type": "not_for_me"}` and nothing else. A `text` and a `say` are never judged. With `true`, every model call of the connection has the rule in its instructions; without it, events and instructions are those of 1.18.0 |
 
 ### Messages you get
 
@@ -84,9 +85,11 @@ Text messages are events:
 
 | Event | Meaning |
 |---|---|
-| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.18.0`. `features` lists the optional messages and fields it understands: `["character", "situation", "say", "text", "forget"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`; any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
+| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.19.0`. `features` lists the optional messages and fields it understands: `["character", "situation", "say", "text", "forget", "not_for_me"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`; any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
 | `{"type": "state", "state"}` | `listening`, `hearing`, `thinking` or `speaking`. For a light or a text |
-| `{"type": "start", "request_id", "language", "input": {"text", ...}, "kind"?}` | It understood this, and is answering. `kind` is `"text"` or `"say"` for the reply to those messages, and missing for a spoken turn. A `say` has `input` null |
+| `{"type": "heard", "text", "language", "emotions"}` | Only with `not_for_me` in `hello`, for a spoken turn: it understood this, and the model now decides whether it is for the robot. A second `heard` without a `start` between them replaces the first: the person went on talking, or the turn was stopped. Never for a `text` or a `say` |
+| `{"type": "not_for_me"}` | Only with `not_for_me` in `hello`: the turn of the last `heard` was not for the robot. Nothing of it is answered or remembered. No `start`, `filler`, `passage`, `end` or `cut` follows for it, and a reply that played or waited goes on and ends as usual |
+| `{"type": "start", "request_id", "language", "input": {"text", ...}, "kind"?}` | It understood this, and is answering. `kind` is `"text"` or `"say"` for the reply to those messages, and missing for a spoken turn. A `say` has `input` null. With `not_for_me` in `hello`, a spoken turn's `start` comes once the model decided that it is for the robot, before any sound or `filler`, and its `input` also holds `language` |
 | `{"type": "filler"}` | A short "mmh" follows. Not part of the reply |
 | `{"type": "passage", "text", "emotion", "sound", "seconds", ...}` | The sound of this passage follows **now**, so use it for captions or a face |
 | `{"type": "end", "seconds"}` | The reply has been heard to its end |

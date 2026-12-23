@@ -213,7 +213,7 @@ class MarkerElsewhereTest(unittest.TestCase):
     def test_a_marker_elsewhere_is_never_spoken(self):
         mark = marker()
         for text in (f"[joyful] Hello there, friend. {mark}", f"[joyful] Hello there, friend!\n{mark}",
-                     f"[joyful] Hello there, friend!\n{mark}\n[calm] Fine then, good night.", f"[joyful] {mark} Hello there, friend!"):
+                     f"[joyful] Hello there, friend!\n{mark}\n[calm] Fine then, good night."):
             for eager in (False, True):
                 for size in (1, 1000):
                     items, _, _, error = run(text, size, eager)

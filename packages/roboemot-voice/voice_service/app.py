@@ -54,8 +54,8 @@ HUM_AFTER, HUM_AGAIN_AFTER = 0.7, 4
 LOOKUP_HUMS = 2     # thinking sounds at most while a helper finds the facts, or 1 after a spoken reaction
 HUM = object()      # where one of them may go
 LIGHT = {"neutral", "calm", "happy", "curious", "interested", "excited", "surprised"}  # moods that bear a "let me see"
-VERSION = "1.18.0"
-FEATURES = ["character", "situation", "say", "text", "forget"]  # what /v1/live understands beyond sound, stop and tool_result
+VERSION = "1.19.0"
+FEATURES = ["character", "situation", "say", "text", "forget", "not_for_me"]  # what /v1/live understands beyond sound, stop and tool_result
 MAX_SITUATION = 4000
 BAD_SITUATION = f"Send a situation as {{\"type\": \"situation\", \"text\"}}, with at most {MAX_SITUATION} characters."
 # Never with the text itself: what someone types or has said is private.
@@ -136,6 +136,8 @@ class Hello(BaseModel):
     helper_model: dict | None = None
     # Who the voice is on this connection, in place of the profile's name, persona and traits
     character: Character | None = None
+    # The model may decide that a spoken turn is not for the robot: then "heard" and "not_for_me", and no reply
+    not_for_me: bool = False
 
 
 class ToolResult(BaseModel):
@@ -346,10 +348,12 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             # What people say is private, so transcripts are never logged.
             log.info("request=%s kind=%s status=%s times=%s", job.id, kind, job.status, job.times)
 
-    async def think(job, question: str, session, profile, written, eager: bool, menu: str = "", find_out=None, character=None):
+    async def think(job, question: str, session, profile, written, eager: bool, menu: str = "", find_out=None, character=None,
+                    not_for_me: bool = False):
         """The model's passages. It keeps writing while earlier ones are being spoken.
 
-        Also yields the events of a lookup, as dicts, and HUM where a thinking sound may fill the wait for the facts."""
+        Also yields the events of a lookup, as dicts, and HUM where a thinking sound may fill the wait for the facts. With
+        `not_for_me`, also {"type": "for_me"} or {"type": "not_for_me"} first, as Brain.passages gives them."""
         ready: asyncio.Queue = asyncio.Queue()
         looking, hums, spoke = False, 0, False
 
@@ -358,7 +362,8 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             node = "think"  # or "lookup", while layer 2 finds the facts
             try:
                 async with aclosing(app.state.brain.passages(question, session, profile, written, eager, menu, find_out,
-                                                                   character=character)) as made:
+                                                                   character=character,
+                                                                   **({"not_for_me": True} if not_for_me else {}))) as made:
                     async for reply in made:
                         if isinstance(reply, dict) and reply["type"] in ("looking_up", "found"):
                             mark(job, node, False)
@@ -422,6 +427,9 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                         yield voice
                     continue
                 if isinstance(reply, dict):
+                    if reply["type"] in ("for_me", "not_for_me"):
+                        yield reply  # whether the turn is for the robot, for live_events
+                        continue
                     if reply["type"] == "found":
                         looked = True  # the next words spoken say the facts
                         continue
@@ -612,9 +620,9 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         app.state.chores.add(task)  # or it could be thrown away before it is done
         task.add_done_callback(app.state.chores.discard)
 
-    def warm(session, profile, menu: str = "", character=None):
+    def warm(session, profile, menu: str = "", character=None, not_for_me: bool = False):
         if profile.quick:
-            chore(app.state.brain.warm(session, profile, menu, character))
+            chore(app.state.brain.warm(session, profile, menu, character, **({"not_for_me": True} if not_for_me else {})))
 
     def add_to_last(session, said: dict, heard: int | None) -> dict:
         """What was said, seen together with how the last reply ended."""
@@ -661,18 +669,20 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         return hum
 
     async def answer(job, session, said: dict, language: str, profile, live: bool, written, context=None, events: bool = False,
-                     owner: str | None = None, cancelled=None, character=None, situation: str | None = None):
+                     owner: str | None = None, cancelled=None, character=None, situation: str | None = None,
+                     not_for_me: bool = False, may_ignore: bool = False):
         """Think of a reply and speak it. Run it while holding the session's lock.
 
         `character` and `situation` come from a live connection. The situation goes only into this question: never into
-        the instructions, the memory (see remember) or the helper."""
+        the instructions, the memory (see remember) or the helper. `not_for_me`, from a live connection, puts the rule in the
+        instructions, and `may_ignore`, only for a spoken turn, lets the model decide that the turn is not for the robot."""
         question = app.state.brain.question(said["text"], said["emotions"] + said["delivery"], language, said.pop("cut_off", False),
-                                            situation=situation)
+                                            situation=situation, **({"may_ignore": True} if may_ignore else {}))
         menu, find_out = lookup_for(job, context, session, said, language, events, owner, cancelled)
         spoken, lines = [], []
         try:
             async with aclosing(speak_all(job, think(job, question, session, profile, written, live and profile.quick, menu, find_out,
-                                                     character),
+                                                     character, not_for_me),
                                           language, profile, live, lookup_hum(session, language, profile) if live else None)) as made:
                 async for step in made:
                     if isinstance(step, tuple):
@@ -688,11 +698,14 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             if spoken and not session.gone:
                 session.turns.append(remember(question, lines, session.note))  # see Session.heard for what was made but not heard
                 session.parts = [reply.markup for reply in spoken]
-                warm(session, profile, menu, character)
+                warm(session, profile, menu, character, not_for_me)
 
     async def talk(job, live: bool, samples, language: str | None, session, heard_before: int | None, profile, written, left,
-                   **lookup):
-        """Listen to 16 kHz samples and answer them. `left` says whether the caller is gone. `lookup` goes to answer()."""
+                   may_ignore: bool = False, **lookup):
+        """Listen to 16 kHz samples and answer them. `left` says whether the caller is gone. `lookup` goes to answer().
+
+        With `may_ignore` the model may decide that the turn is not for the robot. Until it decides that it is, the session is
+        put back as it was when the turn ends: when it is not for the robot, cancelled or failed. Not after a forget."""
         async with session.lock:
             job.lap("wait")
             heard = await hear(job, samples, language)
@@ -705,11 +718,19 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             if left and await left():
                 raise HTTPException(499, LEFT)  # and nothing is remembered: they will send this sound again
             said = {"text": heard.text, "emotions": heard.emotions, "delivery": heard.delivery, "sounds": heard.sounds}
+            kept = session.saved() if may_ignore else None
             said = add_to_last(session, said, heard_before)
-            yield {"language": spoken, "input": said, "thinking": live and thinking(session, said, spoken, profile)}
-            async with aclosing(answer(job, session, said, spoken, profile, live, written, **lookup)) as steps:
-                async for step in steps:
-                    yield step
+            decided = not may_ignore
+            try:
+                yield {"language": spoken, "input": said, "thinking": live and thinking(session, said, spoken, profile)}
+                async with aclosing(answer(job, session, said, spoken, profile, live, written, may_ignore=may_ignore,
+                                           **lookup)) as steps:
+                    async for step in steps:
+                        decided = decided or isinstance(step, dict) and step["type"] == "for_me"
+                        yield step
+            finally:
+                if not decided and not session.gone:
+                    session.restore(kept)  # still holding the lock, so no other turn saw the change
 
     sound = {"response_class": Response,
              "responses": {200: {"content": {"audio/wav": {}, "application/json": {}}}}}
@@ -883,21 +904,39 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             def out(voice):
                 return audio.resample(voice, app.state.speech.rate, hello.play_rate)
 
-            async def live_events(job_kind: str, work, kind: str | None = None):
-                """The events of `work(job, live)` for the Conversation. `kind` goes into the start of a text or a say."""
+            async def live_events(job_kind: str, work, kind: str | None = None, judged: bool = False):
+                """The events of `work(job, live)` for the Conversation. `kind` goes into the start of a text or a say.
+
+                `judged`, for a spoken turn on a connection with not_for_me: "heard" as soon as it is understood, and "start"
+                only once the model decided that the turn is for the robot. Otherwise "not_for_me" ends it."""
                 nonlocal spoken
                 try:
                     async with aclosing(stages(job_kind, work, True)) as running:
                         job, first = await anext(running)
+                        opened = {**opening(job, first), **({"kind": kind} if kind else {})}
+                        if judged:
+                            said = opened["input"] = {**opened["input"], "language": first["language"]}
+                            yield {"type": "heard", "text": said["text"], "language": said["language"], "emotions": said["emotions"]}
+                            async for _, step in running:
+                                if isinstance(step, dict) and step["type"] == "for_me":
+                                    break
+                                if isinstance(step, dict) and step["type"] == "not_for_me":
+                                    yield {"type": "not_for_me"}
+                                    async for _ in running:
+                                        pass  # to its end, so the request counts as done
+                                    return
+                            else:
+                                return  # it ended without a decision, and without anything to say
                         if kind is None:  # the language of the person, not of a text or a say
                             spoken = first["language"]
-                        yield {**opening(job, first), **({"kind": kind} if kind else {})}
+                        yield opened
                         async with aclosing(fill_silence(running, job, first.get("thinking"))) as events:
                             async for event in events:
                                 if isinstance(event, np.ndarray):
                                     yield {"type": "filler", "sound_samples": out(event)}
                                 elif isinstance(event[1], dict):
-                                    yield event[1]
+                                    if event[1]["type"] != "for_me":  # a text's, which is never judged
+                                        yield event[1]
                                 elif isinstance(event[1], np.ndarray):
                                     yield {"type": "filler", "sound_samples": out(event[1])}
                                 elif event[1] is None:
@@ -917,12 +956,13 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
 
                 async def work(job, live):
                     async with aclosing(talk(job, live, await to_hear(samples), language, session, heard_before, profile, None, None,
-                                             context=context, events=True, owner=owner, cancelled=cancelled,
-                                             character=hello.character, situation=around)) as steps:
+                                             may_ignore=hello.not_for_me, context=context, events=True, owner=owner,
+                                             cancelled=cancelled, character=hello.character, situation=around,
+                                             not_for_me=hello.not_for_me)) as steps:
                         async for step in steps:
                             yield step
 
-                async with aclosing(live_events("live", work)) as events:
+                async with aclosing(live_events("live", work, judged=hello.not_for_me)) as events:
                     async for event in events:
                         yield event
 
@@ -956,7 +996,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                             yield {"language": asked_in, "input": said, "thinking": thinking(session, said, asked_in, profile)}
                             async with aclosing(answer(job, session, said, asked_in, profile, live, None, context=context, events=True,
                                                        owner=owner, cancelled=cancelled, character=hello.character,
-                                                       situation=around)) as steps:
+                                                       situation=around, not_for_me=hello.not_for_me)) as steps:
                                 async for step in steps:
                                     yield step
 

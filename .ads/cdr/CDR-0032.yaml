@@ -1,0 +1,52 @@
+id: CDR-0032
+type: feature
+title: 'Voice service step 6b: heard and not_for_me on /v1/live, version 1.19.0'
+intent: 'Connect the step 6a decision to /v1/live. Add an optional `not_for_me` field to `Hello` in `packages/roboemot-voice/voice_service/app.py`. With it, `live_conversation` passes `not_for_me=True` to every `Brain.passages` and `Brain.warm` call of the connection (through `think`, `answer`, `warm` and `talk`), and sets `may_ignore` in `Brain.question` only for spoken turns, never for `text`, `say` or HTTP endpoints. `live_events` then emits `heard` as soon as a spoken turn is understood, holds `start` back until the item `for_me`, and ends a turn judged `not_for_me` with `heard` then `{"type":"not_for_me"}`. A turn that is not for the robot, is cancelled, fails or stops before `start` restores the `Session` fields changed by `add_to_last` and `thinking()` (everything except `lock`, `used`, `gone`) before `Session.lock` is released, and does nothing after a `forget`. `Conversation._answer` in `voice_service/live.py` handles the `not_for_me` event: drop `unsent`, do not cut the old reply, let it go on (`Player.go_on`), and let waiting texts and says run after it. In `voice_service/brain.py` correct `_verdict` so the marker as first thing counts when words follow it on the same line (`NOT_FOR_ME because...` gives `not_for_me`, `NOT_FOR_MEN` stays `for_me`), and extend `NOT_FOR_ME_RULE` with the four short sentences from the issue. Add `not_for_me` to `FEATURES`, bump the version to 1.19.0 in `pyproject.toml`, `voice_service/app.py` (`VERSION`) and `roboemot.py`, and describe the hello field, the two events and the replace-on-second-`heard` rule in `integration/SPEC.md` section 3. No words of any turn go into logs, activity events or errors, and the activity shows the turn as done. Without `not_for_me` in the hello, events, instructions and behaviour stay byte for byte as today.'
+rationale: Step 6a added `_verdict`, `Passages(not_for_me=...)`, `Brain.passages(not_for_me=...)` and `Brain.question(may_ignore=...)`, but nothing on /v1/live uses them. Today `start` follows `add_to_last` directly in `talk`, so a turn dropped before `start` leaves `Session.asked`, `parts`, `hummed` and `last_hum` changed, and `Conversation._answer` has no event for a turn that is not for the robot.
+scope:
+  - packages/roboemot-voice/voice_service/app.py
+  - packages/roboemot-voice/voice_service/brain.py
+  - packages/roboemot-voice/voice_service/live.py
+  - packages/roboemot-voice/voice_service/memory.py
+  - packages/roboemot-voice/integration/SPEC.md
+  - packages/roboemot-voice/pyproject.toml
+  - packages/roboemot-voice/roboemot.py
+  - packages/roboemot-voice/tests/fakes.py
+  - packages/roboemot-voice/tests/test_not_for_me_cdr0031.py
+  - packages/roboemot-voice/tests/test_character_cdr0029.py
+  - packages/roboemot-voice/tests/test_live_queue_cdr0030.py
+constraints:
+  - A client that does not send `not_for_me` in the hello gets today's events and today's model instructions, byte for byte.
+  - Nothing changes in `packages/roboemot-core`, `integration/live.js` or `integration/gateway.py`, and the voice detector (`TurnFinder`) is not changed.
+  - A `text`, a `say` and all HTTP endpoints are never judged and never get `may_ignore`.
+  - No log line, activity event or error holds the words of any turn.
+  - With `not_for_me` in the hello, every model call of the connection, `warm` included, uses the instructions with the rule.
+  - The microphone keeps working while a turn is judged.
+acceptance_criteria:
+  - '`Brain.passages` on `NOT_FOR_ME because they talk to each other` with the question holding `may_ignore` yields only `{"type":"not_for_me"}` and nothing after it is read; `NOT_FOR_MEN` is not the marker; a think block, note and `[tone]` before the marker are still allowed.'
+  - '`NOT_FOR_ME_RULE` also says: judge by the words, the conversation so far and the situation; answer the part that is for you when any part is; a turn that continues the conversation or asks for help in danger is always for you; writing only the marker is the one exception to the form of the lines.'
+  - With `not_for_me` in the hello, the system prompt of every model call (spoken turn, text, and `warm`) holds the rule, and only spoken turns have `may_ignore` in the question; without it nothing differs from today.
+  - With `not_for_me` in the hello, a spoken turn gives one `heard` event with `text`, `language`, `emotions` equal to `input` of `start`, before the decision, once per attempt; `text` and `say` give none; without the field no `heard` is sent.
+  - '`start` is sent only at the item `for_me`, not when the first passage is complete; no sound bytes and no `filler` come before `start`, and a thinking sound that is due follows `start` at once.'
+  - A turn judged not for the robot gives `heard` then `{"type":"not_for_me"}` and no `start`, `filler`, `passage`, `end`, `cut` or `error`.
+  - A model failure before the decision gives exactly one `error` event.
+  - After a turn that is not for the robot, cancelled, failed or stopped before `start`, every `Session` field except `lock`, `used`, `gone` equals its value before the turn, and this holds before `Session.lock` is released.
+  - When the person goes on talking in that gap, the sound is kept and joined as today and the words are not in the question twice.
+  - The next real question does not hold the words of the turn that was not for the robot, and `heard_before` still counts the passages of the last real reply.
+  - After a `forget` during the gap nothing is put back into the session.
+  - 'A turn not for the robot that came while a reply was playing or waiting does not cut it: no `cut` event, the reply goes on, what was not made yet stays unmade and the reply ends as today in that case; `Conversation.unsent` is dropped so the same sound causes one model request.'
+  - Waiting `text` and `say` are spoken after such a turn, and the microphone keeps working.
+  - '`ready` has `features` equal to `["character","situation","say","text","forget","not_for_me"]`, and the version is 1.19.0 in `pyproject.toml`, `voice_service/app.py` and `roboemot.py`.'
+  - The activity shows a turn that is not for the robot as done, not failed, and holds none of its words.
+  - '`integration/SPEC.md` section 3 describes the `not_for_me` hello field, the `heard` and `not_for_me` events, and that a second `heard` without a `start` between them replaces the first.'
+  - The tests need no model and no graphics card (they use `tests/fakes.py`), every wait for an event has a time limit, and `test_a_marker_elsewhere_is_never_spoken` no longer holds the text that begins with a tone and the marker (it moves to the tests of `not_for_me`).
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#416
+side_effects:
+  - config
+rollback_plan: Revert the commit. The field is optional and additive, so clients that do not send `not_for_me` are unaffected, and the version returns to 1.18.0.
+author: assessor
+created_at: "2026-12-23T08:25:44.192Z"

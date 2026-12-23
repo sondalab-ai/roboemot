@@ -701,13 +701,13 @@ class ReadyAndVersionTest(unittest.TestCase):
     def test_ready_lists_the_features(self):
         with connected() as sc:
             self.assertEqual(sc.wire.ready["type"], "ready")
-            self.assertEqual(sc.wire.ready["features"], ["character", "situation", "say", "text", "forget"])
-            self.assertEqual(sc.wire.ready["version"], "1.18.0")
+            self.assertEqual(sc.wire.ready["features"], ["character", "situation", "say", "text", "forget", "not_for_me"])
+            self.assertEqual(sc.wire.ready["version"], "1.19.0")
 
-    def test_the_version_is_1_18_0_everywhere(self):
-        self.assertEqual(importlib.import_module("voice_service.app").VERSION, "1.18.0")
-        self.assertRegex((ROOT / "pyproject.toml").read_text("utf-8"), r'(?m)^version\s*=\s*"1\.18\.0"')
-        self.assertRegex((ROOT / "roboemot.py").read_text("utf-8"), r'(?m)^VERSION\s*=\s*"1\.18\.0"')
+    def test_the_version_is_1_19_0_everywhere(self):
+        self.assertEqual(importlib.import_module("voice_service.app").VERSION, "1.19.0")
+        self.assertRegex((ROOT / "pyproject.toml").read_text("utf-8"), r'(?m)^version\s*=\s*"1\.19\.0"')
+        self.assertRegex((ROOT / "roboemot.py").read_text("utf-8"), r'(?m)^VERSION\s*=\s*"1\.19\.0"')
 
 
 class GatewayTest(unittest.TestCase):
