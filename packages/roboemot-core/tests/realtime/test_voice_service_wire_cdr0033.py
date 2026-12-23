@@ -283,7 +283,12 @@ def test_spoken_start_gives_the_input_events_and_one_response():
     audio(w)
     assert w.decode(heard("ciao bello", ("joy",))) == []
     events = w.decode(start())
-    assert kinds(events) == [p.SpeechBoundary, p.SpeechBoundary, p.InputTranscript, p.ResponseCreated]
+    assert kinds(events) == [
+        p.SpeechBoundary,
+        p.SpeechBoundary,
+        p.InputTranscript,
+        p.ResponseCreated,
+    ]
     started, stopped, transcript, created = events
     assert started.type == p.SPEECH_STARTED and started.audio_ms is None
     assert stopped.type == p.SPEECH_STOPPED and stopped.audio_ms == 100
@@ -322,12 +327,19 @@ def _input_with_stream():
     route = MagicMock()
     route.generation = 0
     inp = RealtimeInput(route)
+    _add_stream(inp)
+    return inp
+
+
+def _add_stream(inp):
+    """One open live stream on session 0, as a stream's send sets it up: the owed and dead
+    entries are bounded by transcript_max_items (8 here, set by ``_send`` from the config)."""
     job = InputJob(np.zeros(0), 16000)
     job.stream = True
     burst = _Burst(job, 0, utt_ms=100.0, silence_ms=500.0, max_items=8, max_chars=4000)
     with inp._lock:
+        inp._dead_limit = 8
         inp._streams.append(burst)
-    return inp
 
 
 def _claim(events, inp=None):
@@ -375,11 +387,7 @@ def test_after_not_for_me_the_next_spoken_start_is_answered_through_the_real_inp
     for ev in skipped:
         if isinstance(ev, p.SpeechBoundary | p.InputTranscript):
             inp.on_event(ev, 0)
-    job = InputJob(np.zeros(0), 16000)
-    job.stream = True
-    burst = _Burst(job, 0, utt_ms=100.0, silence_ms=500.0, max_items=8, max_chars=4000)
-    with inp._lock:
-        inp._streams.append(burst)
+    _add_stream(inp)
     audio(w)
     w.decode(heard("for you"))
     assert _claim(w.decode(start(text="for you")), inp).verdict == ANSWER
