@@ -35,7 +35,9 @@ from test_voice_service_wire_cdr0033 import (
 
 MAX = 1 << 20
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-MARKERS = re.compile(r"<\|[a-z_]+\|?>|<[a-z_]+\|>|<(?:start|end)_of_turn>|\[/?INST\]|<</?SYS>>", re.I)
+MARKERS = re.compile(
+    r"<\|[a-z_]+\|?>|<[a-z_]+\|>|<(?:start|end)_of_turn>|\[/?INST\]|<</?SYS>>", re.I
+)
 
 
 def chat_tool(name, description="d", parameters=None):
@@ -129,7 +131,7 @@ def called(w):
 def test_repr_never_shows_the_skills():
     w, _ = make(skills=[skill("sk", "DESC-SECRET", "CONTENT-SECRET")])
     shown = repr(w)
-    assert "DESC-SECRET" not in shown and "CONTENT-SECRET" not in shown and "sk" != shown
+    assert "DESC-SECRET" not in shown and "CONTENT-SECRET" not in shown and shown != "sk"
 
 
 def test_hello_carries_nested_tools_and_skills_and_leaves_empty_lists_out():
