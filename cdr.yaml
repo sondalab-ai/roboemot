@@ -1,0 +1,42 @@
+id: CDR-0034
+type: feature
+title: 'Voice service step 7b: tool calls and skill packs in the voice service codec'
+intent: Extend `VoiceServiceWire` in `packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py`, which today counts and ignores `tool_call` and `tool_cancel`. It must take a `skills` constructor argument and send the first `session.update`'s function tools and the skills in `hello`. It must drop each entry that breaks the service's `Registration` rules and count it. It must turn `tool_call` into the end of the open response plus a `FunctionCall` and `response.done` completed, and hold what follows as a continuation that the next `response.create` gives to the route. `function_call_output` must send `tool_result` at once. `response.cancel` must send `stop` while a continuation waits. A new `start` must drop the continuation. An `error` with status 404 must give no event. The design doc's codec tables and the codec docstring must say this, and the codec's "SPEC 3" and "SPEC 4" comments must name `integration/SPEC.md`.
+rationale: The route sends a tool result after `response.done` and then asks for a new response. The service keeps one reply open across the tool call. The codec has to bridge the two by ending the route's response at the call and holding the continuation.
+scope:
+  - packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py
+  - packages/roboemot-core/tests/realtime/**
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - No setting selects the codec yet, so nothing changes for a user.
+  - No step 7c (`say`, `forget`) and no step 8 (client, config value, `features` check). No step 12 worker changes.
+  - The core tests must not import the voice service.
+acceptance_criteria:
+  - The constructor takes `skills` (dicts with name, description, content, or None). `repr` of the codec never shows them.
+  - '`hello` carries the first update''s function tools as nested `{type: function, function: {name, description, parameters}}` under `tools`, and the skills under `skills`. An empty list is left out of `hello`.'
+  - 'Each tool or skill that breaks a service rule is left out of `hello` and counted: more than 32 of either, a bad name, a duplicate name across tools and skills, a skill description outside 1 to 200 characters, a tool description over 1000, or a chat template marker. Nothing is cut silently.'
+  - The size is the sum of the skill content lengths plus the length of `json.dumps` of the nested tools list. The total must be at most 16,000. Tools are taken first, then skills in order. An entry that does not fit is left out, and a later smaller one can still go.
+  - '`tool_call` for the open response gives the end of its output (final transcript, `response.output_audio.done`), one `FunctionCall` with the arguments as JSON text and its own item id, and `response.done` completed, in this order.'
+  - Sound, passages, `end`, `cut` and a null-status `error` after a `tool_call` go to the continuation in order, and reach the route only at its next `response.create`. A continuation can hold another `tool_call`.
+  - A `tool_call` for a dropped reply or with no open response gives no event and is counted. `tool_cancel` gives no event and the codec forgets the call. `looking_up` stays counted and ignored.
+  - '`conversation.item.create` with `function_call_output` sends `tool_result` with `call_id` and `content` at once, with the content cut to 16,000 characters. A result for an unknown, answered, cancelled or stopped call sends nothing and is counted.'
+  - '`error` with status 404 gives no event, is counted, and leaves the waiting texts untouched.'
+  - '`response.create` with kept text is a text turn as in step 7a, and the continuation is dropped until the `end` or `cut` of its reply.'
+  - '`response.create` with no kept text and a continuation gives `response.created` and what is held, up to and with the first `response.done`. If none is held yet, the response stays open and later messages go to it directly. What is held after that `response.done` waits for the next `response.create`.'
+  - When the continuation was cut, or a new `start` or `response.cancel` dropped it before the route asked, one `response.create` gives `response.created` and `response.done` cancelled, with no error. Any other `response.create` with no text is refused with `no_text`.
+  - A new `start`, spoken or text, drops the continuation, and no held sound of the old reply reaches the route.
+  - '`response.cancel` with no `response_id`, or with the id of the response that the call ended, sends `stop` while a continuation waits. The continuation and its calls are dropped, and the old reply''s later messages are dropped until its `end` or `cut`. The waiting texts end as in step 7a.'
+  - The step 7a tests that expect `tool_call` and `tool_cancel` to be only counted are updated. The other step 7a tests and the other codecs' golden tests pass unchanged.
+  - A test builds `hello` with tools and skills at the limits and checks it against its own copy of the service rules.
+  - A test runs the codec's events through the real `ResponseRun` for a whole tool turn. The first run ends completed with one call. The second run has the answer's sound and words.
+  - The codec docstring and the design doc's codec tables describe `hello`, `function_call_output`, `response.create`, `response.cancel`, `tool_call`, `tool_cancel`, `end` and `cut` after a call, and `error` 404. The "Until step 7b" sentence names only what is still missing. Comments saying "SPEC 3" or "SPEC 4" for the service's document name `integration/SPEC.md`.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#423
+side_effects:
+  - none
+rollback_plan: Revert the commit. The codec is not selected by any setting, so nothing depends on it.
+author: assessor
+created_at: "2026-12-23T16:36:30.228Z"
