@@ -1,0 +1,41 @@
+id: CDR-0033
+type: feature
+title: Voice service wire codec VoiceServiceWire for /v1/live
+intent: Add `VoiceServiceWire` in a new `packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py`, next to `gemini_wire.py`, as a `Wire` (`realtime/wire.py`) that translates the route's OpenAI-realtime subset to and from the voice service messages (SPEC section 3). Widen the `Wire.encode` contract to allow `bytes` messages. In `realtime/protocol.py` add optional `voice`, `version`, `features`, `llm_local` to `SessionEvent`, optional `emotions` to `InputTranscript`, optional `emotion` to `ReplyTranscript`, and a new client event `session.situation` with a builder. Correct the four replaced rows (`state` hearing, `heard`, `not_for_me`, `response.cancel`) and add `situation` in the codec table of `docs/specs/2026-12-18-voice-service-design.md`. No setting selects the codec and `client.py` is unchanged, so no user-visible change.
+rationale: The design table does not fit the route (`RealtimeInput.claim` needs speech_stopped before an answer; speech_started would cut the robot's reply on a cough; stop drops reminders), so the issue replaces those rows. Step 7b (tools, say, forget) and step 8 (client) are out of scope.
+scope:
+  - packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py
+  - packages/roboemot-core/src/roboemot/realtime/wire.py
+  - packages/roboemot-core/src/roboemot/realtime/protocol.py
+  - packages/roboemot-core/tests/realtime/test_voice_service_wire.py
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - Do not change client.py, add config values or select the codec anywhere.
+  - Do not translate not_for_me into an ignore_utterance call.
+  - Step 7b (tools, skill packs, say, forget) and step 8 are out of scope.
+acceptance_criteria:
+  - VoiceServiceWire is one instance per session with no socket, thread, clock or log; decode never raises (bad frame gives Malformed); ignored or dropped frames are counted in `counts` with a fixed set of names; repr never shows text, audio, character or conversation id.
+  - The first session.update gives one hello with rate, play_rate, language name (e.g. it -> Italian; unsupported languages left out), session, character when given, and not_for_me true; None rates give 16000 in and 24000 out; instructions are never sent; later session.update sends nothing.
+  - ready gives session.updated with the play rate, interrupt_response None, and voice/version/features/llm_local on SessionEvent (llm_local False when missing); other codecs leave these at defaults.
+  - session.situation sends situation only when changed, cut to 4000 characters; before ready only hello is sent, microphone audio is dropped, and the situation and text are kept and sent before the next message encoded after ready.
+  - input_audio_buffer.append sends PCM as one binary message and counts sent milliseconds; commit sends nothing; state (hearing included) gives no event; heard keeps only the latest and gives no event at once.
+  - A spoken start gives speech_started (no position), speech_stopped with audio_ms of sound sent, the final input transcript (with emotions), response.created, for one new input item; through the real RealtimeInput the answer to a whole stream is ANSWER, two heard before one start still give ANSWER.
+  - not_for_me gives one wordless server event, drops the kept heard, keeps an open reply open, and the next spoken start through RealtimeInput is ANSWER.
+  - start opens one response with one output item; binary messages are audio deltas (filler too); odd byte count is Malformed; sound with no open response is counted and dropped; passage gives transcript deltas joined with one space (with emotion); filler gives no event; end gives final transcript, output_audio.done and response.done completed; cut gives cancelled; error with null status on an open response gives failed; a new start while open first ends the open one cancelled.
+  - conversation.item.create input_text is kept and the next response.create sends all kept items as one text joined by newline without language; text over 2000 chars or a session without hello language is refused locally with a server error naming the response.create event_id; response.create without a kept text is refused likewise.
+  - start kind text gives only response.created for the oldest waiting text; with none waiting it and its sound are dropped until end or cut.
+  - response.cancel sends stop only when a response is open and the event names it or none, or names none and a text waits; open response ends at once as cancelled and later service sound is dropped until cut or end; a waiting text ends locally with response.created and response.done cancelled; a cancel naming another response sends nothing.
+  - conversation.item.delete and truncate send nothing and give local acks marked emulated; deleting a kept text drops it; error with numeric status gives a server error with that code (never detail) and event_id of the newest waiting text for 422 and 503, the oldest for other statuses, none when no text waits.
+  - tool_call, tool_cancel, looking_up and forgotten are counted and ignored.
+  - Golden tests and behavior of OpenAIWire and GeminiWire are unchanged and client.py is unchanged.
+  - The design doc codec table states the new behavior for the four replaced rows and for situation.
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#419
+side_effects:
+  - none
+rollback_plan: 'Revert the commit: the new module and test file are removed and the optional protocol fields and doc rows return to their previous state; nothing else uses them.'
+author: assessor
+created_at: "2026-12-23T11:57:12.851Z"
