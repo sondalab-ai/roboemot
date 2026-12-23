@@ -339,8 +339,8 @@ The details are in section 11 of the [integration spec](integration/SPEC.md#11-t
 measurements in [research/tools-and-layers.md](research/tools-and-layers.md).
 
 **Checking a model:** `python -m voice_service.modelcheck --url <server>/v1 --model <name> --extra '<LLM_EXTRA_JSON>'` tests
-format, mood, misheard lines, stressed words, asking for facts, tool calls and time to first words, and ends with **fits**, **fits
-with warnings** or **does not fit**. It takes a few minutes and needs no GPU memory for the voice.
+format, mood, misheard lines, not for me (whether it ignores speech that is not meant for the robot, warnings only), stressed
+words, asking for facts, tool calls and time to first words, and ends with **fits**, **fits with warnings** or **does not fit**. It takes a few minutes and needs no GPU memory for the voice.
 
 **Tests:** `python -m unittest discover tests`, with the service's own Python. They use a stand-in model and voice, so they need
 neither a graphics card nor a model, and take a few seconds. `pip install -r requirements-test.txt` is enough for them. The CI job

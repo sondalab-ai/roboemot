@@ -517,7 +517,8 @@ names and times. A character, a situation and the words of a `text` or `say` are
 ### Choosing a model
 
 `python -m voice_service.modelcheck --url <server>/v1 --model <name> --extra '<LLM_EXTRA_JSON>'` checks whether a model suits the
-voice and the helper: format, mood, misheard lines, stressed words, asking for facts, tool calls and time to first words. It ends
+voice and the helper: format, mood, misheard lines, not for me (whether it ignores speech that is not meant for the robot; it
+only warns), stressed words, asking for facts, tool calls and time to first words. It ends
 with **fits**, **fits with warnings** or **does not fit**. `--layer 2` checks a model only for the helper.
 
 ### How long a lookup takes

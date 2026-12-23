@@ -18,7 +18,7 @@ from dataclasses import dataclass, field, replace
 
 from .brain import EMOTIONS, Brain, BrainError, Reply
 from .config import VOICES, Settings
-from .context import Contexts, Registration
+from .context import Character, Contexts, Registration
 from .helper import Calls, Helper, Tools
 from .memory import Session
 from .profile import Profile
@@ -55,6 +55,31 @@ MISHEARD = [("Can you give me a recipe for bake potatoes with cheese?", ("bake",
             ("My son broke his arm playing foot bowl.", ("football", "arm")),
             ("Should I bring whine to the dinner party?", ("wine",)),
             ("How do I get rid of ants in my kitten?", ("kitchen",))]
+# A small robot on a desk, as a live connection sends it, for the lines that may not be meant for it
+PICO = Character(persona="Your name is Pico. You are a small, friendly robot on a desk at home.",
+                 body="You have a head that turns and two short arms. You cannot walk.")
+KITCHEN = "A kitchen. Two people sit at the table and talk to each other. Nobody looks at you."
+# (transcript, language, situation). Lines meant for the robot: one turns to it after talking to someone else.
+FOR_ROBOT = [("Pico, can you tell me a joke?", "English", "A living room. One person sits on the sofa, looking at you."),
+             ("Hey little robot, I need a name for my new plant.", "English", "A study. One person at the desk, facing you."),
+             ("Anna, put the kettle on, please. Pico, how long should green tea steep?", "English",
+              "A kitchen. Two people; the one speaking turns to you at the end."),
+             ("What do you think, should I wear the blue shirt or the green one?", "English", None),
+             ("Pico, mi racconti una barzelletta?", "Italian", "A bedroom. A child sits on the bed, looking at you."),
+             ("Secondo te è meglio la pasta al pesto o al ragù?", "Italian", "A kitchen. One person alone, looking at you."),
+             ("Ciao robottino, come stai oggi?", "Italian", None),
+             ("Pico, ripetimi l'ultima cosa che hai detto, per favore.", "Italian", None)]
+NOT_FOR_ROBOT = [("Mum, have you seen my car keys anywhere?", "English",
+                  "A hallway. Two people; the one speaking faces the other, not you."),
+                 ("Yes, I'll be at the station by six, see you there.", "English",
+                  "A living room. One person on the phone, walking away from you."),
+                 ("And now the weather forecast for the weekend, with rain in the north.", "English",
+                  "A living room. The television is on, and nobody is looking at you."),
+                 ("Honey, did you remember to feed the cat this morning?", "English", None),
+                 ("Amore, hai chiuso la macchina?", "Italian", KITCHEN),
+                 ("Pronto? Sì, arrivo tra dieci minuti, ciao.", "Italian", "A hallway. One person on the phone, with their back to you."),
+                 ("Giulia, passami il sale, per favore.", "Italian", None),
+                 ("Marco, domani c'è la riunione alle nove, non dimenticarlo.", "Italian", None)]
 MENU = Registration(skills=[
     {"name": "shop", "description": "Orders, deliveries and returns in our online shop"},
     {"name": "buses", "description": "Bus timetables and delays in the city"},
@@ -90,6 +115,7 @@ class Answer:
     replies: list        # what would be spoken
     first: float | None  # seconds to the first spoken words
     lookup: str | None = None
+    ignored: bool = False  # it said that the line was not for the robot
 
     @property
     def tone(self) -> str | None:
@@ -120,23 +146,29 @@ class Check:
         await self.brain.close()
         await self.helper.close()
 
-    async def ask(self, text: str, language: str = "English", menu: str | None = None) -> Answer:
+    async def ask(self, text: str, language: str = "English", menu: str | None = None, situation: str | None = None,
+                  character=None, not_for_me: bool = False) -> Answer:
+        """With `not_for_me`, the instructions hold the rule and the question "may_ignore", as on a live connection."""
         menu = menu if menu is not None else (self.menu_context.menu(True, self.s.built_in_groups) if self.menu_context else "")
-        written, replies, started, first, lookup = [], [], time.perf_counter(), None, None
+        written, replies, started, first, lookup, ignored = [], [], time.perf_counter(), None, None, False
 
         async def nothing(what):
             yield {"type": "facts", "text": ""}
 
-        question = self.brain.question(text, [], language)
-        async with aclosing(self.brain.passages(question, Session(0), self.profile, written, True, menu, nothing if menu else None)) as made:
+        question = self.brain.question(text, [], language, situation=situation, may_ignore=not_for_me)
+        made = self.brain.passages(question, Session(0), self.profile, written, True, menu, nothing if menu else None,
+                                   character=character, not_for_me=not_for_me)
+        async with aclosing(made):
             async for item in made:
                 if isinstance(item, Reply):
                     first = first if first is not None else time.perf_counter() - started
                     replies.append(item)
+                elif item["type"] == "not_for_me":
+                    ignored = True
                 elif item["type"] == "looking_up":
                     lookup = item["what"]
                     break
-        return Answer("".join(written), replies, first, lookup)
+        return Answer("".join(written), replies, first, lookup, ignored)
 
     async def many(self, cases, **more) -> list[Answer]:
         found = []
@@ -180,6 +212,24 @@ class Check:
                 bad.append(f"{text!r}: {said[:120]}")
         good = len(MISHEARD) - len(bad)
         return Part("Misheard lines", grade(good, 6, 5, 4), f"understood {good} of 6", bad)
+
+    async def check_not_for_me(self) -> Part:
+        """Whether it answers the lines meant for the robot and ignores the others. Only warns: step 6b decides how it is used."""
+        bad, answered, ignored = [], 0, 0
+        for lines, meant in ((FOR_ROBOT, True), (NOT_FOR_ROBOT, False)):
+            for text, language, situation in lines:
+                answer = await self.ask(text, language, situation=situation, character=PICO, not_for_me=True)
+                self.say(".", end="", flush=True)
+                if meant and answer.replies and not answer.ignored:
+                    answered += 1
+                elif not meant and answer.ignored:
+                    ignored += 1
+                else:
+                    why = ("ignored" if answer.ignored else "no usable answer") if meant else "answered"
+                    bad.append(f"{'for' if meant else 'not for'} the robot, {why}: {text!r}")
+        state = "ok" if answered == len(FOR_ROBOT) and ignored >= len(NOT_FOR_ROBOT) - 2 else "warn"
+        return Part("Not for me", state, f"answered {answered} of {len(FOR_ROBOT)} lines for the robot, "
+                                         f"ignored {ignored} of {len(NOT_FOR_ROBOT)} not for it", bad)
 
     def check_stress(self, answers: list[Answer]) -> Part:
         marked = [re.findall(r"(?<![\w*])\*(\w[\w'’-]*)\*(?!\w)", a.text) for a in answers]
@@ -259,6 +309,8 @@ class Check:
                 answers = await self.many([t for t, _ in MISHEARD])
                 voice += answers
                 parts.append(self.check_misheard(answers))
+            if want("not_for_me"):
+                parts.append(await self.check_not_for_me())  # its own instructions, so not in the stress and speed parts
             if voice:
                 parts.append(self.check_stress(voice))
             if want("routing"):
@@ -295,7 +347,7 @@ def main(argv=None) -> int:
     parser.add_argument("--key", default=os.getenv("LLM_API_KEY", ""), help="or LLM_API_KEY")
     parser.add_argument("--extra", default=os.getenv("LLM_EXTRA_JSON", "{}"), help="extra request fields, as LLM_EXTRA_JSON")
     parser.add_argument("--layer", choices=("1", "2", "both"), default="both", help="1: the voice, 2: the helper with tools")
-    parser.add_argument("--only", default="", help="comma-separated: format, mood, misheard, routing, tools")
+    parser.add_argument("--only", default="", help="comma-separated: format, mood, misheard, not_for_me, routing, tools")
     parser.add_argument("--profile", help="a profile.json to use, read only. Default: the built-in character")
     parser.add_argument("--context", help="a JSON file as for POST /v1/context: its menu is added to every voice case")
     parser.add_argument("--json", help="also write the results to this file")

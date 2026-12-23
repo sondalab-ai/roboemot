@@ -1,0 +1,40 @@
+id: CDR-0031
+type: feature
+title: Voice model can decide that speech is not for the robot (not_for_me, may_ignore, marker)
+intent: 'Give `build_prompt`, `Brain.question`, `Brain.passages`, `Brain.warm` and `Passages` in `packages/roboemot-voice/voice_service/brain.py` the ability to let the model ignore a turn: `build_prompt(..., not_for_me=False)` adds one fixed rule (after the safety rules of a character) that says to write only one marker constant when the whole turn is clearly not meant for the robot. The marker holds no greater-than or less-than sign, no round bracket and no square bracket, so it cannot be mistaken for a lookup line, a sound tag, a note or a tone. `Brain.question(..., may_ignore=False)` adds `"may_ignore": true` last, and `remember()` leaves it out like `situation`. `Brain.passages(..., not_for_me=False)` yields `{"type": "not_for_me"}` when the marker is the first thing written (after an optional think block, note and leading tone), and `{"type": "for_me"}` once, before any other item, as soon as the text cannot be the marker any more. `voice_service/modelcheck.py` gets a part `Not for me` (`--only not_for_me`) in layer 1 with 8 lines for the robot and 8 not for it, reporting ok/warn only. Docs: `README.md` and `integration/SPEC.md` name the new part. `app.py`, `live.py`, `memory.py`, the features list and the version stay unchanged.'
+rationale: A robot hears speech that is not for it. The decision is made by the same call that writes the answer, so no second model call is needed. This step only adds and measures the ability; step 6b connects it to /v1/live.
+scope:
+  - packages/roboemot-voice/voice_service/brain.py
+  - packages/roboemot-voice/voice_service/modelcheck.py
+  - packages/roboemot-voice/README.md
+  - packages/roboemot-voice/integration/SPEC.md
+  - packages/roboemot-voice/tests/test_not_for_me.py
+constraints:
+  - Do not change app.py, live.py, memory.py, the features list, the version number, or packages/roboemot-core.
+  - The marker must contain no greater-than or less-than sign, round bracket or square bracket (human decision).
+acceptance_criteria:
+  - With not_for_me false, build_prompt output and Brain.question output are byte for byte what they are today; with true, the instructions hold the rule, and a character's safety rules come first, above it.
+  - 'Brain.question with may_ignore true holds "may_ignore": true; remember() leaves the field out of the remembered question.'
+  - The marker constant holds no greater-than or less-than sign, no round or square bracket, and is not a known tone or sound name.
+  - 'With not_for_me, an answer whose first text is the marker, after an optional think block, an optional note in round brackets and an optional leading tone, makes passages yield only {"type": "not_for_me"} and end, with no reply, no second model call, and Session.note, since_sound and since_stress unchanged. This holds for text arriving in any pieces, also one character at a time, with and without eager.'
+  - 'As soon as the text cannot be the marker any more, passages yields {"type": "for_me"} once before any other item and before the first passage; at the end of a usable answer for_me comes before its first passage.'
+  - A marker anywhere else in an answer is left out and never spoken.
+  - When the first answer is not usable, the model is asked a second time. If for_me was already given, a marker in the second answer is not usable and never gives not_for_me; if for_me was not given because the first answer was empty, a marker in the second answer counts.
+  - A marker for a question without may_ignore counts as not usable, so the model is asked once more.
+  - After a lookup, a marker in the second answer (with the facts) is left out.
+  - Without not_for_me, passages yields what it yields today, also when an answer begins with the marker.
+  - Brain.warm accepts not_for_me and builds the same instructions as passages.
+  - modelcheck has a part Not for me, selectable by --only not_for_me and run by default in layer 1, with 8 lines for the robot and 8 not for it, half in English and half in Italian, at least 4 of each with a situation, and at least one line for the robot mixed. It uses a small character with a name, the situation, not_for_me and may_ignore.
+  - The part reports both counts and the wrong lines; it is ok with 8 of 8 answered and at least 6 of 8 ignored, else warn, and never fail. Other parts use today's instructions.
+  - The help of --only, and the lists of parts in README.md and integration/SPEC.md, name the new part.
+  - The new tests need no model, no graphics card, no network and do not wait for real time; no existing test needs a change.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#413
+side_effects:
+  - none
+rollback_plan: Revert the commit; nothing uses the new options yet, so no caller depends on them.
+author: assessor
+created_at: "2026-12-23T07:13:54.394Z"
