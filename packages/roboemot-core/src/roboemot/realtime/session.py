@@ -21,8 +21,8 @@ register a provider in the ``roboemot.realtime`` entry-point group under the man
 - the key is sent only to the route's own origin (scheme, host and port of its ``base_url``,
   ``https`` read as ``wss``), or over ``wss`` to a host matching one of the provider's
   ``key_hosts`` suffixes, declared in code (shown in the report); a ``gemini_live`` or
-  ``voice_service`` route's key goes to its own origin only. A keyed route whose connect host is neither is refused, nothing
-  is sent.
+  ``voice_service`` route's key goes to its own origin only. A keyed route whose connect host
+  is neither is refused, nothing is sent.
 
 A refusal raises :class:`UrlRefused` whose message is a reason code only.
 """
