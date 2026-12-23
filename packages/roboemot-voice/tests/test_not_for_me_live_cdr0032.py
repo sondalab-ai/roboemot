@@ -122,8 +122,11 @@ class QuestionAndPromptTest(unittest.TestCase):
             collect(sc.wire, "end")
             time.sleep(0.5)
         rule = marker()
-        self.assertTrue(model.bodies)
-        for body in model.bodies:  # the answers and the warming
+        # The service warms the model once at start-up, before any connection and with an empty conversation: not a call of this
+        # connection. Every other one is: the answers and the warming after each of them.
+        mine = [b for b in model.bodies if b.get("max_tokens") != 1 or len(b["messages"]) > 2]
+        self.assertTrue([b for b in mine if b.get("max_tokens") == 1], "the connection's warming is checked too")
+        for body in mine:
             self.assertIn(rule, body["messages"][0]["content"])
         asked = questions(model)
         self.assertEqual(len(asked), 2)
@@ -241,11 +244,14 @@ class ReplyKeepsGoingTest(unittest.TestCase):
             self.assertTrue(sc.gate.entered.wait(WAIT))
             with hearing(TV):
                 sc.wire.talk()
-                found = collect(sc.wire, "not_for_me", quiet=0.8)
+                found = collect(sc.wire, "not_for_me")
             self.assertNotIn("cut", real(found))
+            # The voice was talked over while it made "HOLD second.", so that stays unmade, and the reply ends with what was made.
             sc.gate.open.set()
             rest = collect(sc.wire, "end", quiet=0.8)
             self.assertNotIn("cut", real(rest))
+            self.assertEqual(real(rest).count("end"), 1)
+            self.assertEqual([e for _, e in rest if isinstance(e, dict) and e["type"] == "passage"], [])
         self.assertEqual(len(model.asked()), 2)  # the same sound made one request only
 
     def test_waiting_texts_and_says_are_spoken_and_the_microphone_works(self):

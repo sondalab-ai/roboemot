@@ -1,11 +1,13 @@
 """Short-term conversation memory. Held in RAM only: it expires, and a restart clears it."""
 
 import asyncio
+import copy
 import time
 from collections import OrderedDict, deque
 
 
 MAX_HISTORY = 9000  # characters. A few long stories would otherwise fill the model's context.
+SHARED = ("lock", "used", "gone")  # never put back by Session.restore: they belong to whoever holds the session now
 
 
 class Session:
@@ -18,6 +20,13 @@ class Session:
         self.since_sound = self.since_stress = 10_000  # characters said since the last laugh, sigh or sniff, and the last stressed word
         self.left = None  # how many of them were heard when a live connection ended
         self.gone = False  # whether it was forgotten: an answer still in work must not remember or warm anything
+
+    def saved(self) -> dict:
+        """What a turn may change, to put back with restore() when the turn turns out to be none."""
+        return {name: copy.copy(value) for name, value in vars(self).items() if name not in SHARED}
+
+    def restore(self, saved: dict):
+        vars(self).update(saved)
 
     def heard(self, passages: int) -> tuple[str, bool]:
         """Forget the passages of the last answer that were never heard.

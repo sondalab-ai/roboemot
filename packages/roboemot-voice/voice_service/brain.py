@@ -174,7 +174,10 @@ MARKER = "NOT_FOR_ME"
 MARKED = re.compile(re.escape(MARKER), re.IGNORECASE)
 NOT_FOR_ME_RULE = f"""- When "may_ignore" is true, you may hear speech that is not meant for you: people talking to each other, someone \
 on the phone, a television or a radio. When the whole turn is clearly not meant for you, write only {MARKER} and nothing else. \
-When they talk to you, about you or call your name, or when in doubt, answer as usual. Without "may_ignore", always answer."""
+When they talk to you, about you or call your name, or when in doubt, answer as usual. Judge by the words, the conversation so far \
+and the situation. When any part of the turn is for you, answer that part. A turn that goes on with your conversation, or asks for \
+help in danger, is always for you. Writing only {MARKER} is the one exception to the form of the lines above. Without "may_ignore", \
+always answer."""
 
 
 def build_prompt(profile, menu: str = "", character=None, not_for_me: bool = False) -> str:
@@ -300,7 +303,7 @@ def split(text: str, limit: int = MAX_REPLY_CHARS) -> list[str]:
 
 # What the model notes for itself about how the person feels, before its answer
 ASIDE = re.compile(r"\s*(\(.*?\))[ \t]*(?=\[|$)")
-AFTER_MARKER = re.compile(r"[ \t.!]*")
+WORD_GOES_ON = re.compile(r"\w")  # right after MARKER, so it was part of a longer word
 
 
 def _verdict(text: str, end: bool = False) -> str | None:
@@ -326,10 +329,10 @@ def _verdict(text: str, end: bool = False) -> str | None:
     if head != MARKER:
         return "for_me"
     after = start[len(MARKER):]
-    tail = AFTER_MARKER.match(after).end()
-    if tail == len(after):
+    if not after:
         return "not_for_me" if end else None
-    return "not_for_me" if after[tail] in "\r\n" else "for_me"
+    # Words may follow on the same line ("NOT_FOR_ME because..."): they are not read. A longer word is no marker.
+    return "for_me" if WORD_GOES_ON.match(after) else "not_for_me"
 
 
 class Passages:

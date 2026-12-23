@@ -37,7 +37,7 @@ from runtime import COMMAND, ROOT  # noqa: E402
 from sondalab_palette import term  # noqa: E402
 from ui import UI, TermError  # noqa: E402
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 ABOUT = "Send speech, get a spoken reply with a fitting emotion."
 COMMANDS = {
     "start": "ask what is needed, then start the service (the default)",

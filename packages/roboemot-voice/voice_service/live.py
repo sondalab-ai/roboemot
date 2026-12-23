@@ -354,7 +354,7 @@ class Conversation:
 
     async def _answer(self, make=None, remembered: bool = True):
         """Answer the speech in `unsent`, or with `make` run a text or a say from the queue."""
-        spoken = make is None
+        spoken, sound = make is None, None
         if spoken:
             sound = self.unsent
             make = lambda heard: self.reply(sound, heard)  # noqa: E731
@@ -371,8 +371,13 @@ class Conversation:
                         if remembered:
                             self.counted = player
                         await self.tell(event)
-                    elif event["type"] in ("tool_call", "tool_cancel", "looking_up"):
+                    elif event["type"] in ("tool_call", "tool_cancel", "looking_up", "heard"):
                         await self.tell(event)  # at once, not when the sound before it plays
+                    elif event["type"] == "not_for_me":
+                        if spoken and self.unsent is sound:  # more speech joined to it is answered next
+                            self.unsent = None  # answered, in a way: the same sound must not go to the model again
+                        await self.tell(event)
+                        self._carry_on(before)
                     elif samples is not None:
                         player.add(samples, event, event["type"] == "passage")
                     else:
@@ -390,6 +395,15 @@ class Conversation:
         finally:
             if player and player.closing is None:
                 player.finish(None)
+
+    def _carry_on(self, player: Player | None):
+        """After a turn that was not for the robot, the reply before it goes on and is not cut. When its making was
+        stopped as they began to talk, what was made is the whole reply, and it ends as one."""
+        if player and not player.over:
+            if player.closing == {}:
+                player.closing = {"type": "end", "seconds": {}}
+            if not self.finder.talking:
+                player.go_on()
 
     async def _drop(self, player: Player | None):
         """End a reply that someone talked over."""
