@@ -1,0 +1,53 @@
+id: CDR-0036
+type: feature
+title: 'Voice service step 8a: RealtimeClient connects to the voice service (protocol voice_service)'
+intent: 'Let `RealtimeClient` in `packages/roboemot-core/src/roboemot/realtime/client.py` open a session to the voice service through `VoiceServiceWire` (`realtime/voice_service_wire.py`), with the privacy checks on `ready` made before any audio. Add `voice_service` to the `protocol` Literal of the llm route model in `config/schema.py` (about line 6890), validated like `gemini_live`: kind realtime, http(s) base_url with host, no query, fragment or user info. Make `decide()` in `config/voice_provider.py`, the web UI (`webui/settings.py`, `webui/voice_switch.py`) and the installer refuse it as the robot''s voice (`no_route`). In `realtime/session.py` build the address base_url + `/v1/live` (https as wss, http as ws), always use `DirectSession`, send the key as `Authorization: Bearer` to the route''s own origin only, never the platform id. Review each `gemini_live` special case (`connect_target`, `route.py`, `check.py`, `preview.py`, `cli.py`, `webui/settings.py`) and name in the PR those that also get one. `preview.py` and `check_realtime_route` refuse the route before sending anything. In `client.py`: new `VoiceServiceWire` per session with a client-random conversation id (never logged or in a repr); bytes as binary frames, dicts as text, on `_send` and `_send_update`; bounded service info and counts in the snapshot; `fallback`/`reopen` unused; an `error` before `ready` gives `server_error`. On `ready` check the six features (`service_too_old`) and `local_only()` vs `llm_local` (`pseudonyms`), non-local when `llm_local` is not true; close the socket with only `hello` sent. Register both reason codes with Italian and English texts. Update the docs.'
+rationale: The codec is finished (steps 7a-7c) but nothing uses it; `config/schema.py` accepts only `openai_realtime` and `gemini_live`. This step wires the client with its refusals first, and keeps the route unselectable as voice until step 9, so users see no change.
+scope:
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/config/voice_provider.py
+  - packages/roboemot-core/src/roboemot/realtime/**
+  - packages/roboemot-core/src/roboemot/cli.py
+  - packages/roboemot-core/src/roboemot/diag.py
+  - packages/roboemot-core/src/roboemot/webui/settings.py
+  - packages/roboemot-core/src/roboemot/webui/voice_switch.py
+  - packages/roboemot-core/src/roboemot/webui/strings.py
+  - packages/roboemot-core/src/roboemot/webui/descriptions_it.json
+  - packages/roboemot-core/tests/**
+  - docs/specs/kickoff.md
+  - docs/specs/2026-12-18-voice-service-design.md
+  - CLAUDE.md
+constraints:
+  - 'The robot must not be able to select a voice_service route as its voice: `decide()` returns no_route and the robot still starts.'
+  - The key goes only to the route's own origin; a redirect is not followed; no platform identifier is sent.
+  - Before ready only `hello` is sent, with no personal text; no audio is sent before the checks pass.
+  - The conversation id is never logged, reported, in a repr, or in the prompts ring; binary messages and audio never enter the prompts ring.
+  - Texts and lists from the service in the snapshot have a maximum length and size.
+  - Behavior of openai_realtime and gemini_live is unchanged; existing tests pass unchanged.
+  - 'Out of scope: self-made certificate (8b), route check for the protocol (8c), voice.provider voice_service and NOT_FOR_ME/FORGOTTEN use (9), Settings card and Routes preset (14).'
+acceptance_criteria:
+  - A route with protocol voice_service, kind realtime and an http(s) base_url with host (path allowed) is accepted; a non-realtime kind, a non-http(s) scheme, a missing host, or a query, fragment or user info is rejected.
+  - With voice.provider cloud and voice.route naming a voice_service route, decide() returns no route (no_route) and the robot starts; the web UI and the installer refuse to save that choice.
+  - 'The session address is base_url + /v1/live, with https as wss and http as ws; a voice_service route uses DirectSession and the key goes in Authorization: Bearer only to the route''s own origin, with no platform identifier.'
+  - The voice preview and check_realtime_route refuse a voice_service route with a clear reason before anything is sent.
+  - 'Against a local stand-in WebSocket server that serves only /v1/live, a full session works: hello, ready, microphone sound as binary messages, a spoken start, sound and passage back, end; the server sees the exact bytes and the owner gets the exact PCM.'
+  - Each session uses a new VoiceServiceWire with a client-random conversation id, the same across sessions of one client; the id does not appear in logs, snapshot or repr; the prompts ring holds no binary message, audio or id.
+  - The snapshot holds audio_bytes_sent, audio_bytes_received and the codec counts, and the service's version, voice, features and llm_local (None or empty for other protocols, also after a refusal), with bounded text lengths and list size.
+  - If ready.features lacks any one of character, situation, say, text, forget, not_for_me, or has no features, connect fails with service_too_old before the owner gets any event; the server received only hello.
+  - With local_only() true and llm_local false or missing, connect fails with pseudonyms; the server received only hello and the socket is closed.
+  - When llm_local is not true the session counts as not local wherever ConnectTarget.local is used after ready, also in the snapshot.
+  - An error message from the service before ready ends connect at once with server_error, not a timeout; fallback and reopen are not used.
+  - A redirect from the server is not followed and the key does not reach another host.
+  - The reason codes service_too_old and pseudonyms exist in every list of reasons and their Italian and English texts.
+  - Existing tests for openai_realtime and gemini_live pass unchanged.
+  - The docs (kickoff sections 8, 11A, 12, the design doc naming all six features, and the protocol list in CLAUDE.md) describe what this step builds.
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#427
+side_effects:
+  - config
+rollback_plan: Revert the commit; the new protocol value, client branch and reason codes disappear and no route can select them, so no stored data or user setting depends on it.
+author: assessor
+created_at: "2026-12-23T21:41:20.512Z"

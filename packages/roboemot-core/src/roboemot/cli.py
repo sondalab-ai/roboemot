@@ -273,7 +273,7 @@ def _realtime(args: argparse.Namespace) -> int:
     from .llm.router import Router
     from .realtime.check import check_realtime_route
     from .realtime.route import select_provider
-    from .realtime.session import GEMINI_LIVE, DirectSession
+    from .realtime.session import DIRECT_ONLY, DirectSession
     from .secret_store import SecretStore
 
     cfg = _stack_with_manifest(args).effective()
@@ -283,9 +283,9 @@ def _realtime(args: argparse.Namespace) -> int:
         raise ValueError(f"no route named {args.route!r} (llm_routes: {known})")
     router = Router([route], cfg.safety, secrets=SecretStore.for_data_dir(cfg.data_dir).get)
     # no manifest is loaded here: a provider factory must accept None (SPEC 8, Session providers);
-    # a gemini_live route never uses one (its key goes to its own origin only)
-    gemini = route.protocol == GEMINI_LIVE
-    provider = DirectSession() if gemini else select_provider(cfg, _realtime_robot(args), None)
+    # a gemini_live or voice_service route never uses one (its key goes to its own origin only)
+    direct = route.protocol in DIRECT_ONLY
+    provider = DirectSession() if direct else select_provider(cfg, _realtime_robot(args), None)
     report = check_realtime_route(route, cfg, router=router, provider=provider)
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))

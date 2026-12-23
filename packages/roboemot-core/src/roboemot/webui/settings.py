@@ -1000,14 +1000,14 @@ class SettingsEditor:
     ) -> None:
         """The key goes to the origin of ``base_url``; ``ack`` must be exactly that origin. For a
         realtime route the refusal also names the provider's ``key_hosts``, where the key may
-        go too; not for a ``gemini_live`` route, which runs in direct mode only (its key goes to
-        its own origin alone)."""
+        go too; not for a ``gemini_live`` or ``voice_service`` route, which runs in direct mode
+        only (its key goes to its own origin alone)."""
         target = origin(base_url) if isinstance(base_url, str) else ""
         if not target:
             raise ValidationError("value_type", "value")
         if ack != target:
             detail: dict[str, Any] = {"endpoint": target}
-            direct = protocol == "gemini_live"
+            direct = protocol in ("gemini_live", "voice_service")
             if kind == "realtime" and not direct and (hosts := self.realtime_key_hosts()):
                 detail["key_hosts"] = hosts
             raise ValidationError("endpoint_ack_required", "value", detail)

@@ -20,9 +20,9 @@ register a provider in the ``roboemot.realtime`` entry-point group under the man
   URL from ``repr``; ``origin`` is ``scheme://host:port`` only);
 - the key is sent only to the route's own origin (scheme, host and port of its ``base_url``,
   ``https`` read as ``wss``), or over ``wss`` to a host matching one of the provider's
-  ``key_hosts`` suffixes, declared in code (shown in the report); a ``gemini_live`` route's key
-  goes to its own origin only. A keyed route whose connect host is neither is refused, nothing
-  is sent.
+  ``key_hosts`` suffixes, declared in code (shown in the report); a ``gemini_live`` or
+  ``voice_service`` route's key goes to its own origin only. A keyed route whose connect host
+  is neither is refused, nothing is sent.
 
 A refusal raises :class:`UrlRefused` whose message is a reason code only.
 """
@@ -38,7 +38,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from ..config.schema import LLMRoute
+from ..config.schema import VOICE_SERVICE_PROTOCOL, LLMRoute
 from ..llm.pseudonyms import this_machine, url_is_local
 
 log = logging.getLogger(__name__)
@@ -50,6 +50,10 @@ WS_SCHEMES = {"http": "ws", "https": "wss"}
 DEFAULT_PORTS = {"ws": 80, "wss": 443}
 NO_KEY = ("", "none")
 GEMINI_LIVE = "gemini_live"  # the route protocol whose base_url is its WebSocket URL
+VOICE_SERVICE = VOICE_SERVICE_PROTOCOL  # the voice service: base_url + /v1/live
+VOICE_SERVICE_PATH = "/v1/live"
+# the route protocols that run in direct mode only: their key goes to their own origin only
+DIRECT_ONLY = (GEMINI_LIVE, VOICE_SERVICE)
 IDENTITY = "identity"
 # headers that describe the body as received; the rebuilt reply holds it decoded and whole
 BODY_HEADERS = {"content-encoding", "content-length", "transfer-encoding"}
@@ -260,29 +264,33 @@ def allocated_url(url: object) -> str:
     return url if scheme is None else urlunsplit((scheme, *parts[1:]))
 
 
-def realtime_url(base_url: str) -> str:
+def realtime_url(base_url: str, path: str = REALTIME_PATH) -> str:
     """The WebSocket URL of a route ``base_url``: ``http`` becomes ``ws`` and ``https`` ``wss``,
-    ``/realtime`` is appended to the path, the query is kept and the fragment dropped."""
+    ``path`` (``/realtime``) is appended to the path, the query is kept and the fragment
+    dropped."""
     parts = urlsplit(base_url)
     scheme = WS_SCHEMES.get(parts.scheme.lower())
     if scheme is None:
         raise UrlRefused("scheme")
-    path = parts.path.rstrip("/") + REALTIME_PATH
+    path = parts.path.rstrip("/") + path
     return urlunsplit((scheme, parts.netloc, path, parts.query, ""))
 
 
 def session_url(route: LLMRoute) -> str:
     """The WebSocket URL a route's own session connects to: a ``gemini_live`` route's
-    ``base_url`` as written (a ``wss`` URL, checked at load), else ``realtime_url``."""
+    ``base_url`` as written (a ``wss`` URL, checked at load), a ``voice_service`` route's
+    ``base_url`` + ``/v1/live``, else ``realtime_url``."""
     if route.protocol == GEMINI_LIVE:
         return route.base_url
+    if route.protocol == VOICE_SERVICE:
+        return realtime_url(route.base_url, VOICE_SERVICE_PATH)
     return realtime_url(route.base_url)
 
 
 class DirectSession:
     """Direct mode: connect to the route's own URL (``session_url``: ``base_url`` +
-    ``/realtime``, or a ``gemini_live`` route's ``base_url``). The key, if any, goes to that host
-    only."""
+    ``/realtime``, a ``voice_service`` route's ``base_url`` + ``/v1/live``, or a ``gemini_live``
+    route's ``base_url``). The key, if any, goes to that host only."""
 
     key_hosts: tuple[str, ...] = ()
 
@@ -394,9 +402,9 @@ def connect_target(
     # to that exact origin, or over wss to a host the provider declared.
     at_route = (scheme, host, port) == own
     # a declared host gets the key on the wss port only, never on a port the allocator names; a
-    # gemini_live key goes to the route's own origin only (it has no session allocator)
+    # gemini_live or voice_service key goes to the route's own origin only (no session allocator)
     declared = (
-        route.protocol != GEMINI_LIVE
+        route.protocol not in DIRECT_ONLY
         and scheme == "wss"
         and port == DEFAULT_PORTS["wss"]
         and host_matches(host, allocation.key_hosts)

@@ -658,6 +658,7 @@ EN: dict[str, str] = {
     "route_error_failed": "The check could not be completed.",
     "route_error_provider": "No realtime session provider for this robot (platform mode).",
     "route_error_no_extra": "The realtime extra (websockets) is not installed.",
+    "route_error_voice_service": "A voice service route cannot be checked yet; nothing was sent.",
     "route_running": "Check running...",
     "routes_intro": (
         "Conformance check of each LLM route: streaming, tool call, first-token latency and "
@@ -742,6 +743,8 @@ EN: dict[str, str] = {
     "voice_preview_err_setup_unready": "No sample: the session setup could not be built.",
     "voice_preview_err_provider": "No sample: no session provider for this route.",
     "voice_preview_err_no_extra": "No sample: the realtime extra is not installed.",
+    "voice_preview_err_service_too_old": "No sample: the voice service is too old for this robot.",
+    "voice_preview_err_voice_service": "No sample: a voice service route cannot be played yet.",
     "voice_preview_err_failed": "No sample: the preview failed.",
     "voice_preview_err_decode": "The sample arrived but the browser could not play it.",
     "route_key_hosts": "As a realtime route, it may also go to the hosts under: {hosts}.",
@@ -1122,6 +1125,7 @@ EN: dict[str, str] = {
     "live_code_send_failed": "send failed",
     "live_code_send_stuck": "send stuck",
     "live_code_stall": "the answer stalled",
+    "live_code_service_too_old": "the voice service is too old for this robot",
     "live_code_no_session": "no session",
     "live_code_timeout": "timed out",
     "live_code_connection": "connection error",
@@ -2185,6 +2189,9 @@ IT: dict[str, str] = {
         "Nessun fornitore di sessioni in tempo reale per questo robot (modalità platform)."
     ),
     "route_error_no_extra": "L'extra realtime (websockets) non è installato.",
+    "route_error_voice_service": (
+        "Un modello del servizio voce non si può ancora controllare; non è stato inviato nulla."
+    ),
     "route_running": "Controllo in corso...",
     "routes_intro": (
         "Controllo di conformità di ogni modello LLM: streaming, chiamata di strumenti, latenza "
@@ -2283,6 +2290,12 @@ IT: dict[str, str] = {
         "Nessun campione: nessun fornitore di sessione per questo modello."
     ),
     "voice_preview_err_no_extra": "Nessun campione: l'extra realtime non è installato.",
+    "voice_preview_err_service_too_old": (
+        "Nessun campione: il servizio voce è troppo vecchio per questo robot."
+    ),
+    "voice_preview_err_voice_service": (
+        "Nessun campione: un modello del servizio voce non si può ancora ascoltare."
+    ),
     "voice_preview_err_failed": "Nessun campione: l'anteprima non è riuscita.",
     "voice_preview_err_decode": "Il campione è arrivato ma il browser non riesce a riprodurlo.",
     "route_key_hosts": (
@@ -2679,6 +2692,7 @@ IT: dict[str, str] = {
     "live_code_send_failed": "invio fallito",
     "live_code_send_stuck": "invio bloccato",
     "live_code_stall": "la risposta si è fermata",
+    "live_code_service_too_old": "il servizio voce è troppo vecchio per questo robot",
     "live_code_no_session": "nessuna sessione",
     "live_code_timeout": "tempo scaduto",
     "live_code_connection": "errore di connessione",

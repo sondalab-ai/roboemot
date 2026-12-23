@@ -13,6 +13,9 @@ and runs, within ``llm_check.deadline_s``:
   ``refused`` (an ``error`` echoing the delete or the item's create), ``unconfirmed`` (no answer
   within the route's ``stall_timeout_s``) or ``not_run``.
 
+A ``voice_service`` route is refused before anything is built or sent (``error:
+voice_service``): its own check is a later step.
+
 A ``gemini_live`` route (SPEC 8, Gemini Live wire) is checked in direct mode only, whatever
 provider is passed: its key goes to its own origin, never to a session allocator. Its setup
 carries the tools a turn offers (:func:`offline_tools`: the default skills, the skip and tone
@@ -78,7 +81,7 @@ from .route import (
     sends_language,
     session_update,
 )
-from .session import GEMINI_LIVE, NO_KEY, DirectSession, SessionProvider
+from .session import GEMINI_LIVE, NO_KEY, VOICE_SERVICE, DirectSession, SessionProvider
 from .turn import TONE_NOTED, session_tools
 
 log = logging.getLogger(__name__)
@@ -127,7 +130,8 @@ class RealtimeReport:
     code when the session failed. ``server_error_code`` / ``server_error_about``: the last server
     error's code and the type of our event it names (never its message). ``error``: the check
     did not complete (``timeout``, ``budget``, ``secret``, ``provider``, ``no_extra``,
-    ``failed``). ``setup_ms``: the connect, from the tools' build to ``session.updated``.
+    ``failed``, ``voice_service``: a voice service route is not checked here yet, nothing
+    sent). ``setup_ms``: the connect, from the tools' build to ``session.updated``.
     ``close_code``: the server's close code when it closed the connect (never its reason
     text). ``tools_sent``: the tools of a ``gemini_live`` setup. ``language_codes_sent``: that
     setup carried the transcription language's ``languageCodes`` (no fallback here: a server
@@ -264,6 +268,11 @@ def check_realtime_route(
         route.name, route.model, route_endpoint(route), now().isoformat(timespec="seconds")
     )
     report.protocol = route.protocol
+    if route.protocol == VOICE_SERVICE:
+        # its check comes with its own step: nothing is allocated, built or sent
+        report.error = VOICE_SERVICE
+        log.info("realtime route %s check: refused (voice_service)", route.name)
+        return report
     if route.protocol == GEMINI_LIVE:
         provider = DirectSession()  # its key goes to its own origin only, never an allocator
     if route.api_key in NO_KEY:

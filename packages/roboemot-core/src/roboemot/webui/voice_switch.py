@@ -30,6 +30,7 @@ from roboemot.config.voice_provider import (
     ROUTE_KEY,
     decide,
     route_fields,
+    selectable,
 )
 from roboemot.redact import endpoint, is_private, origin
 from roboemot.secret_store import SECRET_REF
@@ -185,7 +186,8 @@ def full(*layers: dict[str, Any]) -> dict[str, Any]:
 
 
 def choices(cfg: RoboEmotConfig, platform: VoiceProfile | None) -> list[Choice]:
-    """Local first, then one choice per ``kind: realtime`` route in configuration order: the
+    """Local first, then one choice per ``kind: realtime`` route in configuration order (never a
+    ``voice_service`` route: ``voice_provider.selectable``): the
     platform's route (``platform.route`` at the platform's own origin) with the plugin's keys,
     any other route in direct mode with its protocol's extra keys. Availability is not judged
     here (``judged``)."""
@@ -194,7 +196,7 @@ def choices(cfg: RoboEmotConfig, platform: VoiceProfile | None) -> list[Choice]:
     speaks = _fields(LOCAL_FIELDS, {**LOCAL_VOICE, "backend": local[BACKEND]})
     out = [Choice(LOCAL, KIND_LOCAL, local, speaks)]
     for route in cfg.llm_routes:
-        if route.kind != REALTIME_KIND:
+        if not selectable(route):  # a voice_service route is not the robot's voice yet
             continue
         named = {PROVIDER_KEY: CLOUD, ROUTE_KEY: route.name}
         decided = {**CLOUD_VOICE, "route": route.name}

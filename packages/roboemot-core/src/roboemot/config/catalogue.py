@@ -135,6 +135,14 @@ def _routes(kind: str) -> Callable[[RoboEmotConfig], list[str]]:
     return lambda cfg: ["", *(r.name for r in cfg.llm_routes if r.kind == kind)]
 
 
+def _voice_routes(cfg: RoboEmotConfig) -> list[str]:
+    """``""`` (unset) plus the routes that can be the robot's voice (``selectable``: a
+    ``voice_service`` route cannot yet, so a save that names it is refused)."""
+    from .voice_provider import selectable  # lazy: keeps the import order of the package
+
+    return ["", *(r.name for r in cfg.llm_routes if selectable(r))]
+
+
 # Fields whose value must come from a list held in the config (SPEC 11A): path pattern (``*``
 # matches one segment, the entry placeholder too) to the kind served and the choices. A ``None``
 # kind keeps the row's kind and its ``choices`` are the allowed keys.
@@ -143,7 +151,7 @@ REFERENCES: dict[str, tuple[str | None, Callable[[RoboEmotConfig], list[Any]]]] 
     "appraisal.rules.*.event": ("enum", _events),
     "soothe.variants.*.label": ("enum", _labels),
     "voice.openai_speech.route": ("enum", _routes("chat")),
-    "voice.route": ("enum", _routes("realtime")),
+    "voice.route": ("enum", _voice_routes),
     "attention.priority_order": ("enum_list", lambda cfg: list(ATTENTION_CATEGORIES)),
     # every chat route, not only those with images on: a save keeps working beside a switch
     "surroundings.image_route_order": (

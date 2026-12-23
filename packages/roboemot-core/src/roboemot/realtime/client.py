@@ -15,6 +15,17 @@ answers itself go through the same path as the server's (the response watchdog, 
 ``on_event``), on the loop, before its messages are written, so a fast server's answer never
 reaches the owner before the ``response.created`` the codec made for it.
 
+A ``voice_service`` route (the voice service's ``/v1/live``) gets a new ``VoiceServiceWire`` per
+session with the client's conversation id (random per client, the same across its sessions,
+never logged, reported, in a repr or in the prompts ring). It always allocates through
+``DirectSession``, never sends the platform identifier, and has no fallback or reopen update.
+Its codec's bytes go as binary messages (never in the prompts ring), its dicts as text. On
+``ready``, before the owner hears of it and before any audio, the service must list every
+feature of ``VOICE_SERVICE_FEATURES`` (else ``service_too_old``) and, while ``local_only()``,
+say ``llm_local: true`` (else ``pseudonyms``); a refusal closes the socket with only ``hello``
+sent. A service whose ``llm_local`` is not true counts as not local after ``ready``. Its
+version, voice, features and ``llm_local`` go in the snapshot, bounded.
+
 Transport rules:
 
 - the only credential is one header, sent only when the URL rules allow it: ``Authorization``,
@@ -47,9 +58,11 @@ import asyncio
 import collections
 import concurrent.futures
 import contextlib
+import dataclasses
 import inspect
 import itertools
 import logging
+import secrets
 import threading
 from collections import Counter
 from collections.abc import Callable
@@ -74,13 +87,16 @@ from .gemini_wire import KEY_HEADER, GeminiWire
 from .session import (
     GEMINI_LIVE,
     NO_KEY,
+    VOICE_SERVICE,
     AllocationRequest,
     ConnectTarget,
+    DirectSession,
     ProviderRefused,
     SessionProvider,
     UrlRefused,
     connect_target,
 )
+from .voice_service_wire import VoiceServiceWire
 from .wire import OpenAIWire, Wire
 
 log = logging.getLogger(__name__)
@@ -116,6 +132,13 @@ RESPONSE_EVENTS = (
 STATES = ("idle", "connecting", "connected", "closed")
 # every Gemini session of this process, numbered: its codec's ids never repeat across sessions
 _SESSIONS = itertools.count(1)
+# the optional features of the voice service's ``ready`` the client needs (else service_too_old)
+VOICE_SERVICE_FEATURES = ("character", "situation", "say", "text", "forget", "not_for_me")
+CONVERSATION_ID_BYTES = 16  # the client-random conversation id: 32 hex characters
+# bounds of the service's own facts in the snapshot (its text is not trusted to be short)
+SERVICE_TEXT_MAX_CHARS = 64
+SERVICE_FEATURES_MAX = 32
+_DIRECT = DirectSession()  # a voice_service route's provider, whatever the client was given
 
 
 class _NoRedirect(ws_connect):
@@ -191,6 +214,11 @@ class RealtimeClient:
         # connect's reopen update (gemini_live): None (not sent), "preferred", "reopened"
         self._reopen_how: str | None = None
         self._wire: Wire = OpenAIWire(settings.max_message_bytes)  # the session's (``_connect``)
+        # voice_service: the conversation id ``hello`` carries, random per client and the same
+        # across its sessions; never logged, reported or in a repr
+        self._conversation = secrets.token_hex(CONVERSATION_ID_BYTES)
+        # voice_service: what the last ``ready`` said (bounded), None before one or elsewhere
+        self._service: dict[str, Any] | None = None
         self.state = "idle"
         self.reason: str | None = None
         self.close_code: int | None = None  # the server's close code of the last failure
@@ -316,6 +344,7 @@ class RealtimeClient:
         path or query, audio, text or an identifier."""
         with self._lock:
             target = self._target
+            service = self._service or {}
             return {
                 "state": self.state,
                 "reason": self.reason,
@@ -328,11 +357,16 @@ class RealtimeClient:
                 "platform_id_sent": self._platform_id_sent,
                 "update_fallback": self._update_fallback,
                 "reopen": self._reopen_how,
-                "key_hosts": list(self.provider.key_hosts),
+                "key_hosts": list(self._session_provider().key_hosts),
                 "close_code": self.close_code,
                 "failures": dict(self._failures),
                 "malformed": dict(self._malformed),
                 "wire": self._wire_report(),
+                # voice_service: its ``ready``'s facts, bounded (None or empty elsewhere)
+                "service_version": service.get("version"),
+                "service_voice": service.get("voice"),
+                "service_features": list(service.get("features", ())),
+                "service_llm_local": service.get("llm_local"),
                 **{k: self._counts[k] for k in _COUNTERS},
             }
 
@@ -371,16 +405,28 @@ class RealtimeClient:
             while len(self._sent_types) > SENT_TYPES_KEPT:
                 self._sent_types.popitem(last=False)
 
-    def _tap(self, frame: dict[str, Any]) -> None:
+    def _tap(self, frame: dict[str, Any] | bytes) -> None:
         """Record a frame that left (after the codec) in the prompts ring, unless the connect
         host is local (real names, not a cloud request). The payload only: never the URL, a
-        header or the key; the ring summarizes audio. A ring error never fails a send. Fails
-        closed: no known target counts as local."""
+        header or the key; the ring summarizes audio. A binary frame (the voice service's
+        audio) never goes in, nor the conversation id (a ``session`` of ``hello``). A ring
+        error never fails a send. Fails closed: no known target counts as local."""
         prompts, target = self._prompts, self._target
         if prompts is None or not prompts.enabled or target is None or ws_target_local(target):
             return
+        if not isinstance(frame, dict):
+            return
+        if self.route.protocol == VOICE_SERVICE and "session" in frame:
+            frame = {k: v for k, v in frame.items() if k != "session"}
         with contextlib.suppress(Exception):
             prompts.frame(self.route.name, self.route.protocol, frame)
+
+    def _session_provider(self) -> SessionProvider:
+        """The provider that allocates this route's sessions: a ``voice_service`` route always
+        uses :class:`DirectSession` (its key goes to its own origin only)."""
+        if self.route.protocol == VOICE_SERVICE:
+            return _DIRECT
+        return self.provider
 
     def _connect_timeout_s(self) -> float:
         """The connect budget of this route: its own ``connect_timeout_s`` when set, else the
@@ -412,8 +458,12 @@ class RealtimeClient:
     def _new_wire(self) -> Wire:
         """The codec of one session: a new ``GeminiWire`` (the route's model, the message cap,
         its voice, a process-wide session number, the BCP-47 codes of the transcription
-        language while ``transcription_language_hint`` is on) for a ``gemini_live`` route, else
-        the identity ``OpenAIWire``, which is stateless (a new one changes nothing)."""
+        language while ``transcription_language_hint`` is on) for a ``gemini_live`` route, a
+        new ``VoiceServiceWire`` (the message cap, the client's conversation id) for a
+        ``voice_service`` route, else the identity ``OpenAIWire``, which is stateless (a new
+        one changes nothing)."""
+        if self.route.protocol == VOICE_SERVICE:
+            return VoiceServiceWire(self.settings.max_message_bytes, self._conversation)
         if self.route.protocol == GEMINI_LIVE:
             s = self.settings
             voice = realtime_voice(self.route, s) or None
@@ -497,7 +547,11 @@ class RealtimeClient:
     ) -> bool:
         await self._close(None)
         self._swap_wire()
+        if self.route.protocol == VOICE_SERVICE:
+            # the service has one hello per socket and no setup to fall back to or reopen with
+            fallback = reopen = None
         with self._lock:
+            self._service = None
             self.close_code = None
             self.state, self.reason, self._target = "connecting", None, None
             self._refused_host = None
@@ -582,14 +636,16 @@ class RealtimeClient:
         request = AllocationRequest(
             self.route,
             key.removeprefix(BEARER) or None,
-            self._platform_id() is True,  # the opt-in now, not when the client was built
+            # the opt-in now, not when the client was built; never to the voice service
+            self.route.protocol != VOICE_SERVICE and self._platform_id() is True,
             max(0.0, deadline - loop.time()),
             self._http_client_factory,
             self._note_platform_id,
             self.settings.max_message_bytes,
         )
-        allocation = await self.provider.allocate(request)
-        target = connect_target(self.route, allocation, tuple(self.provider.key_hosts))
+        provider = self._session_provider()
+        allocation = await provider.allocate(request)
+        target = connect_target(self.route, allocation, tuple(provider.key_hosts))
         with self._lock:
             self._target = target
         if self._local_only() and not target.local:
@@ -618,7 +674,7 @@ class RealtimeClient:
         for event in local:
             self._handle(event, local=True)
         for frame in frames:
-            await ws.send(protocol.encode(frame))
+            await ws.send(_frame_data(frame))
             self._count("sent")
             self._tap(frame)
 
@@ -652,6 +708,12 @@ class RealtimeClient:
                     with self._lock:
                         self._update_fallback = "resent"
                     continue
+                if (
+                    self.route.protocol == VOICE_SERVICE
+                    and isinstance(event, protocol.SessionEvent)
+                    and event.type == protocol.SESSION_UPDATED
+                ):
+                    self._service_ready(event)
                 self._deliver(event)
                 updated = updated or event.type == protocol.SESSION_UPDATED
                 if isinstance(event, protocol.ServerError):
@@ -664,6 +726,30 @@ class RealtimeClient:
                     raise _SessionRefused("server_error")
             if updated:
                 return
+
+    def _service_ready(self, event: protocol.SessionEvent) -> None:
+        """The voice service's ``ready``, checked before the owner hears of it and before any
+        audio: its facts go in the snapshot (bounded); a service without every feature of
+        ``VOICE_SERVICE_FEATURES`` is refused (``service_too_old``), and while ``local_only()``
+        one whose language models are not local (``llm_local`` not true) is refused
+        (``pseudonyms``): the socket is then closed with only ``hello`` sent. A service whose
+        ``llm_local`` is not true counts as not local from here on, whatever its host."""
+        with self._lock:
+            self._service = _service_facts(event)
+        missing = [f for f in VOICE_SERVICE_FEATURES if f not in event.features]
+        if missing:
+            log.warning(
+                "realtime route %s: the voice service lacks %s",
+                self.route.name,
+                ", ".join(missing),
+            )
+            raise _SessionRefused("service_too_old")
+        if self._local_only() and not event.llm_local:
+            raise _SessionRefused("pseudonyms")
+        if not event.llm_local:
+            with self._lock:
+                if self._target is not None:
+                    self._target = dataclasses.replace(self._target, local=False)
 
     def _parse(self, frame: str | bytes) -> list[protocol.ServerEvent]:
         """One server frame through the session's codec, its events counted (``received`` per
@@ -796,7 +882,7 @@ class RealtimeClient:
             try:
                 for frame in frames:
                     await asyncio.wait_for(
-                        ws.send(protocol.encode(frame)), self.settings.send_timeout_s
+                        ws.send(_frame_data(frame)), self.settings.send_timeout_s
                     )
                     self._tap(frame)
             except TimeoutError:
@@ -826,7 +912,10 @@ class RealtimeClient:
                     await self._drop_socket()
                 return False
         self._count("sent", len(frames))
-        sent_audio = audio_bytes(event)
+        if self.route.protocol == VOICE_SERVICE:  # the PCM that left, as binary messages
+            sent_audio = sum(len(f) for f in frames if isinstance(f, bytes))
+        else:
+            sent_audio = audio_bytes(event)
         if sent_audio:
             self._count("audio_bytes_sent", sent_audio)
         return True
@@ -882,10 +971,35 @@ def audio_bytes(event: dict[str, Any]) -> int:
     return len(text) // BASE64_CHARS * BASE64_BYTES - padding
 
 
+def _frame_data(frame: dict[str, Any] | bytes) -> str | bytes:
+    """What goes on the socket for one codec frame: bytes as a binary message, a dict as the
+    text of its JSON."""
+    return frame if isinstance(frame, bytes) else protocol.encode(frame)
+
+
 def _wire_counts(wire: Wire) -> dict[str, int] | None:
-    """What a session's codec ignored, dropped or emulated (``GeminiWire.counts``, a fixed set
-    of keys, so the copy is safe off the loop), or None for the plain subset."""
-    return dict(wire.counts) if isinstance(wire, GeminiWire) else None
+    """What a session's codec ignored, dropped or emulated (``GeminiWire.counts`` or
+    ``VoiceServiceWire.counts``, a fixed set of keys, so the copy is safe off the loop), or
+    None for the plain subset."""
+    return dict(wire.counts) if isinstance(wire, GeminiWire | VoiceServiceWire) else None
+
+
+def _service_text(value: str | None) -> str | None:
+    """A text of the voice service's ``ready``, cut for the snapshot."""
+    return value[:SERVICE_TEXT_MAX_CHARS] if isinstance(value, str) else None
+
+
+def _service_facts(event: protocol.SessionEvent) -> dict[str, Any]:
+    """The voice service's facts from its ``ready`` as the snapshot holds them: its version
+    and voice, its features (at most ``SERVICE_FEATURES_MAX``) and ``llm_local``, each text cut
+    to ``SERVICE_TEXT_MAX_CHARS``."""
+    features = [f[:SERVICE_TEXT_MAX_CHARS] for f in event.features[:SERVICE_FEATURES_MAX]]
+    return {
+        "version": _service_text(event.version),
+        "voice": _service_text(event.voice),
+        "features": features,
+        "llm_local": event.llm_local,
+    }
 
 
 def ws_target_local(target: ConnectTarget | None) -> bool:

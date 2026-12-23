@@ -161,6 +161,8 @@ ROUTE_REASONS = (
     # the client's close and connect reasons (roboemot.realtime.client)
     "closed_by_server", "connect_failed", "connect_timeout", "connection_lost",
     "key_unavailable", "oversize", "receive_failed", "send_failed", "send_stuck", "stall",
+    # a voice service whose ready lacks a feature the client needs (pseudonyms: above)
+    "service_too_old",
     # a response run's own (roboemot.realtime.turn)
     "no_session",
 )  # fmt: skip
