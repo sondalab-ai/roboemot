@@ -10,8 +10,16 @@ Out (``encode``):
 - the first ``session.update`` is ``hello``: the input and play rates (16000 and 24000 when
   the update asks for the native rate), the input transcription's language as the service's
   language name (``it`` is ``Italian``; one the service does not speak is left out), the
-  conversation id (``session``), the ``character`` when given, and ``not_for_me`` true. The
-  instructions never go (the character takes their place). A later update sends nothing;
+  conversation id (``session``), the ``character`` when given, the update's function tools
+  as nested ``{"type": "function", "function": {name, description, parameters}}`` under
+  ``tools``, the constructor's skill packs under ``skills`` (an empty list is left out), and
+  ``not_for_me`` true. Each tool or skill that breaks a rule of the service's
+  ``Registration`` is left out and counted: more than 32 of either, a bad name, a name used
+  twice across tools and skills, a skill description outside 1 to 200 characters, a tool
+  description over 1000, a chat template marker, or no room left in the size (the skill
+  content lengths plus the length of the JSON of the nested tools, at most 16000). Tools are
+  taken first, then skills, in order; a later smaller entry can still go. The instructions
+  never go (the character takes their place). A later update sends nothing;
 - ``session.situation`` is ``situation`` (cut to 4000 characters), only when its text changed;
 - before the service's ``ready`` only ``hello`` goes: microphone audio is dropped (never
   counted as sent), and the latest situation and the texts asked for are kept and go right
@@ -22,11 +30,27 @@ Out (``encode``):
   as one ``text`` (joined by a newline, without ``language``: the ``hello`` fixed it). A
   ``response.create`` with no kept text, with texts over 2000 characters, or on a session
   whose ``hello`` named no language is refused here with a server ``error`` naming its
-  ``event_id``. The text then waits for its ``start`` (kind ``text``);
-- ``response.cancel`` sends ``stop`` when it names the open response (or none), or names none
-  while a text waits: the open response ends here at once (``cancelled``) and what the
-  service still says of it is dropped until its ``cut`` or ``end``; every text that waits
-  (``stop`` drops them on the service too) ends here as a ``response.created`` and a
+  ``event_id``. The text then waits for its ``start`` (kind ``text``). A ``response.create``
+  with kept text drops a continuation (see ``tool_call``): what the service still says of
+  that reply is dropped until its ``end`` or ``cut``;
+- ``conversation.item.create`` with ``function_call_output`` sends ``tool_result`` at once
+  (``call_id``, the output as ``content`` cut to 16000 characters); one for an unknown,
+  answered, cancelled or stopped call sends nothing (counted);
+- ``response.create`` with no kept text while a continuation exists sends nothing: it gives
+  ``response.created`` and what the continuation holds, up to and with its first
+  ``response.done``. When nothing has been held yet the response stays open and what the
+  service says next goes to it directly; what is held after that ``response.done`` (after
+  another call) waits for the next ``response.create``. When the continuation was cut, or a
+  ``response.cancel`` dropped it before the route asked, one ``response.create`` gives
+  ``response.created`` and a cancelled ``response.done``, with no error (a dropped reply
+  that then ends with ``end``, not ``cut``, leaves nothing to answer). A new ``start`` drops
+  it with nothing to answer;
+- ``response.cancel`` sends ``stop`` when it names the open response (or none), names none
+  or the response its call ended while a continuation waits, or names none while a text
+  waits: the open response ends here at once (``cancelled``) and what the service still says
+  of it is dropped until its ``cut`` or ``end``; a continuation is dropped with its calls
+  (the old reply's later messages are dropped until its ``end`` or ``cut``); every text that
+  waits (``stop`` drops them on the service too) ends here as a ``response.created`` and a
   cancelled ``response.done``. A cancel naming another response sends nothing;
 - item deletes (which drop a kept text) and truncates are local acks marked ``emulated``.
 
@@ -45,19 +69,28 @@ In (``decode``):
 - ``start`` kind ``text`` is the ``response.created`` of the oldest waiting text; with none
   waiting (or kind ``say``, not asked for by this codec) it and its sound are dropped until
   its ``end`` or ``cut``. A new start while a response is open first ends that one
-  cancelled;
+  cancelled. Any new start drops a continuation and what it held (no held sound of the old
+  reply reaches the route);
 - binary messages are the open response's audio deltas (a filler's sound too); ``passage``
   is a reply transcript delta with its ``emotion`` (passages joined by one space);
   ``filler`` gives no event; ``end`` and ``cut`` end the response, completed or cancelled;
+- ``tool_call`` for the open response ends its output (final transcript, audio done), then
+  gives one ``FunctionCall`` (the arguments as JSON text, its own item id) and
+  ``response.done`` completed. The service keeps its reply open across the call, so what it
+  says next (sound, passages, ``end``, a null-status ``error``, another ``tool_call``) is the
+  continuation: held in order until the route's next ``response.create``. A ``cut`` of the
+  continuation drops what it held. A ``tool_call`` for a dropped reply or with no open
+  response gives nothing (counted); ``tool_cancel`` gives nothing and the call is forgotten;
 - ``error`` with a numeric status is a server error with the status as its code, never its
   ``detail``; it names the newest waiting text's ``response.create`` for 422 and 503 (the
   service refused the text just sent) and the oldest for other statuses, and that text no
-  longer waits. One with a null status fails the open response;
-- ``tool_call``, ``tool_cancel``, ``looking_up``, ``forgotten``, unknown messages and other
-  ignored or dropped frames are counted in ``counts`` (a fixed set of names).
+  longer waits. A 404 (a tool result nobody waits for) gives nothing (counted) and leaves
+  the waiting texts. One with a null status fails the open response;
+- ``looking_up``, ``forgotten``, unknown messages and other ignored or dropped frames are
+  counted in ``counts`` (a fixed set of names).
 
 Events keep text and audio out of ``repr`` (``protocol``); so does the codec, also the
-character and the conversation id (SPEC 12).
+character, the skills and the conversation id (SPEC 12).
 """
 
 from __future__ import annotations
@@ -65,6 +98,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import count
@@ -72,11 +106,25 @@ from typing import Any
 
 from roboemot.realtime import protocol
 
-INPUT_RATE_HZ = 16000  # the service's default ``rate`` (SPEC 3)
-PLAY_RATE_HZ = 24000  # the service's default ``play_rate`` (SPEC 3)
-SITUATION_MAX_CHARS = 4000  # SPEC 3, ``situation``
-TEXT_MAX_CHARS = 2000  # SPEC 3, ``text``
-# the language names the service takes (SPEC 4, ``language``), by ISO 639-1 code
+INPUT_RATE_HZ = 16000  # the service's default ``rate`` (integration/SPEC.md section 3)
+PLAY_RATE_HZ = 24000  # the service's default ``play_rate`` (integration/SPEC.md section 3)
+SITUATION_MAX_CHARS = 4000  # integration/SPEC.md section 3, ``situation``
+TEXT_MAX_CHARS = 2000  # integration/SPEC.md section 3, ``text``
+TOOL_RESULT_MAX_CHARS = 16000  # the ``content`` of a ``tool_result`` (cut here)
+# the service's ``Registration`` rules for the skills and tools of ``hello``
+# (integration/SPEC.md section 11; voice_service/context.py)
+MAX_ENTRIES = 32  # skills, and tools, each
+ENTRY_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+SKILL_DESCRIPTION_MAX_CHARS = 200
+TOOL_DESCRIPTION_MAX_CHARS = 1000
+REGISTRATION_MAX_SIZE = 16000  # skill content lengths plus the JSON of the nested tools
+# markers that end a turn in common chat templates (the service refuses them)
+MARKERS = re.compile(
+    r"<\|[a-z_]+\|?>|<[a-z_]+\|>|<(?:start|end)_of_turn>|\[/?INST\]|<</?SYS>>", re.I
+)
+NOT_FOUND = 404  # a tool result nobody waits for (or an expired context): no event
+# the language names the service takes (integration/SPEC.md section 4, ``language``), by ISO
+# 639-1 code
 LANGUAGE_NAMES = {
     "nl": "Dutch",
     "en": "English",
@@ -88,7 +136,8 @@ LANGUAGE_NAMES = {
     "ru": "Russian",
     "es": "Spanish",
 }
-# statuses of a refused ``text`` that was just sent (an invalid one, too many waiting: SPEC 3)
+# statuses of a refused ``text`` that was just sent (an invalid one, too many waiting:
+# integration/SPEC.md section 3)
 REFUSED_TEXT_STATUSES = (422, 503)
 NOT_FOR_ME = "voice_service.not_for_me"  # the ``Unknown`` event of a turn not for the robot
 # codes of the errors the codec answers itself to a ``response.create``
@@ -98,6 +147,7 @@ NO_LANGUAGE = "no_language"
 RESPONSE_PREFIX = "vresp_"
 OUTPUT_ITEM_PREFIX = "vout_"
 INPUT_ITEM_PREFIX = "vitem_"
+CALL_ITEM_PREFIX = "vcall_"
 MALFORMED = "malformed"
 COUNTERS = (
     "audio_before_ready",
@@ -117,16 +167,18 @@ COUNTERS = (
     "passages_without_response",
     "ends_without_response",
     "fillers",
+    "tools_left_out",
+    "skills_left_out",
     "tool_calls",
     "tool_cancels",
+    "results_dropped",
+    "not_found_errors",
     "looking_up",
     "forgotten",
     "unknown_messages",
 )
 # messages counted and ignored, by type: the counter each one moves
 IGNORED = {
-    "tool_call": "tool_calls",
-    "tool_cancel": "tool_cancels",
     "looking_up": "looking_up",
     "forgotten": "forgotten",
 }
@@ -150,21 +202,37 @@ class _Response:
     passages: list[str] = field(default_factory=list, repr=False)
 
 
+@dataclass
+class _Continuation:
+    """What the service says of its reply after a ``tool_call`` ended the route's response:
+    held (in order) until the route asks with ``response.create``. ``after`` is the id of the
+    response the call ended; ``live`` while the service's reply goes on. Held items:
+    ``("sound", pcm)``, ``("passage", text, emotion)``, ``("end", status)`` and
+    ``("call", call_id, name, arguments)``."""
+
+    after: str = field(repr=False)
+    held: list[tuple[Any, ...]] = field(default_factory=list, repr=False)
+    live: bool = True
+
+
 class VoiceServiceWire:
     """See the module docstring. ``max_bytes`` caps a frame as the client caps the socket;
-    ``session`` is the conversation id ``hello`` carries and ``character`` the robot's
-    ``{"persona", "body", "safety"}`` (each left out when None). ``counts`` holds what was
-    ignored or dropped."""
+    ``session`` is the conversation id ``hello`` carries, ``character`` the robot's
+    ``{"persona", "body", "safety"}`` (each left out when None) and ``skills`` the skill packs
+    (``{"name", "description", "content"}`` each) that ``hello`` carries. ``counts`` holds
+    what was ignored or dropped."""
 
     def __init__(
         self,
         max_bytes: int,
         session: str | None = None,
         character: dict[str, Any] | None = None,
+        skills: list[dict[str, Any]] | None = None,
     ) -> None:
         self.max_bytes = max_bytes
         self._session = session
         self._character = dict(character) if character is not None else None
+        self._skills = list(skills) if skills else []
         self.counts: Counter[str] = Counter({name: 0 for name in COUNTERS})
         self._ids = f"{next(_WIRES)}_"
         self._responses = count(1)
@@ -183,11 +251,16 @@ class VoiceServiceWire:
         self._heard: tuple[str, tuple[str, ...]] | None = None  # (text, emotions)
         self._open: _Response | None = None
         self._dropping = False
+        self._calls: set[str] = set()  # call ids the service waits a result for
+        self._cont: _Continuation | None = None
+        self._cont_cancelled = False  # the next empty ``response.create`` ends cancelled
+        self._stopped = False  # a cancel dropped a live continuation: waiting for its end
 
     def __repr__(self) -> str:
         return (
             f"VoiceServiceWire(ready={self._ready}, open={self._open is not None}, "
-            f"dropping={self._dropping}, waiting={len(self._waiting)})"
+            f"dropping={self._dropping}, waiting={len(self._waiting)}, "
+            f"continuation={self._cont is not None})"
         )
 
     # ----------------------------------------------------------------- encode
@@ -242,8 +315,47 @@ class VoiceServiceWire:
             hello["session"] = self._session
         if self._character is not None:
             hello["character"] = dict(self._character)
+        tools, skills = self._registration(_dict(event.get("session")).get("tools"))
+        if tools:
+            hello["tools"] = tools
+        if skills:
+            hello["skills"] = skills
         hello["not_for_me"] = True
         return [hello], []
+
+    def _registration(self, raw_tools: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The update's function tools (nested, as Chat Completions tools) and the skills that
+        keep the service's ``Registration`` rules. Each entry that breaks one is left out and
+        counted: tools are taken first, then skills, in order; an entry over the size left
+        goes out and a later smaller one can still go."""
+        tools: list[dict[str, Any]] = []
+        skills: list[dict[str, Any]] = []
+        names: set[str] = set()
+        for raw in raw_tools if isinstance(raw_tools, list) else []:
+            tool = _nested_tool(raw)
+            if (
+                tool is None
+                or len(tools) >= MAX_ENTRIES
+                or tool["function"]["name"] in names
+                or _size([*tools, tool], skills) > REGISTRATION_MAX_SIZE
+            ):
+                self.counts["tools_left_out"] += 1
+                continue
+            tools.append(tool)
+            names.add(tool["function"]["name"])
+        for raw in self._skills:
+            entry = _skill(raw)
+            if (
+                entry is None
+                or len(skills) >= MAX_ENTRIES
+                or entry["name"] in names
+                or _size(tools, [*skills, entry]) > REGISTRATION_MAX_SIZE
+            ):
+                self.counts["skills_left_out"] += 1
+                continue
+            skills.append(entry)
+            names.add(entry["name"])
+        return tools, skills
 
     def _situation(self, event: dict[str, Any]) -> tuple[list, list]:
         """``situation`` when its text changed; before ``ready`` the latest is kept."""
@@ -281,9 +393,11 @@ class VoiceServiceWire:
         return [], []
 
     def _item_create(self, event: dict[str, Any]) -> tuple[list, list]:
-        """A user text is kept for the next ``response.create``; other items are not taken
-        (counted)."""
+        """A user text is kept for the next ``response.create``; a tool's output is its
+        ``tool_result`` at once; other items are not taken (counted)."""
         item = _dict(event.get("item"))
+        if item.get("type") == "function_call_output":
+            return self._tool_result(item)
         content = item.get("content")
         texts = [
             part["text"]
@@ -299,6 +413,21 @@ class VoiceServiceWire:
         self._texts.append((item_id if isinstance(item_id, str) else None, "".join(texts)))
         return [], []
 
+    def _tool_result(self, item: dict[str, Any]) -> tuple[list, list]:
+        """``tool_result`` (content cut to its limit) for a call the service waits on; one for
+        an unknown, answered, cancelled or stopped call sends nothing (counted)."""
+        call_id, output = item.get("call_id"), item.get("output")
+        if (
+            not isinstance(call_id, str)
+            or call_id not in self._calls
+            or not isinstance(output, str)
+        ):
+            self.counts["results_dropped"] += 1
+            return [], []
+        self._calls.discard(call_id)
+        content = output[:TOOL_RESULT_MAX_CHARS]
+        return [{"type": "tool_result", "call_id": call_id, "content": content}], []
+
     def _item_delete(self, event: dict[str, Any]) -> tuple[list, list]:
         """Acked here; a kept text of that item never goes."""
         item = event.get("item_id")
@@ -312,14 +441,26 @@ class VoiceServiceWire:
         return [], [protocol.ItemTruncated(protocol.ITEM_TRUNCATED, item, emulated=True)]
 
     def _response_create(self, event: dict[str, Any]) -> tuple[list, list]:
-        """The kept texts as one ``text``, or a local refusal naming the event; its
-        ``response.created`` comes with the service's ``start``."""
+        """The kept texts as one ``text`` (its ``response.created`` comes with the service's
+        ``start``; a continuation is dropped), or with no text the continuation of a reply a
+        tool call ended, or a local refusal naming the event."""
         event_id = event.get("event_id")
         event_id = event_id if isinstance(event_id, str) else None
         if "response" in event:
             self.counts["response_options_dropped"] += 1
         text = "\n".join(t for _, t in self._texts)
         code = None
+        if text:
+            self._drop_continuation(stop=False)
+        elif self._cont is not None:
+            return [], self._release()
+        elif self._cont_cancelled or self._stopped:
+            self._cont_cancelled = self._stopped = False
+            dropped = self._new_response()
+            return [], [
+                protocol.ResponseCreated(protocol.RESPONSE_CREATED, dropped.id),
+                protocol.ResponseDone(protocol.RESPONSE_DONE, dropped.id, "cancelled"),
+            ]
         if not text:
             code = NO_TEXT
         elif len(text) > TEXT_MAX_CHARS:
@@ -337,13 +478,19 @@ class VoiceServiceWire:
         return [{"type": "text", "text": text}], []
 
     def _response_cancel(self, event: dict[str, Any]) -> tuple[list, list]:
-        """``stop`` for the open response (named or not) or, naming none, for the texts that
-        wait; both end here at once (see the module docstring)."""
+        """``stop`` for the open response (named or not), for a continuation (naming none or
+        the response its call ended) or, naming none, for the texts that wait; all end here
+        at once (see the module docstring)."""
         rid = event.get("response_id")
         resp = self._open
+        cont = self._cont
+        local: list[protocol.ServerEvent]
         if resp is not None and (not rid or rid == resp.id):
-            local: list[protocol.ServerEvent] = [self._done(resp, "cancelled")]
+            local = [self._done(resp, "cancelled")]
             self._dropping = True
+        elif cont is not None and (not rid or rid == cont.after):
+            local = []
+            self._drop_continuation(stop=True)
         elif not rid and self._waiting:
             local = []
         else:
@@ -357,7 +504,55 @@ class VoiceServiceWire:
             ]
         self._waiting.clear()
         self._unsent.clear()
+        self._calls.clear()  # ``stop`` drops the calls the service waits on
         return ([{"type": "stop"}] if self._ready else []), local
+
+    def _drop_continuation(self, stop: bool) -> None:
+        """The continuation is dropped with its held calls; while the service's reply goes on,
+        what it still says is dropped until its ``end`` or ``cut``. Dropped by a ``stop``
+        (``stop``), the next empty ``response.create`` ends cancelled: at once when the reply
+        already ended, else when its ``cut`` comes (or when the route asks before)."""
+        cont = self._cont
+        if cont is None:
+            return
+        self._cont = None
+        self._calls.difference_update(item[1] for item in cont.held if item[0] == "call")
+        if cont.live:
+            self._dropping = True
+            self._stopped = stop
+        elif stop:
+            self._cont_cancelled = True
+
+    def _release(self) -> list[protocol.ServerEvent]:
+        """The continuation as a new response: ``response.created`` and what is held, up to
+        and with its first ``response.done``; what is held after a call there stays for the
+        next ``response.create``. Before that ``response.done`` arrives the response stays
+        open and the service's output goes to it directly."""
+        cont = self._cont
+        assert cont is not None
+        self._cont = None
+        out = self._open_response()
+        for i, item in enumerate(cont.held):
+            out += self._emit(item)
+            if self._open is None:  # its response.done
+                if self._cont is not None:  # a held call: what follows is the next one
+                    self._cont.held = cont.held[i + 1 :]
+                    self._cont.live = cont.live
+                return out
+        return out
+
+    def _emit(self, item: tuple[Any, ...]) -> list[protocol.ServerEvent]:
+        """One held item as events of the open response."""
+        resp = self._open
+        assert resp is not None
+        kind = item[0]
+        if kind == "sound":
+            return [protocol.AudioDelta(protocol.AUDIO_DELTA, resp.id, resp.item, item[1])]
+        if kind == "passage":
+            return [self._delta(resp, item[1], item[2])]
+        if kind == "end":
+            return self._finish(resp, item[1])
+        return self._call(resp, item[1], item[2], item[3])
 
     def _take_pending(self) -> list[dict[str, Any] | bytes]:
         """What waited for ``ready``: the latest situation, then the texts asked for."""
@@ -426,6 +621,19 @@ class VoiceServiceWire:
             return self._end("completed" if kind == "end" else "cancelled")
         if kind == "error":
             return self._error(data.get("status"))
+        if kind == "tool_call":
+            call_id, name = _text(data, "call_id"), _text(data, "name")
+            if not call_id or not name:
+                raise _FrameError("field")
+            args = data.get("arguments", {})
+            arguments = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+            return self._tool_call(call_id, name, arguments)
+        if kind == "tool_cancel":
+            call_id = data.get("call_id")
+            if isinstance(call_id, str):
+                self._calls.discard(call_id)  # a late result is dropped
+            self.counts["tool_cancels"] += 1
+            return []
         if kind in IGNORED:
             self.counts[IGNORED[kind]] += 1
             return []
@@ -450,10 +658,11 @@ class VoiceServiceWire:
 
     def _start(self, data: dict[str, Any]) -> list[protocol.ServerEvent]:
         """A spoken turn's input events and its response; a text's response; anything else
-        dropped with its sound."""
+        dropped with its sound. A continuation, and what it held, is dropped."""
         kind = data.get("kind")
         given = data.get("input")
         given = given if isinstance(given, dict) else {}
+        self._drop_continuation(stop=False)
         if kind is None:
             heard = self._heard
             if heard is None:
@@ -481,7 +690,7 @@ class VoiceServiceWire:
 
     def _close_open(self) -> list[protocol.ServerEvent]:
         """A response still open when the next starts ends cancelled."""
-        self._dropping = False
+        self._dropping = self._stopped = False
         resp = self._open
         return [] if resp is None else self._finish(resp, "cancelled")
 
@@ -494,22 +703,65 @@ class VoiceServiceWire:
             return [protocol.Malformed(MALFORMED, "oversize")]
         if len(pcm) % protocol.PCM_SAMPLE_BYTES:
             return [protocol.Malformed(MALFORMED, "odd_pcm")]
+        if self._hold(("sound", pcm)):
+            return []
         resp = self._target("sound_without_response")
         if resp is None:
             return []
         return [protocol.AudioDelta(protocol.AUDIO_DELTA, resp.id, resp.item, pcm)]
 
     def _passage(self, text: str, emotion: str | None) -> list[protocol.ServerEvent]:
+        if self._hold(("passage", text, emotion)):
+            return []
         resp = self._target("passages_without_response")
         if resp is None:
             return []
+        return [self._delta(resp, text, emotion)]
+
+    def _delta(self, resp: _Response, text: str, emotion: str | None) -> protocol.ReplyTranscript:
         delta = f" {text}" if resp.passages else text
         resp.passages.append(text)
-        return [
-            protocol.ReplyTranscript(
-                protocol.REPLY_TRANSCRIPT_DELTA, resp.id, resp.item, delta, False, emotion
-            )
-        ]
+        return protocol.ReplyTranscript(
+            protocol.REPLY_TRANSCRIPT_DELTA, resp.id, resp.item, delta, False, emotion
+        )
+
+    def _hold(self, item: tuple[Any, ...]) -> bool:
+        """Keep the item in a live continuation (True), in order, for the route's ask."""
+        cont = self._cont
+        if cont is None or not cont.live or self._dropping:
+            return False
+        cont.held.append(item)
+        return True
+
+    def _tool_call(self, call_id: str, name: str, arguments: str) -> list[protocol.ServerEvent]:
+        """The open response's end with the call; one of a live continuation is held; one for
+        a dropped reply or with no open response gives nothing (counted)."""
+        if self._dropping:
+            self.counts["tool_calls"] += 1
+            return []
+        if self._hold(("call", call_id, name, arguments)):
+            self._calls.add(call_id)
+            return []
+        resp = self._open
+        if resp is None:
+            self.counts["tool_calls"] += 1
+            return []
+        self._calls.add(call_id)
+        return self._call(resp, call_id, name, arguments)
+
+    def _call(
+        self, resp: _Response, call_id: str, name: str, arguments: str
+    ) -> list[protocol.ServerEvent]:
+        """The end of the response's output, the call (its own item), and ``response.done``
+        completed; what the service says next is the continuation."""
+        item = f"{CALL_ITEM_PREFIX}{self._ids}{next(self._items)}"
+        call = protocol.FunctionCall(
+            protocol.FUNCTION_CALL_DONE, resp.id, call_id, name, arguments, item
+        )
+        out = self._finish(resp, "completed")
+        out.insert(2, call)
+        self._cont = _Continuation(resp.id)
+        return out
 
     def _target(self, counter: str) -> _Response | None:
         """The response service output belongs to; None drops it (counted)."""
@@ -521,10 +773,24 @@ class VoiceServiceWire:
         return self._open
 
     def _end(self, status: str) -> list[protocol.ServerEvent]:
-        """``end`` or ``cut``: the open response ends; one dropped stops being dropped."""
+        """``end`` or ``cut``: the open response ends; one dropped stops being dropped. A
+        live continuation holds an ``end``; a ``cut`` drops it and what it held, and the next
+        empty ``response.create`` ends cancelled (also for one a cancel dropped)."""
         if self._dropping:
-            self._dropping = False
+            if self._stopped and status == "cancelled":
+                self._cont_cancelled = True
+            self._dropping = self._stopped = False
             self.counts["dropped_after_cancel"] += 1
+            return []
+        cont = self._cont
+        if cont is not None and cont.live:
+            if status == "cancelled":
+                self._drop_continuation(stop=False)
+                self._dropping = False
+                self._cont_cancelled = True
+            else:
+                cont.held.append(("end", status))
+                cont.live = False
             return []
         resp = self._open
         if resp is None:
@@ -534,14 +800,23 @@ class VoiceServiceWire:
 
     def _error(self, status: Any) -> list[protocol.ServerEvent]:
         """A numeric status is the code, about the waiting text it refused (module
-        docstring); a null one fails the open response."""
+        docstring); a null one fails the open response (held in a live continuation). A 404
+        (a tool result nobody waits for) gives nothing (counted)."""
         if status is None:
+            cont = self._cont
+            if cont is not None and cont.live:
+                cont.held.append(("end", "failed"))
+                cont.live = False
+                return []
             resp = self._open
             if resp is not None:
                 return self._finish(resp, "failed")
             return [protocol.ServerError(protocol.ERROR, None, None)]
         if isinstance(status, bool) or not isinstance(status, int):
             raise _FrameError("field")
+        if status == NOT_FOUND:
+            self.counts["not_found_errors"] += 1
+            return []
         about = None
         if self._waiting:
             about = self._waiting.pop(-1 if status in REFUSED_TEXT_STATUSES else 0)
@@ -578,6 +853,59 @@ def language_name(code: Any) -> str | None:
         return None
     base = code.strip().lower().replace("_", "-").split("-", 1)[0]
     return LANGUAGE_NAMES.get(base)
+
+
+def _nested_tool(raw: Any) -> dict[str, Any] | None:
+    """A realtime function tool (``type``, ``name``, ``description``, ``parameters``) as the
+    service's nested ``{"type": "function", "function": {...}}``; None when it breaks a rule
+    of one tool (its name, its description's length, a chat template marker)."""
+    if not isinstance(raw, dict) or raw.get("type") != "function":
+        return None
+    name = raw.get("name")
+    description = raw.get("description", "")
+    parameters = raw.get("parameters", {"type": "object", "properties": {}})
+    if (
+        not isinstance(name, str)
+        or not ENTRY_NAME.match(name)
+        or not isinstance(description, str)
+        or len(description) > TOOL_DESCRIPTION_MAX_CHARS
+        or not isinstance(parameters, dict)
+    ):
+        return None
+    tool: dict[str, Any] = {
+        "type": "function",
+        "function": {"name": name, "description": description, "parameters": parameters},
+    }
+    try:
+        dumped = json.dumps(tool, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return None
+    return None if MARKERS.search(dumped) else tool
+
+
+def _skill(raw: Any) -> dict[str, Any] | None:
+    """A skill pack as the service takes it (whitespace stripped, as the service does); None
+    when it breaks a rule of one skill (its name, its description's length, a marker)."""
+    if not isinstance(raw, dict):
+        return None
+    name, description, content = raw.get("name"), raw.get("description"), raw.get("content", "")
+    if not (isinstance(name, str) and isinstance(description, str) and isinstance(content, str)):
+        return None
+    name, description, content = name.strip(), description.strip(), content.strip()
+    if (
+        not ENTRY_NAME.match(name)
+        or not 1 <= len(description) <= SKILL_DESCRIPTION_MAX_CHARS
+        or MARKERS.search(description)
+        or MARKERS.search(content)
+    ):
+        return None
+    return {"name": name, "description": description, "content": content}
+
+
+def _size(tools: list[dict[str, Any]], skills: list[dict[str, Any]]) -> int:
+    """The service's size of a registration: the skill content lengths plus the length of
+    the JSON of the nested tools."""
+    return sum(len(s["content"]) for s in skills) + len(json.dumps(tools))
 
 
 def _rate(value: Any, default: int) -> int:

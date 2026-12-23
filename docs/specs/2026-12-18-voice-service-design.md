@@ -174,16 +174,17 @@ All of them are optional. A client that sends none of them gets today's behaviou
 
 | The route sends | The codec sends |
 | --- | --- |
-| First `session.update` | `hello`: rates, language, session id, `character`, `not_for_me`, the skill packs as `skills`, the tools as `tools` |
+| First `session.update` | `hello`: rates, language, session id, `character`, `not_for_me`, the skill packs as `skills` (`name`, `description`, `content`), the update's function tools as `tools`, nested as `{type: function, function: {name, description, parameters}}`. An empty list is left out. Each tool or skill that breaks a rule of the service's `Registration` is left out and counted: more than 32 of either, a bad name, a name used twice across tools and skills, a skill description outside 1 to 200 characters, a tool description over 1000, or a chat template marker. The size is the sum of the skill content lengths plus the length of the JSON of the nested tools, at most 16,000: tools are taken first, then skills in order, and an entry that does not fit is left out while a later smaller one can still go |
 | Later `session.update` | Nothing |
 | `session.situation` (a new client event) | `situation`, cut to 4000 characters, only when its text changed. Before `ready` the latest is kept and goes right before the first message after `ready` |
 | `input_audio_buffer.append` | The PCM as one binary message. Before `ready` it is dropped |
 | `input_audio_buffer.commit` | Nothing: the service ends the turns |
 | `conversation.item.create` with `input_text` | `text` at the next `response.create` |
-| `conversation.item.create` with `function_call_output` | `tool_result` |
-| `response.create` | The kept text items as one `text`, joined by a newline, without `language` (`hello` fixed it). With no kept text, more than 2000 characters, or no language in `hello`, a local server error that names the request's `event_id`. Its `response.created` comes with the service's `start` of kind `text` |
+| `conversation.item.create` with `function_call_output` | `tool_result` at once, with `call_id` and the output as `content`, cut to 16,000 characters. A result for an unknown, answered, cancelled or stopped call sends nothing and is counted |
+| `response.create` | The kept text items as one `text`, joined by a newline, without `language` (`hello` fixed it). With no kept text, more than 2000 characters, or no language in `hello`, a local server error that names the request's `event_id`. Its `response.created` comes with the service's `start` of kind `text`. A continuation (see `tool_call`) is dropped, and what the service still says of its reply is dropped until its `end` or `cut` |
+| `response.create` with no kept text after a `tool_call` | Nothing to the service. Locally `response.created` and what the continuation holds, up to and with its first `response.done`. When nothing is held yet, the response stays open and the service's next messages go to it directly. What is held after that `response.done` (after another call) waits for the next `response.create`. When the continuation was cut, or a `response.cancel` dropped it before the route asked, one `response.create` gives `response.created` and a cancelled `response.done`, with no error. A dropped reply that then ends with `end`, not `cut`, and a continuation that a new `start` dropped leave nothing to answer: `no_text` |
 | `response.create` that records a saved line | `say` with the line |
-| `response.cancel` | `stop`, only when it names the open response or none, or names none while a text waits. The open response ends at once, cancelled, and what the service still sends of it is dropped until its `cut` or `end`. Each waiting text ends locally with `response.created` and a cancelled `response.done`, since `stop` drops them on the service too. A cancel that names another response sends nothing |
+| `response.cancel` | `stop`, only when it names the open response or none, or names none while a text waits. The open response ends at once, cancelled, and what the service still sends of it is dropped until its `cut` or `end`. Each waiting text ends locally with `response.created` and a cancelled `response.done`, since `stop` drops them on the service too. While a continuation waits, a cancel that names no response or the response that the call ended also sends `stop`: the continuation and its calls are dropped, and the old reply's later messages are dropped until its `end` or `cut`. A cancel that names another response sends nothing |
 | `conversation.item.delete` | A local ack marked `emulated` |
 | `conversation.item.truncate` | Nothing; a local ack marked `emulated`. The service counts what was heard itself |
 
@@ -195,18 +196,20 @@ All of them are optional. A client that sends none of them gets today's behaviou
 | `not_for_me` | One event without words for the route. The kept `heard` is dropped, nothing is answered, and an open reply goes on |
 | `start` of a spoken turn | One new input item: `speech_started` without a position, `speech_stopped` at the milliseconds of sound sent, the completed input transcript of the kept `heard` with the person's emotions, then `response.created`. `RealtimeInput.claim` needs the stop before it judges the answer. A response still open ends first, cancelled |
 | `start` of kind `text` | `response.created` for the oldest waiting text. With none waiting, it and its sound are dropped until its `end` or `cut` |
+| Any new `start`, spoken or text | Also drops a continuation: no held sound of the old reply reaches the route |
 | Binary sound | Audio deltas of the open response |
 | `passage` | The reply transcript, and the robot's tone for the face and body table, never a `speech.tone` event |
 | `filler` | Nothing for the event. Its sound plays and is never reply text |
-| `tool_call` | The function call |
-| `tool_cancel` | Nothing. The late result is dropped |
-| `end`, `cut` | `response.done`, completed or cancelled |
-| `error` | A server error with its status as the code, never its `detail`. It names the newest waiting text's `event_id` for 422 and 503 and the oldest for other statuses, none when no text waits. With a null status it fails the open response |
+| `tool_call` | For the open response: the end of its output (final transcript, `response.output_audio.done`), one function call with the arguments as JSON text and its own item id, and `response.done` completed. The route sends the result after `response.done` and asks for a new response, while the service keeps its reply open across the call: what the service sends next is the continuation, held in order for the route's next `response.create`. A continuation can hold another `tool_call`. For a dropped reply or with no open response: nothing, counted |
+| `tool_cancel` | Nothing. The codec forgets the call, so a late result is dropped |
+| `end`, `cut` | `response.done`, completed or cancelled. After a `tool_call` an `end` is held for the continuation, and a `cut` drops what the continuation held |
+| Binary sound, `passage`, null-status `error` after a `tool_call` | Held for the continuation, in order |
+| `error` | A server error with its status as the code, never its `detail`. It names the newest waiting text's `event_id` for 422 and 503 and the oldest for other statuses, none when no text waits. With a null status it fails the open response. With status 404 (a tool result nobody waits for) nothing, counted; the waiting texts stay |
 | `looking_up`, `forgotten`, anything unknown | Counted and ignored |
 
 - **Binary frames are new to the client.** Today the client JSON-encodes every message a codec returns and the codecs read frames as JSON. The `Wire` contract grows to allow bytes in both directions. `OpenAIWire` and `GeminiWire` do not change.
 - The service reports no token count, so the route charges its estimate, as for any server without usage.
-- Until step 7b the codec sends no skill packs, tools, `tool_result`, `say` or `forget`, and counts and ignores `tool_call` and `tool_cancel`.
+- Until step 7c the codec sends no `say` or `forget`.
 
 ### Privacy
 
