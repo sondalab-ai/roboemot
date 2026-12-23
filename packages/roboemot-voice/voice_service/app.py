@@ -8,6 +8,7 @@ import logging
 import mimetypes
 import secrets
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import datetime
@@ -53,10 +54,14 @@ HUM_AFTER, HUM_AGAIN_AFTER = 0.7, 4
 LOOKUP_HUMS = 2     # thinking sounds at most while a helper finds the facts, or 1 after a spoken reaction
 HUM = object()      # where one of them may go
 LIGHT = {"neutral", "calm", "happy", "curious", "interested", "excited", "surprised"}  # moods that bear a "let me see"
-VERSION = "1.17.0"
-FEATURES = ["character", "situation"]  # what /v1/live understands beyond sound, stop and tool_result
+VERSION = "1.18.0"
+FEATURES = ["character", "situation", "say", "text", "forget"]  # what /v1/live understands beyond sound, stop and tool_result
 MAX_SITUATION = 4000
 BAD_SITUATION = f"Send a situation as {{\"type\": \"situation\", \"text\"}}, with at most {MAX_SITUATION} characters."
+# Never with the text itself: what someone types or has said is private.
+BAD_TEXT = f"Send a text as {{\"type\": \"text\", \"text\"}}, with 1 to {MAX_QUESTION_CHARS} characters."
+BAD_SAY = f"Send a say as {{\"type\": \"say\", \"text\"}}, with 1 to {MAX_LINE_CHARS} characters."
+NO_LANGUAGE = "Send a language, or fix one in the hello."
 DASHBOARD = Path(__file__).with_name("dashboard")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 HEARD = {"alias": "X-Heard", "ge": 0, "description": "How many passages of the last reply were heard, if not all."}
@@ -680,7 +685,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                         continue
                     yield step
         finally:
-            if spoken:
+            if spoken and not session.gone:
                 session.turns.append(remember(question, lines, session.note))  # see Session.heard for what was made but not heard
                 session.parts = [reply.markup for reply in spoken]
                 warm(session, profile, menu, character)
@@ -842,7 +847,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 return await socket.close(1008)
             session_id = hello.session or secrets.token_urlsafe(24)
             spoken = language
-            situation = None  # the latest one the robot sent, for the next question only
+            situation = None  # the latest one the robot sent: it goes with every question until replaced or removed
             owner = "live:" + secrets.token_urlsafe(12)  # tool results on this connection belong to its calls only
 
             async def tell(event: dict):
@@ -859,7 +864,8 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             def refused(exc: Exception) -> Refused:
                 if isinstance(exc, HTTPException):
                     return Refused(exc.status_code, exc.detail)
-                log.error("a live conversation failed", exc_info=exc)
+                # Without its message, which could quote what someone said.
+                log.error("a live conversation failed: %s\n%s", type(exc).__name__, "".join(traceback.format_tb(exc.__traceback__)))
                 return Refused(500, "Something went wrong. See the log.")
 
             async def to_hear(samples):
@@ -874,29 +880,19 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 except Exception as exc:
                     raise refused(exc) from exc
 
-            async def reply(samples, heard_before):
+            def out(voice):
+                return audio.resample(voice, app.state.speech.rate, hello.play_rate)
+
+            async def live_events(job_kind: str, work, kind: str | None = None):
+                """The events of `work(job, live)` for the Conversation. `kind` goes into the start of a text or a say."""
                 nonlocal spoken
-                profile, session = app.state.profiles.current, app.state.memory.open(session_id)
-                around = situation  # as it is when the turn ends
-                if heard_before is None:
-                    heard_before = session.left  # they were here before
-
-                async def work(job, live):
-                    async with aclosing(talk(job, live, await to_hear(samples), language, session, heard_before, profile, None, None,
-                                             context=context, events=True, owner=owner, cancelled=cancelled,
-                                             character=hello.character, situation=around)) as steps:
-                        async for step in steps:
-                            yield step
-
-                def out(voice):
-                    return audio.resample(voice, app.state.speech.rate, hello.play_rate)
-
                 try:
-                    async with aclosing(stages("live", work, True)) as running:
+                    async with aclosing(stages(job_kind, work, True)) as running:
                         job, first = await anext(running)
-                        spoken = first["language"]
-                        yield opening(job, first)
-                        async with aclosing(fill_silence(running, job, first["thinking"])) as events:
+                        if kind is None:  # the language of the person, not of a text or a say
+                            spoken = first["language"]
+                        yield {**opening(job, first), **({"kind": kind} if kind else {})}
+                        async with aclosing(fill_silence(running, job, first.get("thinking"))) as events:
                             async for event in events:
                                 if isinstance(event, np.ndarray):
                                     yield {"type": "filler", "sound_samples": out(event)}
@@ -913,6 +909,94 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 except Exception as exc:
                     raise refused(exc) from exc
 
+            async def reply(samples, heard_before):
+                profile, session = app.state.profiles.current, app.state.memory.open(session_id)
+                around = situation  # as it is when the turn ends
+                if heard_before is None:
+                    heard_before = session.left  # they were here before
+
+                async def work(job, live):
+                    async with aclosing(talk(job, live, await to_hear(samples), language, session, heard_before, profile, None, None,
+                                             context=context, events=True, owner=owner, cancelled=cancelled,
+                                             character=hello.character, situation=around)) as steps:
+                        async for step in steps:
+                            yield step
+
+                async with aclosing(live_events("live", work)) as events:
+                    async for event in events:
+                        yield event
+
+            def language_of(order: dict) -> str:
+                given = order.get("language")
+                if given is None and language:
+                    return language
+                if not isinstance(given, str):
+                    raise HTTPException(422, NO_LANGUAGE)
+                return known_language(given)
+
+            def typed(order: dict):
+                """A text, answered as POST /v1/reply answers it, once its turn comes. Raises HTTPException when it is wrong."""
+                text = order.get("text")
+                if not isinstance(text, str) or not text.strip() or len(text) > MAX_QUESTION_CHARS:
+                    raise HTTPException(422, BAD_TEXT)
+                asked_in = language_of(order)
+
+                async def make(heard_before):
+                    profile, session = app.state.profiles.current, app.state.memory.open(session_id)
+                    around = situation  # the latest, when its turn comes
+                    if heard_before is None:
+                        heard_before = session.left
+
+                    async def work(job, live):
+                        async with session.lock:
+                            job.lap("wait")
+                            session.asked = ""  # a question that was stopped unheard is not part of this text
+                            said = add_to_last(session, {"text": text, "emotions": [], "delivery": [], "sounds": []}, heard_before)
+                            session.asked = ""  # typed, so never joined to what someone says next when nothing of it was heard
+                            yield {"language": asked_in, "input": said, "thinking": thinking(session, said, asked_in, profile)}
+                            async with aclosing(answer(job, session, said, asked_in, profile, live, None, context=context, events=True,
+                                                       owner=owner, cancelled=cancelled, character=hello.character,
+                                                       situation=around)) as steps:
+                                async for step in steps:
+                                    yield step
+
+                    async with aclosing(live_events("live", work, "text")) as events:
+                        async for event in events:
+                            yield event
+                return make
+
+            def given_line(order: dict):
+                """A say, spoken as POST /v1/say speaks it, once its turn comes. Raises HTTPException when it is wrong."""
+                text = order.get("text")
+                if not isinstance(text, str) or not text or len(text) > MAX_LINE_CHARS:
+                    raise HTTPException(422, BAD_SAY)
+                said_in = language_of(order)
+                emotion = order.get("emotion", "mundane")
+                if not isinstance(emotion, str) or emotion not in EMOTIONS:
+                    raise HTTPException(422, f"Unknown emotion. Use one of: {', '.join(EMOTIONS)}.")
+                reader = Passages(emotion=emotion)
+                replies = [found for row in text.splitlines() for found in reader.read(row)]
+                if not replies:
+                    raise HTTPException(422, "There is nothing to say.")
+
+                async def make(heard_before):
+                    profile = app.state.profiles.current
+
+                    async def lines():
+                        for line in replies:
+                            yield line
+
+                    async def work(job, live):
+                        yield {"language": said_in, "input": None}
+                        async with aclosing(speak_all(job, lines(), said_in, profile, live)) as steps:
+                            async for step in steps:
+                                yield step
+
+                    async with aclosing(live_events("say", work, "say")) as events:
+                        async for event in events:
+                            yield event
+                return make
+
             conversation = Conversation(hello.rate, hello.play_rate, s.max_audio_seconds - 1, hello.interrupt, tell, send, text_of, reply)
             await tell({"type": "ready", "session": session_id, "rate": hello.rate, "play_rate": hello.play_rate,
                         **({"context": context.id} if context and context is not app.state.contexts.default else {}),
@@ -924,6 +1008,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                 elif message.get("text"):
                     try:
                         order = json.loads(message["text"])
+                        json.dumps(order, ensure_ascii=False).encode()  # half a character could not be sent on or back
                         kind = order["type"]
                     except (ValueError, KeyError, TypeError):
                         order, kind = None, None
@@ -938,18 +1023,32 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
                     elif kind == "tool_result":
                         if not app.state.calls.resolve(owner, str(order.get("call_id")), order.get("content", ""), bool(order.get("error"))):
                             await tell({"type": "error", "status": 404, "detail": "No tool call waits for that id."})
+                    elif kind in ("text", "say"):
+                        try:
+                            conversation.add(typed(order) if kind == "text" else given_line(order), kind == "text")
+                        except HTTPException as exc:
+                            await tell({"type": "error", "status": exc.status_code, "detail": exc.detail})  # never with the text
+                        except Refused as exc:
+                            await tell({"type": "error", "status": exc.status, "detail": exc.detail})
+                    elif kind == "forget":
+                        app.state.memory.forget(session_id)  # first, so the answer in work, ended next, keeps nothing
+                        await conversation.forget()
+                        app.state.memory.forget(session_id)  # a turn may have opened it again meanwhile
+                        situation = None
+                        await tell({"type": "forgotten"})
                     else:
                         await tell({"type": "error", "status": 422,
-                                    "detail": "Unknown message. Send sound, {\"type\": \"stop\"}, {\"type\": \"tool_result\"} "
-                                              "or {\"type\": \"situation\"}."})
+                                    "detail": "Unknown message. Send sound, {\"type\": \"stop\"}, {\"type\": \"tool_result\"}, "
+                                              "{\"type\": \"situation\"}, {\"type\": \"text\"}, {\"type\": \"say\"} "
+                                              "or {\"type\": \"forget\"}."})
         except WebSocketDisconnect:
             pass
         finally:
             app.state.live -= 1
             if conversation:
                 await conversation.close()
-                if conversation.player:
-                    app.state.memory.open(session_id).left = conversation.player.heard
+                if conversation.counted:  # a say is not part of the conversation, and after forget nothing is
+                    app.state.memory.open(session_id).left = conversation.counted.heard
 
     @app.delete("/v1/session", status_code=204, dependencies=[Depends(authorise)])
     async def forget(session_id: str = Header(**SESSION_ID)):

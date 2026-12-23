@@ -107,9 +107,10 @@ async def lost(request, exc):
 
 
 def from_robot_only(text: str | None) -> bool:
-    """Whether a visitor's message is one that only a robot may send: a situation, which the model reads."""
+    """Whether a visitor's message is one that only a robot may send: a situation, which the model reads, words for the voice to
+    say or answer (say, text), or a forget, which empties the conversation."""
     try:
-        return json.loads(text or "").get("type") == "situation"
+        return json.loads(text or "").get("type") in ("situation", "say", "text", "forget")
     except (ValueError, AttributeError):
         return False
 

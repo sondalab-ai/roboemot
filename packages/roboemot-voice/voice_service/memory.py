@@ -17,6 +17,7 @@ class Session:
         self.asked, self.parts, self.note = "", [], ""  # the last question, the passages of its answer, and what came before them
         self.since_sound = self.since_stress = 10_000  # characters said since the last laugh, sigh or sniff, and the last stressed word
         self.left = None  # how many of them were heard when a live connection ended
+        self.gone = False  # whether it was forgotten: an answer still in work must not remember or warm anything
 
     def heard(self, passages: int) -> tuple[str, bool]:
         """Forget the passages of the last answer that were never heard.
@@ -67,4 +68,6 @@ class Memory:
 
     def forget(self, session_id: str) -> bool:
         self._expire()
-        return self.sessions.pop(session_id, None) is not None
+        if session := self.sessions.pop(session_id, None):
+            session.gone = True
+        return session is not None
