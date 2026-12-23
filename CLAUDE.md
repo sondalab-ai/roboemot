@@ -43,9 +43,11 @@ section number in commit messages that implement or change behaviour.
   `tools` with `tool_choice="auto"`, `max_tokens`. Do not rely on `response_format`,
   forced tool choice, `seed` or non-default sampling. A `kind: realtime` route speaks, over a
   WebSocket (`roboemot.realtime`) and never chat, either the OpenAI realtime subset of SPEC 8
-  (Realtime speech route; `protocol: openai_realtime`, the default) or Gemini Live
+  (Realtime speech route; `protocol: openai_realtime`, the default), Gemini Live
   (`protocol: gemini_live`, SPEC 8 Gemini Live wire: key in `x-goog-api-key`, robot turns and
-  direct mode only). Its one exception to `tool_choice="auto"` is `tool_choice: "none"` on the
+  direct mode only) or the voice service's `/v1/live` (`protocol: voice_service`, SPEC 8 Voice
+  service provider: `base_url` + `/v1/live`, bearer key to its own origin only, direct mode
+  only; not selectable as the robot's voice yet). Its one exception to `tool_choice="auto"` is `tool_choice: "none"` on the
   request after the tool-round cap, which forbids no tool, so it is not forced tool choice
   (dropped on `gemini_live`, which has no equivalent).
 - **Privacy (SPEC 12):** never write frames, audio or embeddings to logs.

@@ -32,7 +32,7 @@ from importlib.metadata import entry_points
 from typing import Any
 
 from ..redact import origin
-from .schema import LLMRoute, RoboEmotConfig
+from .schema import VOICE_SERVICE_PROTOCOL, LLMRoute, RoboEmotConfig
 
 log = logging.getLogger(__name__)
 
@@ -127,17 +127,22 @@ def decide(cfg: RoboEmotConfig) -> DecidedVoice:
     local voice through ``voice.backend``, or the cloud voice through ``voice.route``, its
     ``llm_routes`` entry and, for the robot platform's own route, the platform's mode. A cloud
     route that names no realtime entry gives an empty route, so the route is blocked with
-    ``no_route``."""
+    ``no_route``; so does a ``voice_service`` route (``selectable``): it cannot be the robot's
+    voice yet, and the robot still starts."""
     voice = cfg.voice
     if voice.provider == LOCAL:
         return _decided(LOCAL, "", None, {**LOCAL_VOICE, "backend": voice.backend})
-    entry = next(
-        (r for r in cfg.llm_routes if r.name == voice.route and r.kind == REALTIME_KIND), None
-    )
+    entry = next((r for r in cfg.llm_routes if r.name == voice.route and selectable(r)), None)
     if entry is None:
         return _decided(CLOUD, "", None, CLOUD_VOICE)
     found = _platform_keys({"name": entry.name, "base_url": entry.base_url})
     return _decided(CLOUD, entry.name, entry, {**CLOUD_VOICE, **route_fields(found)})
+
+
+def selectable(route: LLMRoute) -> bool:
+    """Whether ``route`` can be the robot's cloud voice: a realtime route whose protocol is not
+    ``voice_service`` (that one waits for its own provider setting)."""
+    return route.kind == REALTIME_KIND and route.protocol != VOICE_SERVICE_PROTOCOL
 
 
 def _decided(

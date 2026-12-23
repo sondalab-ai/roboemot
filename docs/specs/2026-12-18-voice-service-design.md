@@ -160,7 +160,7 @@ All of them are optional. A client that sends none of them gets today's behaviou
 
 | Service sends | Meaning |
 | --- | --- |
-| `ready` with `"version"` and `"features"` | What this service can do. The robot needs `character` and `not_for_me` there, otherwise it closes the connection and reports `service_too_old` before any audio goes |
+| `ready` with `"version"` and `"features"` | What this service can do. The robot needs all six of `character`, `situation`, `say`, `text`, `forget` and `not_for_me` there (others may follow), otherwise it closes the connection and reports `service_too_old` before any audio goes, with only `hello` sent |
 | `ready` with `"llm_local"` | Whether the language models behind the voice and the helper run on this machine or the home network |
 | `ready` with `"voice"` | The name of the active voice, so the robot records its saved lines again after a change |
 | `{"type": "heard", "text", "language", "emotions"}` | The transcript of the turn the service found, and the emotions it heard in the person's voice |
@@ -210,7 +210,15 @@ All of them are optional. A client that sends none of them gets today's behaviou
 | `forgotten` | For the last forget in flight, one event without words for the route (`voice_service.forgotten`). One nobody asked for is counted, with no event |
 | `looking_up`, anything unknown | Counted and ignored |
 
-- **Binary frames are new to the client.** Today the client JSON-encodes every message a codec returns and the codecs read frames as JSON. The `Wire` contract grows to allow bytes in both directions. `OpenAIWire` and `GeminiWire` do not change.
+- **Binary frames are new to the client.** The client sends a codec's bytes as binary messages and its dicts as JSON text, and hands binary frames to the codec as bytes. `OpenAIWire` and `GeminiWire` do not change.
+
+### The client: `RealtimeClient` on a `voice_service` route (step 8a)
+
+- **The route.** `protocol: voice_service` on a `kind: realtime` route with an `http(s)` `base_url` with a host (a path prefix is allowed), with no query, fragment or user info. The session address is `base_url` + `/v1/live`, `https` read as `wss` and `http` as `ws`. It always uses `DirectSession`: the key goes as `Authorization: Bearer` to the route's own origin only, no redirect is followed and the platform identifier is never sent.
+- **One codec per session.** Each session gets a new `VoiceServiceWire` with the client's conversation id: random per client, the same across that client's sessions, never logged, reported, in a repr or in the prompts ring. Binary messages and audio never enter the prompts ring. There is no fallback or reopen update, and an `error` before `ready` ends the connect at once (`server_error`).
+- **Checks on `ready`, before the owner hears of it and before any audio.** All six features above, else `service_too_old`; with `privacy.pseudonyms_to_cloud` on, `llm_local: true`, else `pseudonyms`. Either closes the socket with only `hello` sent. A service whose `llm_local` is not true counts as not local from then on, whatever its host.
+- **The snapshot** holds the audio bytes sent and received, the codec's counts and the service's `version`, `voice`, `features` and `llm_local`: texts cut to 64 characters, at most 32 features; None or empty for the other protocols.
+- **Not a voice yet.** Until step 9 `decide()` gives no route for it (`no_route`, the robot starts), the web UI's voice switch and `voice.route` choices leave it out, the installer never writes it, and the voice preview and the realtime check refuse it before anything is sent.
 - The service reports no token count, so the route charges its estimate, as for any server without usage.
 
 ### Privacy

@@ -131,6 +131,7 @@ from ..stats import P50, P95, summarise
 from . import protocol
 from .gemini_wire import REFUSED_CLOSE, language_codes
 from .session import (
+    DIRECT_ONLY,
     GEMINI_LIVE,
     DirectSession,
     ProviderUnavailable,
@@ -676,7 +677,7 @@ class RealtimeRoute:
             return "no_extra"
         if self.provider is None:
             return "provider"
-        if route.protocol == GEMINI_LIVE and not isinstance(self.provider, DirectSession):
+        if route.protocol in DIRECT_ONLY and not isinstance(self.provider, DirectSession):
             return "provider"  # a runtime switch to Gemini keeps the platform's until a restart
         if cfg.privacy.pseudonyms_to_cloud and not url_is_local(route.base_url, route.locality):
             return "pseudonyms"  # the server would see real names (owner decision: block)

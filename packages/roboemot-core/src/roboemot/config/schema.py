@@ -32,6 +32,8 @@ GEMINI_SCHEMES = ("wss",)  # a gemini_live route's base_url is its WebSocket URL
 CONNECT_TIMEOUT_MIN_S = 1.0  # range of the shared and the per-route connect_timeout_s
 CONNECT_TIMEOUT_MAX_S = 30.0
 DEFAULT_ROUTE_PROTOCOL = "openai_realtime"
+# the voice service's /v1/live (SPEC 8): its route is not selectable as the robot's voice yet
+VOICE_SERVICE_PROTOCOL = "voice_service"
 
 
 def param(
@@ -6887,12 +6889,14 @@ class LLMRoute(Strict):
         "base_url + /realtime, http becomes ws and https wss); chat requests never use it. "
         "A change on a route with a key needs the admin",
     )
-    protocol: Literal["openai_realtime", "gemini_live"] = param(
+    protocol: Literal["openai_realtime", "gemini_live", "voice_service"] = param(
         DEFAULT_ROUTE_PROTOCOL,
         "Wire protocol of a kind: realtime route. openai_realtime: the OpenAI realtime subset "
         "at base_url + /realtime. gemini_live: Google Gemini Live at base_url as written (a "
         "wss:// URL), the key in the x-goog-api-key header; it needs voice.realtime_route mode: "
-        "direct and turns: robot",
+        "direct and turns: robot. voice_service: the RoboEmot voice service at base_url + "
+        "/v1/live (http becomes ws, https wss), the key as a bearer to that origin only; not "
+        "yet selectable as the robot's voice",
     )
     voice: str = param(
         "",
@@ -6950,6 +6954,20 @@ class LLMRoute(Strict):
                 # the key goes in a header only: a URL part that could carry one is refused
                 raise ValueError(
                     f"route {self.name}: a gemini_live base_url takes no query, fragment or "
+                    "user info"
+                )
+        elif self.protocol == VOICE_SERVICE_PROTOCOL:
+            if self.kind != "realtime":
+                raise ValueError(f"route {self.name}: protocol voice_service needs kind: realtime")
+            if not route_url_ok(self.base_url):
+                raise ValueError(
+                    f"route {self.name}: a voice_service base_url must be an http(s) URL with a "
+                    "host, without spaces, control characters or '\\'"
+                )
+            if any(c in self.base_url for c in "?#@"):
+                # the key goes in a header to the route's own origin only
+                raise ValueError(
+                    f"route {self.name}: a voice_service base_url takes no query, fragment or "
                     "user info"
                 )
         elif not route_url_ok(self.base_url):

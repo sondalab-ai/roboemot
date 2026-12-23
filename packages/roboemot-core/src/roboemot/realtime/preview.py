@@ -51,7 +51,7 @@ from .route import (
     session_update,
     without_language,
 )
-from .session import GEMINI_LIVE, DirectSession, SessionProvider
+from .session import GEMINI_LIVE, VOICE_SERVICE, DirectSession, SessionProvider
 from .turn import line_instructions
 
 log = logging.getLogger(__name__)
@@ -95,12 +95,15 @@ def preview_voice(
 ) -> bytes:
     """Say the preview sentence in ``voice`` on ``route`` and return it as a WAV file
     (module docstring); blocking, never on an event loop. Refuses before anything is sent as
-    the check does (``refuse_unavailable``), and with :class:`PreviewFailed` when the router
+    the check does (``refuse_unavailable``), and with :class:`PreviewFailed` for a
+    ``voice_service`` route (``voice_service``: not previewed here yet), when the router
     is offline or pseudonyms keep a cloud route closed; raises :class:`PreviewFailed` on any
     other failure. ``deadline_s`` (default ``llm_check.deadline_s``) bounds the whole
     preview, its connect included; ``ready`` gets the audio, or the session's failure, before
     the session's close. The stored route and ``cfg`` are never changed."""
     refuse_unavailable(route, router)
+    if route.protocol == VOICE_SERVICE:
+        raise PreviewFailed(VOICE_SERVICE)  # not previewed here yet: nothing is sent
     live = config or (lambda: cfg)
     if router.offline:
         raise PreviewFailed(OFFLINE)
