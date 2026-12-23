@@ -233,7 +233,7 @@ def test_situation_is_sent_only_when_changed_and_cut_to_4000():
     messages, local = send(w, p.session_situation("A child waves"))
     assert messages == [{"type": "situation", "text": "A child waves"}] and local == []
     assert send(w, p.session_situation("A child waves")) == ([], [])
-    assert send(w, p.session_situation("Nobody")) [0] == [{"type": "situation", "text": "Nobody"}]
+    assert send(w, p.session_situation("Nobody"))[0] == [{"type": "situation", "text": "Nobody"}]
     (big,) = send(w, p.session_situation("x" * 5000))[0]
     assert big == {"type": "situation", "text": "x" * 4000}
 
