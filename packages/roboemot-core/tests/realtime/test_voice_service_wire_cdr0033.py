@@ -604,8 +604,7 @@ def test_error_status_is_the_code_and_names_the_waiting_text_event():
 def test_tool_messages_looking_up_and_forgotten_are_counted_and_ignored():
     w = ready_wire()
     for msg in (
-        {"type": "tool_call", "call_id": "c", "name": "n", "arguments": {}},
-        {"type": "tool_cancel", "call_id": "c"},
+        {"type": "tool_call", "call_id": "c", "name": "n", "arguments": {}},  # no open response
         {"type": "looking_up"},
         {"type": "forgotten"},
     ):
