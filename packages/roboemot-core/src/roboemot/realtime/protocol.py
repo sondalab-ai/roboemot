@@ -40,6 +40,9 @@ RESPONSE_CANCEL = "response.cancel"
 # What is true around the robot now (data, never instructions): only a wire codec for a server
 # that takes it reads it (``voice_service_wire``); no OpenAI realtime server knows it.
 SESSION_SITUATION = "session.situation"
+# Forget the conversation so far (voice-service codec only, ``voice_service_wire``); neither
+# ``OpenAIWire`` nor ``GeminiWire`` takes it.
+SESSION_FORGET = "session.forget"
 
 # Server events.
 SESSION_CREATED = "session.created"
@@ -236,10 +239,15 @@ def response_create(
     tool_choice: Literal["auto", "none"] | None = None,
     *,
     event_id: str | None = None,
+    say: str | None = None,
+    emotion: str | None = None,
 ) -> dict[str, Any]:
     """``response.create``, with per-response ``instructions`` and ``tool_choice`` when given.
     ``tool_choice`` is ``auto`` or ``none`` only (never a forced tool, SPEC 8). ``event_id``
-    (the client's own) is echoed by a server ``error`` that refuses it."""
+    (the client's own) is echoed by a server ``error`` that refuses it. ``say`` asks for this
+    exact line to be spoken (field ``say: {text, emotion}``, ``emotion`` left out when None):
+    only the voice-service codec takes it (``voice_service_wire``), neither ``OpenAIWire`` nor
+    ``GeminiWire``."""
     response: dict[str, Any] = {}
     if instructions is not None:
         response["instructions"] = instructions
@@ -252,6 +260,11 @@ def response_create(
         event["event_id"] = event_id
     if response:
         event["response"] = response
+    if say is not None:
+        line: dict[str, Any] = {"text": say}
+        if emotion is not None:
+            line["emotion"] = emotion
+        event["say"] = line
     return event
 
 
@@ -271,6 +284,12 @@ def session_situation(text: str) -> dict[str, Any]:
     """``session.situation``: what is true around the robot now (who is present, what is
     visible), the latest replacing the one before; empty text removes it."""
     return {"type": SESSION_SITUATION, "text": text}
+
+
+def session_forget() -> dict[str, Any]:
+    """``session.forget``: the server forgets the conversation so far (voice-service codec
+    only, ``voice_service_wire``)."""
+    return {"type": SESSION_FORGET}
 
 
 def encode(event: dict[str, Any]) -> str:

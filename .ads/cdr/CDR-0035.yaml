@@ -1,0 +1,44 @@
+id: CDR-0035
+type: feature
+title: 'Voice service codec: say for a given line, and forget'
+intent: 'Add the last two messages to `VoiceServiceWire` in `packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py`. In `packages/roboemot-core/src/roboemot/realtime/protocol.py`, `response_create` gets keywords `say` and `emotion` (event field `say: {text, emotion}`, emotion left out when None), and a new client event `session.forget` with builder `session_forget()`, documented as voice-service-codec only (`OpenAIWire`/`GeminiWire` unchanged). The codec encodes `response.create` with `say` as `{type: say, text[, emotion]}` (never `language`), with local errors `no_text`, `text_too_long` (over 6000), `no_language`; keeps texts and says in one ordered waiting list (also before `ready`); matches `start` of kind text/say to the oldest waiting entry of the same kind and ends earlier entries of the other kind as cancelled; treats a waiting say like a waiting text in `response.cancel` and `error`; handles the empty `response.create` after a dropped continuation as cancelled once. `session.forget` sends `{type: forget}` (kept before `ready`, going first, merged), cancels the open response and all waiting entries locally, drops kept texts/heard/situation/calls and any continuation, re-sends the same situation afterwards, drops and counts every service message except `ready` between the send of `forget` and its `forgotten` (counted per forget in flight), keeps the speech_stopped milliseconds, and turns the last `forgotten` into one wordless `Unknown` event `FORGOTTEN` (`voice_service.forgotten`). An unrequested `forgotten` stays counted with no event. Update the codec docstring and the design doc tables (remove the sentence "Until step 7c the codec sends no `say` or `forget`"). No line or conversation id in `repr` or `counts`.'
+rationale: Requested in https://github.com/sondalab-ai/roboemot/issues/425
+scope:
+  - packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py
+  - packages/roboemot-core/src/roboemot/realtime/protocol.py
+  - packages/roboemot-core/tests/realtime/**
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - OpenAIWire and GeminiWire do not change
+  - 'No config setting, client or protocol: voice_service value in this step'
+  - 'Accepted for now: a silently dropped waiting entry of the same kind is not detectable'
+acceptance_criteria:
+  - response_create(say=..., emotion=...) puts say {text, emotion} next to response, omits emotion when None, and without say the event equals today's; session_forget() builds the session.forget event
+  - 'A response.create with say sends exactly {type: say, text} plus emotion only when given, never language'
+  - Blank say gives no_text, over 6000 characters text_too_long, session with no language no_language, each a local server error naming the event_id
+  - A say leaves kept texts, a tool-call continuation and a pending cancelled answer unchanged for the next response.create without say
+  - Texts and says wait in one ordered list; before ready they are kept in order and sent in order after ready
+  - start of kind text or say gives response.created for the oldest waiting entry of the same kind; older entries of the other kind end as response.created and cancelled response.done before the new response opens
+  - start of kind say with no say waiting drops it and its sound until end or cut; response.cancel and error treat a waiting say as a waiting text
+  - After a start of kind text or say drops an unasked continuation, the next empty response.create gives response.created and cancelled response.done once, not no_text; a spoken start behaves as before
+  - 'session.forget sends exactly {type: forget}, after anything that waited for ready, also as the first message after ready'
+  - 'On forget at once: open response ends cancelled, every waiting text/say ends created+cancelled done, kept texts/heard/situation/calls are dropped, and a late tool result sends nothing and is counted'
+  - After forget, a continuation is dropped and the next empty response.create gives created and cancelled done once; the same situation text is sent again after a forget
+  - From forget until its forgotten every service message (binary, start, heard, not_for_me, tool_call, cut, error, others) is dropped and counted; with two forgets in flight until the second forgotten; ready is never dropped; a malformed frame stays Malformed
+  - Text, say, situation and microphone sound asked for after forget are sent at once and work normally after forgotten; an old dropped reply does not make the codec drop the next one
+  - speech_stopped milliseconds still count all sound sent since ready, unaffected by forget
+  - A forget before ready is kept, goes first after ready before situation, texts and says, several go as one, and goes with the next message after ready
+  - The forgotten that ends the last forget gives one wordless Unknown event FORGOTTEN (voice_service.forgotten); an unrequested forgotten is counted with no event
+  - A whole say's events fed through the real ResponseRun end completed with the sound and words of the line
+  - No line or conversation id appears in any repr or in counts
+  - All existing tests pass unchanged
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#425
+side_effects:
+  - none
+rollback_plan: Revert the commit; the codec is not selected by any setting yet, so nothing else depends on it.
+author: assessor
+created_at: "2026-12-23T20:10:06.497Z"

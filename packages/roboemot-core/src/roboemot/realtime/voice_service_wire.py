@@ -22,8 +22,9 @@ Out (``encode``):
   never go (the character takes their place). A later update sends nothing;
 - ``session.situation`` is ``situation`` (cut to 4000 characters), only when its text changed;
 - before the service's ``ready`` only ``hello`` goes: microphone audio is dropped (never
-  counted as sent), and the latest situation and the texts asked for are kept and go right
-  before the next message after ``ready``;
+  counted as sent), and a forget (several as one), the latest situation and the texts and
+  says asked for (in order) are kept and go right before the next message after ``ready``,
+  in that order;
 - an append is its PCM as one binary message; a commit sends nothing (the service ends the
   turns itself);
 - ``conversation.item.create`` text is kept; the next ``response.create`` sends the kept texts
@@ -33,7 +34,18 @@ Out (``encode``):
   ``event_id``. The text then waits for its ``start`` (kind ``text``). A ``response.create``
   with kept text drops a continuation (see ``tool_call``): what the service still says of
   that reply is dropped until its ``end`` or ``cut``;
-- ``conversation.item.create`` with ``function_call_output`` sends ``tool_result`` at once
+- ``response.create`` with ``say`` sends ``say`` with exactly the line's ``text`` and its
+  ``emotion`` when given (never ``language``). A blank line (``no_text``), one over 6000
+  characters (``text_too_long``) or a session with no language (``no_language``) is refused
+  here as above. A say leaves the kept texts, a continuation and a pending cancelled answer
+  as they were; it waits for its ``start`` (kind ``say``). Texts and says wait in one list,
+  in the order asked;
+- ``session.forget`` sends ``forget``. Here at once: the open response ends cancelled,
+  every waiting text and say ends as a ``response.created`` and a cancelled
+  ``response.done``, the kept texts, ``heard``, situation (the same one goes again after)
+  and calls are dropped (a late tool result sends nothing, counted), and a continuation is
+  dropped (one ``response.create`` then gives ``response.created`` and a cancelled
+  ``response.done``). What is asked for after it goes at once; sends ``tool_result`` at once
   (``call_id``, the output as ``content`` cut to 16000 characters); one for an unknown,
   answered, cancelled or stopped call sends nothing (counted);
 - ``response.create`` with no kept text while a continuation exists sends nothing: it gives
@@ -46,11 +58,12 @@ Out (``encode``):
   that then ends with ``end``, not ``cut``, leaves nothing to answer). A new ``start`` drops
   it with nothing to answer;
 - ``response.cancel`` sends ``stop`` when it names the open response (or none), names none
-  or the response its call ended while a continuation waits, or names none while a text
-  waits: the open response ends here at once (``cancelled``) and what the service still says
-  of it is dropped until its ``cut`` or ``end``; a continuation is dropped with its calls
-  (the old reply's later messages are dropped until its ``end`` or ``cut``); every text that
-  waits (``stop`` drops them on the service too) ends here as a ``response.created`` and a
+  or the response its call ended while a continuation waits, or names none while a text or
+  say waits: the open response ends here at once (``cancelled``) and what the service still
+  says of it is dropped until its ``cut`` or ``end``; a continuation is dropped with its
+  calls (the old reply's later messages are dropped until its ``end`` or ``cut``); every
+  text and say that waits (``stop`` drops them on the service too) ends here as a
+  ``response.created`` and a
   cancelled ``response.done``. A cancel naming another response sends nothing;
 - item deletes (which drop a kept text) and truncates are local acks marked ``emulated``.
 
@@ -66,11 +79,14 @@ In (``decode``):
   needs the stop before it judges the answer, so the boundaries come only now;
 - ``not_for_me`` is one wordless ``Unknown`` event (``NOT_FOR_ME``): the kept ``heard`` is
   dropped and an open reply goes on;
-- ``start`` kind ``text`` is the ``response.created`` of the oldest waiting text; with none
-  waiting (or kind ``say``, not asked for by this codec) it and its sound are dropped until
-  its ``end`` or ``cut``. A new start while a response is open first ends that one
-  cancelled. Any new start drops a continuation and what it held (no held sound of the old
-  reply reaches the route);
+- ``start`` kind ``text`` or ``say`` is the ``response.created`` of the oldest waiting entry
+  of that kind; the older entries of the other kind (the service dropped them) end first as
+  a ``response.created`` and a cancelled ``response.done``. With none of that kind waiting
+  it and its sound are dropped until its ``end`` or ``cut``. A new start while a response is
+  open first ends that one cancelled. Any new start drops a continuation and what it held
+  (no held sound of the old reply reaches the route); after one of kind ``text`` or ``say``
+  the next empty ``response.create`` gives ``response.created`` and a cancelled
+  ``response.done`` once;
 - binary messages are the open response's audio deltas (a filler's sound too); ``passage``
   is a reply transcript delta with its ``emotion`` (passages joined by one space);
   ``filler`` gives no event; ``end`` and ``cut`` end the response, completed or cancelled;
@@ -84,13 +100,19 @@ In (``decode``):
 - ``error`` with a numeric status is a server error with the status as its code, never its
   ``detail``; it names the newest waiting text's ``response.create`` for 422 and 503 (the
   service refused the text just sent) and the oldest for other statuses, and that text no
-  longer waits. A 404 (a tool result nobody waits for) gives nothing (counted) and leaves
-  the waiting texts. One with a null status fails the open response;
-- ``looking_up``, ``forgotten``, unknown messages and other ignored or dropped frames are
-  counted in ``counts`` (a fixed set of names).
+  longer waits (a waiting say counts as a waiting text). A 404 (a tool result nobody waits
+  for) gives nothing (counted) and leaves the waiting texts. One with a null status fails
+  the open response;
+- from the send of ``forget`` until its ``forgotten`` every service message but ``ready``
+  is dropped and counted (with two forgets in flight, until the second ``forgotten``); a
+  malformed frame is still ``Malformed``. The ``forgotten`` that ends the last forget is one
+  wordless ``Unknown`` event (``FORGOTTEN``); one nobody asked for gives nothing (counted).
+  The ``speech_stopped`` milliseconds still count all sound sent since ``ready``;
+- ``looking_up``, unknown messages and other ignored or dropped frames are counted in
+  ``counts`` (a fixed set of names).
 
 Events keep text and audio out of ``repr`` (``protocol``); so does the codec, also the
-character, the skills and the conversation id (SPEC 12).
+character, the skills, the lines said and the conversation id (SPEC 12).
 """
 
 from __future__ import annotations
@@ -110,6 +132,7 @@ INPUT_RATE_HZ = 16000  # the service's default ``rate`` (integration/SPEC.md sec
 PLAY_RATE_HZ = 24000  # the service's default ``play_rate`` (integration/SPEC.md section 3)
 SITUATION_MAX_CHARS = 4000  # integration/SPEC.md section 3, ``situation``
 TEXT_MAX_CHARS = 2000  # integration/SPEC.md section 3, ``text``
+SAY_MAX_CHARS = 6000  # integration/SPEC.md section 3, ``say``
 TOOL_RESULT_MAX_CHARS = 16000  # the ``content`` of a ``tool_result`` (cut here)
 # the service's ``Registration`` rules for the skills and tools of ``hello``
 # (integration/SPEC.md section 11; voice_service/context.py)
@@ -140,6 +163,11 @@ LANGUAGE_NAMES = {
 # integration/SPEC.md section 3)
 REFUSED_TEXT_STATUSES = (422, 503)
 NOT_FOR_ME = "voice_service.not_for_me"  # the ``Unknown`` event of a turn not for the robot
+FORGOTTEN = "voice_service.forgotten"  # the ``Unknown`` event of the last ``forgotten``
+FORGET = {"type": "forget"}  # the service message of ``session.forget``
+# the kinds of a waiting entry (a ``start``'s ``kind``)
+TEXT = "text"
+SAY = "say"
 # codes of the errors the codec answers itself to a ``response.create``
 NO_TEXT = "no_text"
 TEXT_TOO_LONG = "text_too_long"
@@ -157,6 +185,7 @@ COUNTERS = (
     "items_unsupported",
     "response_options_dropped",
     "texts_refused",
+    "says_refused",
     "cancels_idle",
     "events_unsupported",
     "states",
@@ -175,12 +204,12 @@ COUNTERS = (
     "not_found_errors",
     "looking_up",
     "forgotten",
+    "dropped_while_forgetting",
     "unknown_messages",
 )
 # messages counted and ignored, by type: the counter each one moves
 IGNORED = {
     "looking_up": "looking_up",
-    "forgotten": "forgotten",
 }
 _WIRES = count(1)  # each codec's number goes into its ids: no id repeats in the next session
 
@@ -246,8 +275,11 @@ class VoiceServiceWire:
         self._situation_sent = ""
         self._situation_pending: str | None = None
         self._texts: list[tuple[str | None, str]] = []  # (item id, text) kept
-        self._unsent: list[str] = []  # texts asked for before ``ready``
-        self._waiting: list[str | None] = []  # event ids of texts waiting for their start
+        self._unsent: list[dict[str, Any]] = []  # texts and says asked for before ``ready``
+        # (kind, event id) of the texts and says waiting for their start, oldest first
+        self._waiting: list[tuple[str, str | None]] = []
+        self._forget_pending = False  # a forget asked for before ``ready``
+        self._forgetting = 0  # forgets sent whose ``forgotten`` has not come yet
         self._heard: tuple[str, tuple[str, ...]] | None = None  # (text, emotions)
         self._open: _Response | None = None
         self._dropping = False
@@ -260,7 +292,7 @@ class VoiceServiceWire:
         return (
             f"VoiceServiceWire(ready={self._ready}, open={self._open is not None}, "
             f"dropping={self._dropping}, waiting={len(self._waiting)}, "
-            f"continuation={self._cont is not None})"
+            f"continuation={self._cont is not None}, forgetting={self._forgetting})"
         )
 
     # ----------------------------------------------------------------- encode
@@ -281,6 +313,7 @@ class VoiceServiceWire:
             protocol.ITEM_TRUNCATE: self._item_truncate,
             protocol.RESPONSE_CREATE: self._response_create,
             protocol.RESPONSE_CANCEL: self._response_cancel,
+            protocol.SESSION_FORGET: self._forget,
         }
         handler = handlers.get(event.get("type", ""))
         if handler is None:
@@ -443,11 +476,14 @@ class VoiceServiceWire:
     def _response_create(self, event: dict[str, Any]) -> tuple[list, list]:
         """The kept texts as one ``text`` (its ``response.created`` comes with the service's
         ``start``; a continuation is dropped), or with no text the continuation of a reply a
-        tool call ended, or a local refusal naming the event."""
+        tool call ended, or a local refusal naming the event. One with ``say`` is that line's
+        ``say`` alone (see :meth:`_say`)."""
         event_id = event.get("event_id")
         event_id = event_id if isinstance(event_id, str) else None
         if "response" in event:
             self.counts["response_options_dropped"] += 1
+        if event.get("say") is not None:
+            return self._say(event["say"], event_id)
         text = "\n".join(t for _, t in self._texts)
         code = None
         if text:
@@ -456,11 +492,7 @@ class VoiceServiceWire:
             return [], self._release()
         elif self._cont_cancelled or self._stopped:
             self._cont_cancelled = self._stopped = False
-            dropped = self._new_response()
-            return [], [
-                protocol.ResponseCreated(protocol.RESPONSE_CREATED, dropped.id),
-                protocol.ResponseDone(protocol.RESPONSE_DONE, dropped.id, "cancelled"),
-            ]
+            return [], self._cancelled_answer()
         if not text:
             code = NO_TEXT
         elif len(text) > TEXT_MAX_CHARS:
@@ -471,11 +503,37 @@ class VoiceServiceWire:
         if code is not None:
             self.counts["texts_refused"] += 1
             return [], [protocol.ServerError(protocol.ERROR, code, event_id)]
-        self._waiting.append(event_id)
+        return self._wait(TEXT, event_id, {"type": "text", "text": text})
+
+    def _say(self, say: Any, event_id: str | None) -> tuple[list, list]:
+        """``say`` with the line's text and its emotion when given (never ``language``: the
+        ``hello`` fixed it), or a local refusal naming the event. The kept texts, a
+        continuation and a pending cancelled answer stay as they were."""
+        say = _dict(say)
+        text, emotion = say.get("text"), say.get("emotion")
+        text = text if isinstance(text, str) else ""
+        code = None
+        if not text.strip():
+            code = NO_TEXT
+        elif len(text) > SAY_MAX_CHARS:
+            code = TEXT_TOO_LONG
+        elif self._language is None:
+            code = NO_LANGUAGE
+        if code is not None:
+            self.counts["says_refused"] += 1
+            return [], [protocol.ServerError(protocol.ERROR, code, event_id)]
+        message: dict[str, Any] = {"type": "say", "text": text}
+        if isinstance(emotion, str) and emotion:
+            message["emotion"] = emotion
+        return self._wait(SAY, event_id, message)
+
+    def _wait(self, kind: str, event_id: str | None, message: dict[str, Any]) -> tuple[list, list]:
+        """A text or say waits for its ``start``; before ``ready`` it is kept, in order."""
+        self._waiting.append((kind, event_id))
         if not self._ready:
-            self._unsent.append(text)
+            self._unsent.append(message)
             return [], []
-        return [{"type": "text", "text": text}], []
+        return [message], []
 
     def _response_cancel(self, event: dict[str, Any]) -> tuple[list, list]:
         """``stop`` for the open response (named or not), for a continuation (naming none or
@@ -496,16 +554,49 @@ class VoiceServiceWire:
         else:
             self.counts["cancels_idle"] += 1
             return [], []
-        for _ in self._waiting:  # ``stop`` drops every text that waits
-            dropped = self._new_response()
-            local += [
-                protocol.ResponseCreated(protocol.RESPONSE_CREATED, dropped.id),
-                protocol.ResponseDone(protocol.RESPONSE_DONE, dropped.id, "cancelled"),
-            ]
+        for _ in self._waiting:  # ``stop`` drops every text and say that waits
+            local += self._cancelled_answer()
         self._waiting.clear()
         self._unsent.clear()
         self._calls.clear()  # ``stop`` drops the calls the service waits on
         return ([{"type": "stop"}] if self._ready else []), local
+
+    def _forget(self, _event: dict[str, Any]) -> tuple[list, list]:
+        """``forget`` (before ``ready`` kept, merged, and sent first after it). Here at once:
+        the open response ends cancelled, every waiting text and say ends as a
+        ``response.created`` and a cancelled ``response.done``, and the kept texts, ``heard``,
+        situation, calls and any continuation are dropped (the next empty
+        ``response.create`` then ends cancelled once). What the service sends until its
+        ``forgotten`` is dropped (see :meth:`_event`)."""
+        local: list[protocol.ServerEvent] = []
+        resp = self._open
+        if resp is not None:
+            local.append(self._done(resp, "cancelled"))
+        for _ in self._waiting:
+            local += self._cancelled_answer()
+        self._waiting.clear()
+        self._unsent.clear()
+        self._texts.clear()
+        self._heard = None
+        self._calls.clear()
+        self._cont_cancelled = self._cont is not None or self._cont_cancelled or self._stopped
+        self._cont = None
+        self._dropping = self._stopped = False
+        self._situation_sent, self._situation_pending = "", None  # the same one goes again
+        if not self._ready:
+            self._forget_pending = True
+            return [], local
+        self._forget_pending = False  # one kept before ``ready`` goes as this one
+        self._forgetting += 1
+        return [dict(FORGET)], local
+
+    def _cancelled_answer(self) -> list[protocol.ServerEvent]:
+        """A ``response.created`` and a cancelled ``response.done`` of a new response."""
+        dropped = self._new_response()
+        return [
+            protocol.ResponseCreated(protocol.RESPONSE_CREATED, dropped.id),
+            protocol.ResponseDone(protocol.RESPONSE_DONE, dropped.id, "cancelled"),
+        ]
 
     def _drop_continuation(self, stop: bool) -> None:
         """The continuation is dropped with its held calls; while the service's reply goes on,
@@ -555,13 +646,18 @@ class VoiceServiceWire:
         return self._call(resp, item[1], item[2], item[3])
 
     def _take_pending(self) -> list[dict[str, Any] | bytes]:
-        """What waited for ``ready``: the latest situation, then the texts asked for."""
+        """What waited for ``ready``: a forget (one for all asked), the latest situation, then
+        the texts and says asked for, in order."""
         out: list[dict[str, Any] | bytes] = []
+        if self._forget_pending:
+            self._forget_pending = False
+            self._forgetting += 1
+            out.append(dict(FORGET))
         if self._situation_pending is not None:
             self._situation_sent, self._situation_pending = self._situation_pending, None
             out.append({"type": "situation", "text": self._situation_sent})
-        out += [{"type": "text", "text": text} for text in self._unsent]
-        self._unsent.clear()
+        out += self._unsent
+        self._unsent = []
         return out
 
     def _new_response(self) -> _Response:
@@ -597,6 +693,12 @@ class VoiceServiceWire:
         """One text event; every field is read before the state changes."""
         if kind == "ready":
             return [self._ready_event(data)]
+        if kind == "forgotten":
+            return self._forgotten()
+        if self._forgetting:  # what the service says before it forgot: dropped
+            _check_fields(kind, data)
+            self.counts["dropped_while_forgetting"] += 1
+            return []
         if kind == "state":
             self.counts["states"] += 1
             return []
@@ -640,6 +742,16 @@ class VoiceServiceWire:
         self.counts["unknown_messages"] += 1
         return []
 
+    def _forgotten(self) -> list[protocol.ServerEvent]:
+        """The ``forgotten`` of the last forget in flight is one wordless ``Unknown`` event;
+        an earlier one, or one nobody asked for, gives nothing (counted)."""
+        if self._forgetting:
+            self._forgetting -= 1
+            if not self._forgetting:
+                return [protocol.Unknown(FORGOTTEN)]
+        self.counts["forgotten"] += 1
+        return []
+
     def _ready_event(self, data: dict[str, Any]) -> protocol.SessionEvent:
         """``ready``: the play rate (the service's, else ``hello``'s) and its facts."""
         play = data.get("play_rate")
@@ -657,11 +769,14 @@ class VoiceServiceWire:
         )
 
     def _start(self, data: dict[str, Any]) -> list[protocol.ServerEvent]:
-        """A spoken turn's input events and its response; a text's response; anything else
-        dropped with its sound. A continuation, and what it held, is dropped."""
+        """A spoken turn's input events and its response; the response of the oldest waiting
+        text or say of the start's kind (the older entries of the other kind end cancelled);
+        anything else dropped with its sound. A continuation, and what it held, is dropped:
+        by a start of kind text or say, the next empty ``response.create`` ends cancelled."""
         kind = data.get("kind")
         given = data.get("input")
         given = given if isinstance(given, dict) else {}
+        unasked = self._cont is not None
         self._drop_continuation(stop=False)
         if kind is None:
             heard = self._heard
@@ -680,9 +795,15 @@ class VoiceServiceWire:
             ]
             self._heard = None
             return out + self._open_response()
-        if kind == "text" and self._waiting:
-            self._waiting.pop(0)
-            return self._close_open() + self._open_response()
+        if kind in (TEXT, SAY) and unasked:
+            self._cont_cancelled = True
+        match = next((i for i, (k, _) in enumerate(self._waiting) if k == kind), None)
+        if match is not None:
+            out = self._close_open()
+            for _ in range(match):  # older entries of the other kind: never coming
+                out += self._cancelled_answer()
+            del self._waiting[: match + 1]
+            return out + self._open_response()
         self.counts["starts_unrequested"] += 1
         out = self._close_open()
         self._dropping = True
@@ -703,6 +824,9 @@ class VoiceServiceWire:
             return [protocol.Malformed(MALFORMED, "oversize")]
         if len(pcm) % protocol.PCM_SAMPLE_BYTES:
             return [protocol.Malformed(MALFORMED, "odd_pcm")]
+        if self._forgetting:
+            self.counts["dropped_while_forgetting"] += 1
+            return []
         if self._hold(("sound", pcm)):
             return []
         resp = self._target("sound_without_response")
@@ -819,7 +943,7 @@ class VoiceServiceWire:
             return []
         about = None
         if self._waiting:
-            about = self._waiting.pop(-1 if status in REFUSED_TEXT_STATUSES else 0)
+            about = self._waiting.pop(-1 if status in REFUSED_TEXT_STATUSES else 0)[1]
         return [protocol.ServerError(protocol.ERROR, str(status), about)]
 
     def _finish(self, resp: _Response, status: str) -> list[protocol.ServerEvent]:
@@ -906,6 +1030,22 @@ def _size(tools: list[dict[str, Any]], skills: list[dict[str, Any]]) -> int:
     """The service's size of a registration: the skill content lengths plus the length of
     the JSON of the nested tools."""
     return sum(len(s["content"]) for s in skills) + len(json.dumps(tools))
+
+
+def _check_fields(kind: str, data: dict[str, Any]) -> None:
+    """Read the fields of a message dropped while forgetting, as :meth:`VoiceServiceWire._event`
+    would: one of the wrong type still makes the frame ``Malformed``."""
+    if kind == "heard":
+        _text(data, "text")
+    elif kind == "passage":
+        _text(data, "text")
+        _opt_text(data, "emotion")
+    elif kind == "error":
+        status = data.get("status")
+        if status is not None and (isinstance(status, bool) or not isinstance(status, int)):
+            raise _FrameError("field")
+    elif kind == "tool_call" and (not _text(data, "call_id") or not _text(data, "name")):
+        raise _FrameError("field")
 
 
 def _rate(value: Any, default: int) -> int:

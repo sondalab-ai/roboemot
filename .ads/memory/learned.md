@@ -7,3 +7,4 @@
 - voice_service: passage emotion is the robot's own tone and must never become a speech.tone event; only emotions in heard do. [ads:CDR-0014 2026-12-18]
 - voice_service: the robot gates each speech segment itself, because on 2026-11-09 it answered a private conversation. [ads:CDR-0014 2026-12-18]
 - scripts/imu/*.py import the sibling imu_io.py, so they need their own folder on sys.path (python -I breaks them). [ads:CDR-0020 2026-12-19]
+- VoiceServiceWire._waiting holds (kind, event_id) tuples for texts and says; _unsent holds full service messages kept before ready. [ads:CDR-0035 2026-12-23]
