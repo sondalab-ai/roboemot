@@ -1,0 +1,48 @@
+id: CDR-0037
+type: feature
+title: 'Voice service step 8b: trust the voice service''s own certificate, and no other'
+intent: Add `certificate` (PEM text, empty by default) to `LLMRoute` in `packages/roboemot-core/src/roboemot/config/schema.py`, validated in the route's validator next to the voice_service `base_url` checks. Make `secret_violations` in `config/stack.py` treat a change of it like a change of the address (the approval key built near line 1110 includes the certificate only when set). Make `RealtimeClient._open` in `realtime/client.py` build an `ssl.SSLContext` that trusts only the stored certificate (verification and host name check on) when the route has one. Map TLS verification failures on a voice_service route to the new reason code `certificate_refused` in the connect's exception handling (before the generic `connect_failed`), and add it to the reason lists/texts in `diag.py` and `webui/strings.py` (Italian and English). Expose the SHA-256 of the stored certificate in `RealtimeClient.snapshot` as `tls.fingerprint` writes it. Keep the text out of logs, reprs, snapshot, debug report and web UI route lists. Add fixture certificates and keys, update docs.
+rationale: Today a voice_service https route works only with a system-trusted certificate, but the service makes a self-signed one (`voice_service/tls.py`). Without a stored whole certificate the robot would need to connect unchecked first and the key would already be sent.
+scope:
+  - packages/roboemot-core/src/roboemot/config/schema.py
+  - packages/roboemot-core/src/roboemot/config/stack.py
+  - packages/roboemot-core/src/roboemot/config/catalogue.py
+  - packages/roboemot-core/src/roboemot/realtime/client.py
+  - packages/roboemot-core/src/roboemot/diag.py
+  - packages/roboemot-core/src/roboemot/webui/strings.py
+  - packages/roboemot-core/src/roboemot/webui/settings.py
+  - packages/roboemot-core/src/roboemot/webui/api.py
+  - packages/roboemot-core/src/roboemot/webui/descriptions_it.json
+  - packages/roboemot-core/tests/fixtures/**
+  - packages/roboemot-core/tests/realtime/**
+  - packages/roboemot-core/tests/config/**
+  - docs/specs/kickoff.md
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - Certificate checking is never switched off; the robot never accepts, stores or replaces a certificate by itself.
+  - No new package and no `openssl` program.
+  - Do not change CLAUDE.md, any pyproject.toml or any workflow file.
+  - 'Not in this step: the route check showing the SHA-256 (8c), fetching an unknown certificate (14, 15).'
+acceptance_criteria:
+  - 'An `LLMRoute` has `certificate`, default empty; it is accepted only with `protocol: voice_service` and an https `base_url`, is exactly one PEM certificate that `ssl` can load, has a maximum length, and a text with a private key is refused; no error message contains the text.'
+  - A change, addition or removal of the certificate on a route with a key is reported by `secret_violations` until the admin approves exactly that certificate; approvals of routes without a certificate behave as before.
+  - With an empty certificate the client's connection trusts the system's certificates as before.
+  - With a stored certificate the client connects to a real TLS WebSocket server using that certificate (self-signed, non-CA, names and addresses in subject alternative names), with certificate and host name checks on.
+  - Another certificate with the same names, the right certificate on an address it does not name, an expired certificate, and a self-made certificate without a stored certificate each end the connect with reason `certificate_refused` on a voice_service route; the server received no HTTP request (no key, no hello).
+  - Other protocols keep their existing reason codes on connect failures.
+  - '`certificate_refused` appears in the reason lists and texts, in Italian and English, saying the service''s certificate changed or is not trusted.'
+  - The certificate text appears in no log line, `repr`, client snapshot, debug report or web UI route list; the snapshot has `tls.fingerprint` (capital hex pairs with colons) of the stored certificate, or None.
+  - A web UI edit of another field of a route keeps its certificate; any web UI settings list shows only whether a certificate is set.
+  - Fixture certificates and keys live under the core tests' fixtures folder, valid until 2100 or later, with the same extensions as `tls.py`, and a short text file explains how they were made and that the keys protect nothing.
+  - Existing tests of other protocols and of step 8a still pass unchanged.
+  - '`docs/specs/kickoff.md` sections 8 and 12 and the design doc describe this step; the design doc''s "Left to the builder" keeps only how the owner gets and replaces the certificate (steps 14 and 15).'
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#429
+side_effects:
+  - config
+rollback_plan: 'Revert the commit: the field, the reason code, the fixtures and the doc edits are all added by this change, and routes without a certificate behave as before.'
+author: assessor
+created_at: "2026-12-24T00:00:29.663Z"
