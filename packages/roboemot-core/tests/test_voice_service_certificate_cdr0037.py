@@ -20,7 +20,7 @@ from roboemot.webui.settings import SettingsEditor
 from roboemot.webui.strings import STRINGS
 from test_webui_settings import FILE
 
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -136,7 +136,10 @@ def test_a_certificate_is_only_for_voice_service_over_https(kw):
 
 
 def test_a_certificate_must_be_exactly_one_loadable_certificate():
-    broken = "-----BEGIN CERTIFICATE-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END CERTIFICATE-----\n"
+    broken = (
+        "-----BEGIN CERTIFICATE-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"
+        "-----END CERTIFICATE-----\n"
+    )
     bad = {
         "two": CERT + OTHER,
         "garbage": "this is not a certificate " * 4,
@@ -188,7 +191,9 @@ def keyed(**kw: object) -> RoboEmotConfig:
 def test_the_same_certificate_needs_nothing_and_a_route_without_one_reads_as_before():
     assert secret_violations(keyed(certificate=CERT), keyed(certificate=CERT)) == []
     assert secret_violations(keyed(), keyed()) == []
-    moved = RoboEmotConfig(llm_routes=[vroute(api_key="${secret:vs_key}", base_url="https://x.example.com")])
+    moved = RoboEmotConfig(
+        llm_routes=[vroute(api_key="${secret:vs_key}", base_url="https://x.example.com")]
+    )
     (violation,) = secret_violations(keyed(), moved)
     assert violation.approved == "https://voice.example.com ${secret:vs_key} realtime voice_service"
     assert violation.candidate == "https://x.example.com ${secret:vs_key} realtime voice_service"

@@ -63,7 +63,8 @@ def certificate_problem(pem: str) -> str | None:
     if "PRIVATE KEY" in pem.upper():
         return "holds a private key: store the certificate alone"
     if PEM_CERTIFICATE.fullmatch(pem.strip()) is None:
-        return "must be exactly one PEM certificate (BEGIN CERTIFICATE to END CERTIFICATE)"
+        # the message never quotes the PEM markers: a log search for them must find no text
+        return "must be exactly one PEM certificate and nothing else"
     import ssl  # lazy: keeps the config package light
 
     try:

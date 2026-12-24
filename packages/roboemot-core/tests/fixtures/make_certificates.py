@@ -16,7 +16,7 @@ from pathlib import Path
 
 CERT_FILE = "voice-service-cert.pem"
 KEY_FILE = "voice-service-key.pem"
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 NOT_BEFORE = datetime.datetime(2020, 1, 1, tzinfo=UTC)
 NOT_AFTER = datetime.datetime(2100, 12, 31, tzinfo=UTC)
 NAMES = ("localhost",)

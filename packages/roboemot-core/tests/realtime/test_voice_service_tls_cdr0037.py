@@ -23,7 +23,7 @@ from roboemot.realtime.session import DirectSession
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 SIX = ["character", "situation", "say", "text", "forget", "not_for_me"]
 QUIET = logging.getLogger("tests.realtime.tls_standin")
 QUIET.setLevel(logging.CRITICAL + 1)
