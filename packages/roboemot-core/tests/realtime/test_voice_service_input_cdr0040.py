@@ -4,7 +4,8 @@ function that ends all stream bursts at once (``end_streams()``), an optional ``
 ``open_stream`` that waits for a connect in flight, and a ``speech_started`` that starts a connect
 on speech although ``wants`` and ``would_want`` stay false.
 
-The identifiers are the tests' choice (the CDR names none): see ``test_voice_service_route_cdr0040``.
+The identifiers are the tests' choice (the CDR names none): see
+``test_voice_service_route_cdr0040``.
 """
 
 from __future__ import annotations
@@ -258,6 +259,58 @@ def test_a_stream_opened_after_end_streams_gets_its_own_answer(rig):  # noqa: F8
     assert fresh.result.items == ("new",)
     assert old.result is None
     assert not r.unsettled()
+
+
+def test_end_streams_ends_an_opening_that_waits_for_a_connect_with_nothing_sent(inrig):
+    r = inrig(service_cfg(reserve=0.5))
+    assert r.route.ready()
+    r.route.close("conversation_end")
+    flag = [True]
+    hold_connect(r, flag)
+    job = r.inp.open_stream(SPEECH, RATE, clock=time.monotonic, deadline=time.monotonic() + 30)
+    time.sleep(0.3)
+    assert not job.done and not job.sent  # waiting for the connect
+    r.inp.end_streams()
+    assert job.wait(3)  # it ends, it does not wait for the connect
+    assert not job.sent and job.result is None
+    assert r.route.ready()  # the connect comes after the end: nothing of it follows
+    flag[0] = False
+    r.drain()
+    assert r.appends() == [] and SESSION_UPDATE not in r.kinds()
+    fresh = r.inp.open_stream(SPEECH, RATE)  # a stream opened afterwards works as normal
+    assert wait_until(lambda: fresh.sent)
+    r.drain()
+    assert b"".join(r.appends()) == pcm(SPEECH) and not fresh.done
+
+
+def test_end_streams_ends_an_opening_and_a_piece_still_queued_with_nothing_sent(inrig):
+    r = inrig()
+    assert r.route.ready()
+    gate, entered = threading.Event(), threading.Event()
+    orig = r.route.stream_silence
+
+    def slow(*a, **kw):  # the silence holds the stream thread: what follows stays queued
+        entered.set()
+        assert gate.wait(10)
+        return orig(*a, **kw)
+
+    r.route.stream_silence = slow  # type: ignore[method-assign]
+    r.inp.silence(160)
+    assert entered.wait(5)
+    job = r.inp.open_stream(SPEECH, RATE)
+    r.inp.stream(job, SPEECH[:400])
+    r.inp.end_streams()
+    gate.set()
+    assert job.wait(3)  # it ends
+    r.drain()
+    assert not job.sent and job.result is None
+    assert b"".join(r.appends()) == zeros(160)  # only the silence, no speech of the stream
+    assert SESSION_UPDATE not in r.kinds()
+    fresh = r.inp.open_stream(SPEECH, RATE)  # a stream opened afterwards works as normal
+    r.inp.stream(fresh, SPEECH[:200])
+    r.drain()
+    assert fresh.sent and not fresh.done
+    assert b"".join(r.appends()) == zeros(160) + pcm(SPEECH) + pcm(SPEECH[:200])
 
 
 def test_end_streams_with_nothing_open_does_nothing(rig):  # noqa: F811

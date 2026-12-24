@@ -19,8 +19,9 @@ A ``voice_service`` route (the voice service's ``/v1/live``) gets a new ``VoiceS
 session with the client's conversation id (the owner's ``conversation``: the route's one id for
 all its clients; random per client when none is given, as for the route check; the same across
 its sessions, never logged, reported, in a repr or in the prompts ring). Its codec's
-``NOT_FOR_ME`` and ``FORGOTTEN`` events are handed out; every other ``Unknown`` is dropped. It always allocates through
-``DirectSession``, never sends the platform identifier, and has no fallback or reopen update.
+``NOT_FOR_ME`` and ``FORGOTTEN`` events are handed out; every other ``Unknown`` is dropped. It
+always allocates through ``DirectSession``, never sends the platform identifier, and has no
+fallback or reopen update.
 Its codec's bytes go as binary messages (never in the prompts ring), its dicts as text. On
 ``ready``, before the owner hears of it and before any audio, the service must list every
 feature of ``VOICE_SERVICE_FEATURES`` (else ``service_too_old``) and, while ``local_only()``,
@@ -169,12 +170,12 @@ class RealtimeClient:
     (``key_unavailable``); the header is sent only when the URL rules allow it. ``on_event``
     runs on the client thread for every server event of the subset, ``Malformed`` included;
     ``Unknown`` events are only counted (a ``voice_service`` session's ``NOT_FOR_ME`` and
-    ``FORGOTTEN`` are also handed out). ``conversation``: the id a ``voice_service`` session's
-    ``hello`` carries (None: a random one of this client's own). An exception it raises is counted and logged by type.
-    ``on_close(reason)`` runs when a session fails or closes (a connect that fails, a socket
-    lost, a stall, a stuck send, ``close``), on whichever thread saw it. ``may_send()`` is the
-    owner's gate, asked right before ``session.update`` (the first data) is sent after the
-    handshake; False refuses the session (``reconfigured``). While
+    ``FORGOTTEN`` are also handed out). An exception it raises is counted and logged by type.
+    ``conversation``: the id a ``voice_service`` session's ``hello`` carries (None: a random
+    one of this client's own). ``on_close(reason)`` runs when a session fails or closes (a
+    connect that fails, a socket lost, a stall, a stuck send, ``close``), on whichever thread
+    saw it. ``may_send()`` is the owner's gate, asked right before ``session.update`` (the
+    first data) is sent after the handshake; False refuses the session (``reconfigured``). While
     ``local_only()`` is true (``privacy.pseudonyms_to_cloud``: real names may not reach a cloud
     host) a connect host that is not local is refused (``pseudonyms``) before the socket opens:
     a provider may allocate a cloud host for a local ``base_url`` (SPEC 12).
@@ -823,9 +824,9 @@ class RealtimeClient:
     def _handle(self, event: protocol.ServerEvent, *, local: bool = False) -> None:
         """One event of an open session, the server's or one the codec answered itself
         (``local``): ``Unknown`` is only counted (``_parse``), except a ``voice_service``
-        session's ``NOT_FOR_ME`` and ``FORGOTTEN``, which are handed out as they are; while a response is due it moves
-        the watchdog (``_watch``), then it is handed out. A local ``response.created`` is not
-        the server's first word: the first-token wait goes on."""
+        session's ``NOT_FOR_ME`` and ``FORGOTTEN``, which are handed out as they are; while a
+        response is due it moves the watchdog (``_watch``), then it is handed out. A local
+        ``response.created`` is not the server's first word: the first-token wait goes on."""
         if isinstance(event, protocol.Unknown):
             if event.type in SERVICE_UNKNOWNS and self.route.protocol == VOICE_SERVICE:
                 # the service's wordless turn verdict (settles segments) or the end of a forget

@@ -103,7 +103,9 @@ sends zero-valued audio in order with the stream pieces (``RealtimeRoute.stream_
 stream gate and asleep hold, the robot's speech and a turn in flight do not; no upload budget,
 no ``session.update``, no stream; dropped without a session, at most ``SILENCES_QUEUED_MAX``
 queued). ``end_streams`` ends every stream at once: an open one is cut and each one no turn
-settled ends unanswered, so ``unsettled`` is false at once. ``open_stream`` with a ``deadline``
+settled ends unanswered, so ``unsettled`` is false at once; an opening that waits for a connect
+and an opening or a piece still queued send nothing (the streams' epoch moves on), so no audio of
+a stream opened before it goes after it returns. ``open_stream`` with a ``deadline``
 waits for a connect in flight until the deadline less ``connect_wait_reserve_s`` (too late, or
 no connect: refused, nothing sent), and ``speech_started`` starts a connect on speech for this
 provider although ``wants`` and ``would_want`` stay false (server turns).
@@ -625,17 +627,28 @@ class RealtimeInput:
         job ends without a transcript, no closing silence goes from here), and on a
         ``voice_service`` session each one no turn settled yet ends unanswered
         (``SETTLE_UNANSWERED``), so ``unsettled`` is false at once and a late event of the
-        ended turns settles nothing: a stream opened afterwards waits for its own turn. The
-        session is not reset. Never blocks on the network."""
+        ended turns settles nothing: a stream opened afterwards waits for its own turn. Speech
+        not sent yet ends too: the streams' epoch moves on (``_epoch``), so an opening that
+        waits for a connect, or an opening or a piece still queued on the stream thread, sends
+        nothing more and its job ends; after this returns no audio of a stream opened before it
+        goes. The session is not reset. Never blocks on the network."""
         with self._lock:
             self._turn = None  # the turn in progress is of the ended streams
-            live = [s for s in self._streams if not s.closed and self._streaming(s)]
+            self._epoch += 1  # every stream opened before now is over (``_hold``, ``_stream_op``)
+        # the route's lock: a piece that passed its hold before the move is queued by now, and
+        # one that holds after it sees the new epoch (an opening's ``track`` included)
+        _ = self.route.connected
+        with self._lock:
+            old = [s for s in self._streams if s.job.epoch != self._epoch]
+            live = [s for s in old if s.utt_ms == math.inf and not (s.closed or s.cut)]
         for s in live:
             s.job.cancelled = True
             if self._close(s.job):  # counted once: a cut on the stream thread may come first
                 self.route.count("streams_cut")
         with self._lock:
-            waiting = [s for s in self._streams if s.service and not s.settled]
+            self._turn = None  # one that began meanwhile is of the ended streams too
+            old = [s for s in self._streams if s.job.epoch != self._epoch]
+            waiting = [s for s in old if s.service and not s.settled]
             settled = self._settle(waiting, SETTLE_UNANSWERED)
         self._end_settled(settled)
 
@@ -976,6 +989,10 @@ class RealtimeInput:
             if late is not None:
                 job._end(refused=late)
                 return
+        if job.epoch != self._epoch:  # streams were ended (or revoked) while it waited
+            job.cancelled = True
+            job._end(refused="revoked")
+            return
         instructions, tools = self.route.stream_session(job)  # what the server's own answer reads
         why = self.route.stream_audio(
             self._pcm(samples),
@@ -1013,7 +1030,7 @@ class RealtimeInput:
                 if not waited:
                     waited = True
                     self.route.count(WAITS[pending])
-                if job.wait(HOLD_POLL_S) or self._closed:
+                if job.wait(HOLD_POLL_S) or self._closed or job.epoch != self._epoch:
                     return "cancelled"
                 continue
             if why is None and waited and job.left_s() < reserve_s:
@@ -1028,7 +1045,7 @@ class RealtimeInput:
             self.route.count("audio_reopen_wait")
             end = self._clock() + limit_s
             while not self.route.connected and self.route.opening() and self._clock() < end:
-                if job.wait(HOLD_POLL_S) or self._closed:
+                if job.wait(HOLD_POLL_S) or self._closed or job.epoch != self._epoch:
                     break
         self._stream_reopening = False
 
