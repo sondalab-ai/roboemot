@@ -1,0 +1,50 @@
+id: CDR-0039
+type: feature
+title: 'Voice service step 9a: a turn of the service settles the robot''s speech segments'
+intent: 'Make stream bookkeeping fit the voice service''s turns, on a `voice_service` route only. (1) `decide` in `config/voice_provider.py` gets a third provider `voice_service`: realtime on, mode direct, input audio, turns server, audio_gate server_gates, no backend, no fallback; its entry is the `voice.route` route only if its protocol is `voice_service` (`selectable` leaves it out today), else no route. The schema (`config/schema.py`) still refuses the provider. `RealtimeRoute.blocked` in `realtime/route.py` gives `no_opt_in` for it when either audio opt-in is off, never a turns fallback. (2) `RealtimeInput` in `realtime/input.py` (`_stream_event`, `_stream_boundary`, `claim`, `_judge`, `unsettled`, `_sweep`, `close_stream`, `cut_stream`) settles streams per service turn: the answer goes to all closed unsettled streams of the session, the newest gets transcript and answer, older ones end joined; an open stream waits for the next turn; cut streams get no answer; `not_for_me` and a nameless server error settle them with no answer or as an error; the wait counts from the newest stream''s end and ends unanswered without a reset; no closing silence is sent. (3) `RealtimeClient._handle` in `realtime/client.py` hands out `NOT_FOR_ME` (`realtime/voice_service_wire.py`) for a `voice_service` session. (4) `voice/listener.py` ends joined, not_for_me and unanswered segments silently with their own wordless counters, and shows the did-not-get-it cue for an error. (5) `docs/specs/kickoff.md` section 8 and the design doc describe the settling.'
+rationale: 'Today each speech segment is owed one server turn. The voice service joins segments, says `not_for_me` and then answers nothing, and says nothing for a cough, so a stream is left unsettled and the session is reset or a false did-not-get-it cue shows. A fixed closing silence also splits sentences. Nobody can select the service yet: step 9d does that.'
+scope:
+  - packages/roboemot-core/src/roboemot/config/voice_provider.py
+  - packages/roboemot-core/src/roboemot/realtime/input.py
+  - packages/roboemot-core/src/roboemot/realtime/route.py
+  - packages/roboemot-core/src/roboemot/realtime/client.py
+  - packages/roboemot-core/src/roboemot/voice/listener.py
+  - packages/roboemot-core/tests/realtime/**
+  - packages/roboemot-core/tests/test_voice_provider*.py
+  - docs/specs/kickoff.md
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - Every change in stream settling applies only on a `voice_service` route. The Gemini and OpenAI protocols and `local` and `cloud` behave exactly as now.
+  - 'The schema still refuses `voice.provider: voice_service`, and `voice.route` choices still leave a `voice_service` route out. A cloud provider with a `voice_service` route still gives `no_route`.'
+  - No transcript, audio or conversation id appears in a log, a `repr` or a report. The new counters carry no words.
+  - Do not change `CLAUDE.md`, any `conftest.py`, any `pyproject.toml` or any workflow file.
+  - 'Out of scope: 9b (conversation open/close, silence between segments, per-segment face and music check, stop words, `forget`), 9c (interrupting a reply), 9d (selecting the service), step 10.'
+acceptance_criteria:
+  - '`decide` with the provider `voice_service` (set by `model_copy(update=...)`) and a `voice_service` route as `voice.route` gives realtime on, mode direct, input audio, turns server, audio_gate server_gates, backend none, fallback none, and that route as its entry.'
+  - '`decide` with the provider `voice_service` and a route of another protocol, or none, gives no route. `local` gives what it gives now, and `cloud` with a `voice_service` route still gives `no_route`.'
+  - 'The config schema still rejects `voice.provider: voice_service`, and the `voice.route` choices still leave a `voice_service` route out.'
+  - '`RealtimeRoute.blocked` gives `no_opt_in` for the `voice_service` provider when `privacy.realtime_audio` is off, when `privacy.realtime_audio_unaddressed` is off, when both are off, and after either is turned off while the session is open. It never falls back to robot turns.'
+  - 'One segment and its answer on a `voice_service` route: the closed stream gets the transcript and the answer (`claim` gives ANSWER) and then is settled.'
+  - 'Two segments closed, then one turn answer: the newest stream gets the transcript and answer, the older one ends as joined, its words are handed off once, and neither counts as unsettled afterwards.'
+  - 'Three turns in a row where the middle one is `not_for_me`: the first and third are answered, the middle is settled with no answer, and the third is not taken by the middle one.'
+  - 'A cough with no reply, then a normal turn on the same session: the cough''s stream ends unanswered after `transcript_timeout_s` counted from the end of the newest stream, the session is not reset, and the next turn is answered.'
+  - A server error that names no event, while closed streams wait and no response is open, settles them as not answered, and the listener shows the did-not-get-it cue for it.
+  - An open stream when the answer of an earlier closed one comes is not settled by it and takes the next turn. When only an open stream waits, the response is held and judged when the stream ends.
+  - A cut or cancelled stream never gets an answer. When the newest closed stream was cut, the answer is a fragment (`claim` gives FRAGMENT).
+  - A settled stream takes no later speech_started, transcript or response, and `unsettled`, `_sweep` and `expire` do not count it.
+  - '`close_stream` and `cut_stream` send no closing silence on a `voice_service` route; on a Gemini or OpenAI server-turns route they still send the block of `close_silence_ms`.'
+  - '`RealtimeClient` hands out the `not_for_me` event for a `voice_service` session and still drops `FORGOTTEN` and other `Unknown` events, and every `Unknown` on other protocols.'
+  - The listener ends joined, `not_for_me` and unanswered segments with no answer, no local decode and no did-not-get-it cue, ends a started listening cue without a sound, and counts each kind in its own wordless counter in its report.
+  - The existing tests of the realtime route, the input, the listener and the Gemini and OpenAI protocols pass without a change.
+  - No transcript, audio or conversation id appears in a log line, a `repr` or a report of the new paths.
+  - '`docs/specs/kickoff.md` section 8 and the design doc describe how a turn of the service settles the robot''s segments.'
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#435
+side_effects:
+  - none
+rollback_plan: Revert the commit. Nobody can select the voice service yet (the schema still refuses the provider), so no saved setting or robot depends on the new paths.
+author: assessor
+created_at: "2026-12-24T12:07:26.841Z"
