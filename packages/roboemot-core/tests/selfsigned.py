@@ -172,9 +172,7 @@ def make_cert(
         _tlv(0xA3, _seq(*extensions)),
     )
     cert = _seq(tbs, algorithm, _bits(_sign(tbs, n, d)))
-    private = _seq(
-        *map(_int, (0, n, E, d, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p)))
-    )
+    private = _seq(*map(_int, (0, n, E, d, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p))))
     key = _seq(_int(0), _seq(_oid(RSA), b"\x05\x00"), _octets(private))
     return _pem("CERTIFICATE", cert), _pem("PRIVATE KEY", key)
 

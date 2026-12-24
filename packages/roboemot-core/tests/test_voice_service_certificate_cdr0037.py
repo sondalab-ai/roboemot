@@ -168,9 +168,7 @@ def test_the_same_certificate_needs_nothing_and_a_route_without_one_reads_as_bef
     ],
 )
 def test_a_certificate_change_on_a_keyed_route_needs_the_admin(approved, candidate):
-    (violation,) = secret_violations(
-        keyed(certificate=approved), keyed(certificate=candidate)
-    )
+    (violation,) = secret_violations(keyed(certificate=approved), keyed(certificate=candidate))
     assert violation.kind == "admin" and violation.check == "secret"
     assert violation.path == "llm_routes.vs.api_key"
     assert violation.approved != violation.candidate
