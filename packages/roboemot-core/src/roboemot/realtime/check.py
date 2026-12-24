@@ -13,8 +13,15 @@ and runs, within ``llm_check.deadline_s``:
   ``refused`` (an ``error`` echoing the delete or the item's create), ``unconfirmed`` (no answer
   within the route's ``stall_timeout_s``) or ``not_run``.
 
-A ``voice_service`` route is refused before anything is built or sent (``error:
-voice_service``): its own check is a later step.
+A ``voice_service`` route (the voice service's ``/v1/live``) is checked in direct mode only,
+whatever provider is passed, and charges nothing: the client connects, sends ``hello`` (no
+audio, text, ``say`` or situation), waits for ``ready`` and closes; no turn, item delete or
+first audio runs. Its result is ``connected`` (``setup_ms``: the time to ``ready``) or
+``session_failed`` with the client's reason in ``failure`` (``service_too_old``,
+``pseudonyms``, ``connect_failed``, ``certificate_refused``, ...). The report carries what
+``ready`` said (``service_version``, ``service_voice``, ``service_features``,
+``service_llm_local``), also after a refusal, and the SHA-256 of the stored certificate
+(``certificate_sha256``), also when the connect failed; all None on other protocols.
 
 A ``gemini_live`` route (SPEC 8, Gemini Live wire) is checked in direct mode only, whatever
 provider is passed: its key goes to its own origin, never to a session allocator. Its setup
@@ -130,13 +137,16 @@ class RealtimeReport:
     code when the session failed. ``server_error_code`` / ``server_error_about``: the last server
     error's code and the type of our event it names (never its message). ``error``: the check
     did not complete (``timeout``, ``budget``, ``secret``, ``provider``, ``no_extra``,
-    ``failed``, ``voice_service``: a voice service route is not checked here yet, nothing
-    sent). ``setup_ms``: the connect, from the tools' build to ``session.updated``.
+    ``failed``). ``setup_ms``: the connect, from the tools' build to ``session.updated``
+    (a ``voice_service`` route's ``ready``).
     ``close_code``: the server's close code when it closed the connect (never its reason
     text). ``tools_sent``: the tools of a ``gemini_live`` setup. ``language_codes_sent``: that
     setup carried the transcription language's ``languageCodes`` (no fallback here: a server
     that refuses them closes the connect, ``close_code``). ``usage_reported``: the late token
-    totals a ``gemini_live`` server reported (None: none came in time)."""
+    totals a ``gemini_live`` server reported (None: none came in time). ``service_version``,
+    ``service_voice``, ``service_features``, ``service_llm_local``: what a ``voice_service``
+    route's ``ready`` said; ``certificate_sha256``: the SHA-256 of its stored certificate
+    (capital hex pairs with colons, never the certificate); None elsewhere."""
 
     route: str
     model: str
@@ -163,6 +173,11 @@ class RealtimeReport:
     tools_sent: int = 0
     language_codes_sent: bool = False
     usage_reported: int | None = None
+    service_version: str | None = None
+    service_voice: str | None = None
+    service_features: list[str] | None = None
+    service_llm_local: bool | None = None
+    certificate_sha256: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -249,8 +264,8 @@ def check_realtime_route(
     """Run the check (module docstring) and return its report; blocking, never on an event
     loop. ``router`` gives the key (``auth_headers``) and the daily budget (``used``,
     ``charge``); ``provider`` is the session provider the decided voice's mode selects
-    (None in platform mode without one: ``error: provider``); a ``gemini_live`` route always
-    uses :class:`DirectSession` instead. ``tools()`` builds a ``gemini_live`` setup's tools
+    (None in platform mode without one: ``error: provider``); a ``gemini_live`` or
+    ``voice_service`` route always uses :class:`DirectSession` instead. ``tools()`` builds a ``gemini_live`` setup's tools
     (None from it, or an exception, fails the connect: ``setup_unready``); without it they are
     :func:`offline_tools` of ``cfg``. Raises
     :class:`RouteKindUnsupported`, :class:`RouteKeyUnavailable` and
@@ -268,12 +283,7 @@ def check_realtime_route(
         route.name, route.model, route_endpoint(route), now().isoformat(timespec="seconds")
     )
     report.protocol = route.protocol
-    if route.protocol == VOICE_SERVICE:
-        # its check comes with its own step: nothing is allocated, built or sent
-        report.error = VOICE_SERVICE
-        log.info("realtime route %s check: refused (voice_service)", route.name)
-        return report
-    if route.protocol == GEMINI_LIVE:
+    if route.protocol in (GEMINI_LIVE, VOICE_SERVICE):
         provider = DirectSession()  # its key goes to its own origin only, never an allocator
     if route.api_key in NO_KEY:
         report.header_to_connect_host = "none"
@@ -333,6 +343,7 @@ class _Run:
         self.clock, self.end = clock, end
         self.events: queue.Queue[Any] = queue.Queue()
         self.gemini = route.protocol == GEMINI_LIVE
+        self.service = route.protocol == VOICE_SERVICE
         self.tools: Callable[[], list[dict[str, Any]] | None] = lambda: None
         self.create_refused = False
         self.reply_chars = 0
@@ -374,6 +385,8 @@ class _Run:
         ok = client.connect(update, **timeout)
         snap = client.snapshot()
         self._hosts(snap, client.reason)
+        if self.service:
+            self._service_facts(snap)
         r.close_code = snap.get("close_code")
         r.update_seen = ok
         if not ok:
@@ -383,6 +396,8 @@ class _Run:
             return
         r.setup_ms = round((self.clock() - started) * MS_PER_S, 1)
         r.checks.append(CheckResult(CONNECT, PASS, "", "connected"))
+        if self.service:
+            return  # hello and ready only: no turn, no item delete, no first audio, no charge
         if self.gemini and not tools:
             r.checks.append(CheckResult(TOOLS, SKIP, "no tools", "no_tools"))
         if not self._sent(client, {**protocol.text_item(text, ITEM_ID), "event_id": CREATE_EVENT}):
@@ -464,6 +479,17 @@ class _Run:
             r.header_to_connect_host = "sent"
         elif reason == "url_key_host":
             r.header_to_connect_host = "refused"
+
+    def _service_facts(self, snap: dict[str, Any]) -> None:
+        """A ``voice_service`` route's ``ready`` facts (bounded by the client) and the stored
+        certificate's SHA-256, from the client's snapshot; never the certificate itself."""
+        r = self.report
+        r.service_version = snap.get("service_version")
+        r.service_voice = snap.get("service_voice")
+        features = snap.get("service_features")
+        r.service_features = list(features) if features else None
+        r.service_llm_local = snap.get("service_llm_local")
+        r.certificate_sha256 = (snap.get("tls") or {}).get("fingerprint")
 
     def _next(self, wait_s: float, *, deadline_is_error: bool = True) -> Any:
         """The next event within ``wait_s`` and the deadline; None past either (``error:

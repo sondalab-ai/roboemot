@@ -133,6 +133,7 @@ from .gemini_wire import REFUSED_CLOSE, language_codes
 from .session import (
     DIRECT_ONLY,
     GEMINI_LIVE,
+    VOICE_SERVICE,
     DirectSession,
     ProviderUnavailable,
     SessionProvider,
@@ -289,10 +290,12 @@ def session_update(
     (``transcription_language``, else ``conversation.language``), model (left out when empty)
     and ``hint`` as its ``prompt`` (the robot's name, :meth:`RealtimeRoute.hint`; left out
     when None), and the tools (left as they are when None). The voice is ``route``'s own when
-    it sets one (``realtime_voice``). The route and the realtime check (``realtime.check``, no
-    hint) send the same one."""
+    it sets one (``realtime_voice``). A ``voice_service`` route always carries the transcription
+    language, also for text input: its ``hello`` fixes the conversation's language. The route
+    and the realtime check (``realtime.check``, no hint) send the same one."""
     rt, vad = cfg.voice.realtime_route, cfg.voice.vad
     audio = decide(cfg).input == "audio"
+    language = audio or (route is not None and route.protocol == VOICE_SERVICE)
     return protocol.session_update(
         instructions=instructions,
         input_rate_hz=None  # the server's native rate (protocol.NATIVE_INPUT_RATE_HZ)
@@ -306,7 +309,7 @@ def session_update(
         interrupt_response=interrupt_response and server_turns(cfg),
         tools=tools,
         transcription_language=(rt.transcription_language or cfg.conversation.language)
-        if audio
+        if language
         else None,
         transcription_model=(rt.transcription_model or None) if audio else None,
         transcription_prompt=hint if audio else None,

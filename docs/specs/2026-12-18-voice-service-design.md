@@ -218,7 +218,7 @@ All of them are optional. A client that sends none of them gets today's behaviou
 - **One codec per session.** Each session gets a new `VoiceServiceWire` with the client's conversation id: random per client, the same across that client's sessions, never logged, reported, in a repr or in the prompts ring. Binary messages and audio never enter the prompts ring. There is no fallback or reopen update, and an `error` before `ready` ends the connect at once (`server_error`).
 - **Checks on `ready`, before the owner hears of it and before any audio.** All six features above, else `service_too_old`; with `privacy.pseudonyms_to_cloud` on, `llm_local: true`, else `pseudonyms`. Either closes the socket with only `hello` sent. A service whose `llm_local` is not true counts as not local from then on, whatever its host.
 - **The snapshot** holds the audio bytes sent and received, the codec's counts and the service's `version`, `voice`, `features` and `llm_local`: texts cut to 64 characters, at most 32 features; None or empty for the other protocols.
-- **Not a voice yet.** Until step 9 `decide()` gives no route for it (`no_route`, the robot starts), the web UI's voice switch and `voice.route` choices leave it out, the installer never writes it, and the voice preview and the realtime check refuse it before anything is sent.
+- **Not a voice yet.** Until step 9 `decide()` gives no route for it (`no_route`, the robot starts), the web UI's voice switch and `voice.route` choices leave it out, the installer never writes it, and the voice preview refuses it before anything is sent. The realtime check has its own form (step 8c, below).
 - The service reports no token count, so the route charges its estimate, as for any server without usage.
 
 ### The certificate of a `voice_service` route (step 8b)
@@ -228,6 +228,13 @@ All of them are optional. A client that sends none of them gets today's behaviou
 - **`certificate_refused`.** Another certificate with the same names, the right one on an address it does not name, an expired one, or a self-made one with nothing stored ends the connect with `certificate_refused`, during the TLS handshake: the server gets no HTTP request, so no key and no `hello`. Other protocols keep `connect_failed`.
 - **The admin.** On a route with a key, adding, changing or removing the certificate needs the admin, like a new address: the approval covers exactly that certificate (by its SHA-256). A route without a certificate is approved as before.
 - **Never shown.** The text is in no log line, repr, client snapshot, debug report or web UI list: the snapshot has `tls.fingerprint`, the SHA-256 of the stored certificate as capital hex pairs with colons (as `tls.py` writes it), or None; the web UI shows only whether one is set, cannot write one, and keeps it when another field of the route is edited.
+
+### The realtime check of a `voice_service` route (step 8c)
+
+- **Hello and ready only.** The check builds the runtime's `RealtimeClient` over `DirectSession`, whatever provider is passed, connects to `/v1/live`, sends only `hello` (no audio, text, `say` or situation), waits for `ready` and closes. No text turn, item delete or first-audio step runs, and no tokens are charged. The refusals before anything is sent (not a realtime route, an unreadable key, a spent budget, no realtime extra) are as for any realtime route.
+- **The result.** `connected`, with `setup_ms` the time to `ready`, or `session_failed` with the client's reason in `failure`: `service_too_old`, `pseudonyms`, `connect_failed`, `certificate_refused`, and so on.
+- **The service's facts.** The report adds `service_version`, `service_voice`, `service_features` and `service_llm_local` from the client's snapshot, also after `service_too_old` or `pseudonyms`, and `certificate_sha256` (`tls.fingerprint`), also when the connect failed. All are None on other protocols; a report stored before still loads. `roboemot realtime check` prints them for this route and leaves out the lines that mean nothing here.
+- **The language.** `hello` fixes the conversation's language also for text input, so `session.update` for a `voice_service` route always carries the transcription language (`transcription_language`, else `conversation.language`).
 
 ### Privacy
 

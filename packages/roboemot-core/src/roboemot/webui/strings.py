@@ -658,7 +658,6 @@ EN: dict[str, str] = {
     "route_error_failed": "The check could not be completed.",
     "route_error_provider": "No realtime session provider for this robot (platform mode).",
     "route_error_no_extra": "The realtime extra (websockets) is not installed.",
-    "route_error_voice_service": "A voice service route cannot be checked yet; nothing was sent.",
     "route_running": "Check running...",
     "routes_intro": (
         "Conformance check of each LLM route: streaming, tool call, first-token latency and "
@@ -2195,9 +2194,6 @@ IT: dict[str, str] = {
         "Nessun fornitore di sessioni in tempo reale per questo robot (modalità platform)."
     ),
     "route_error_no_extra": "L'extra realtime (websockets) non è installato.",
-    "route_error_voice_service": (
-        "Un modello del servizio voce non si può ancora controllare; non è stato inviato nulla."
-    ),
     "route_running": "Controllo in corso...",
     "routes_intro": (
         "Controllo di conformità di ogni modello LLM: streaming, chiamata di strumenti, latenza "
