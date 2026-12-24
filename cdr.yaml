@@ -1,0 +1,44 @@
+id: CDR-0041
+type: feature
+title: 'Voice service step 9b part 2: the listener opens and closes a conversation'
+intent: 'Give the listener in `packages/roboemot-core/src/roboemot/voice/listener.py` (segment handling, `_deliver`, `_playback_refusal`, `close_follow_up`, the connect near `RealtimeInput.speech_started`, the report) a conversation state when the decided voice is `voice_service`. Closed: no microphone sound leaves; a segment is decided on the robot as today. When the wake gate (`WakeGate`, `voice/wake.py`) addresses it, the conversation opens and the buffered sound goes as one `RealtimeInput.open_stream(..., deadline=...)` (`realtime/input.py`); words come from the service, local text never goes to a chat route; if it cannot go, show the did-not-get-it cue, answer nothing, close again. Open: a segment streams only with a face looking at the robot and no music or robot radio, whatever `server_gates` lists; else it is decided locally at its end (wake word: goes as in the opening; none: dropped, no cue). Segments over robot speech never stream. Send `RealtimeInput.silence` so each audio-clock interval goes once, delayed by pre-roll plus onset, catching up after failed checks, never past the next segment start. Close after `addressed_window_s` without answered segment or robot speech (never mid-segment, mid-answer or mid-turn); on music or robot radio (sound stops, open segment cut, ended segments still answered, then forget); on a stop word (barge-in spotter over speech, service transcript in silence); on sleep, nap, or provider/route/opt-in change (at once: `end_streams()`, `RealtimeRoute.forget()` in `realtime/route.py`, pending silence dropped). Every close calls `WakeGate.close_window`. Report adds open state and counts per close reason, no words, audio or ids. Update `docs/specs/kickoff.md` sections 8, 12 and the design doc.'
+rationale: Issue 438 added `forget`, `silence`, `end_streams`, `open_stream` with a deadline and `speech_started`, but nothing calls the first three. The listener has no conversation state, so the service cannot hear a whole conversation within the privacy rules.
+scope:
+  - packages/roboemot-core/src/roboemot/voice/listener.py
+  - packages/roboemot-core/src/roboemot/voice/wake.py
+  - packages/roboemot-core/src/roboemot/realtime/input.py
+  - packages/roboemot-core/src/roboemot/realtime/route.py
+  - packages/roboemot-core/tests/**
+  - docs/specs/kickoff.md
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - Applies only when the decided voice is voice_service; local and cloud paths untouched.
+  - Do not change CLAUDE.md, any conftest.py, any pyproject.toml or any workflow file.
+  - No new config setting; use existing voice.fastpath settings.
+  - No transcript or audio in logs or repr.
+  - 'Out of scope: step 9c (talking over the reply or while the service thinks), 9d (settings selection), step 10 (character, situation, robot-started lines).'
+acceptance_criteria:
+  - With a stand-in service recording every sample, no microphone sound is sent while the conversation is closed, for a segment with no face looking at the robot, while music plays, while asleep, or with either opt-in off.
+  - 'Closed: a speech segment is decided on the robot; when the wake gate addresses it the conversation opens and its buffered sound goes as one open_stream with a deadline (no burst, no commit) and its local text never goes to a chat route.'
+  - A speech start or a wake-word-needed decision starts the connect as for robot turns today; a reminder or robot-started line does not open the conversation.
+  - If the opening sound cannot go (no session in time, upload budget, asleep) the did-not-get-it cue shows, nothing is answered and the conversation is closed.
+  - 'Open: a segment streams only with a face looking at the robot and no music or robot radio, regardless of server_gates; a detector that is off or has no data keeps it on the robot; a failed segment is decided locally at its end (wake word: sound goes as in the opening; no wake word: dropped with no cue); a segment over robot speech never streams.'
+  - While open, each audio-clock interval is sent exactly once as speech or silence (also for failed segments and while the robot speaks); the samples from the start of one passed segment to the start of the next match the time between them within one audio chunk for pauses of 0.6 s, 0.8 s and 1.2 s, also with a failed segment between.
+  - The conversation closes after addressed_window_s counted from the later of the last answered segment end and robot speech end, ignores not_for_me/joined/unanswered segments and window_max_s, and never closes while a segment, answer, turn or line is in progress or waiting; two people talking nearby (all not_for_me) close it in time; a connection lost for less than that time does not close it.
+  - Music or robot radio starting stops microphone sound at once and cuts an open segment; an already ended segment still gets and plays its answer with silence continuing, then forget is requested.
+  - A stop word over robot speech stops it at once via the barge-in spotter; in silence it is matched on the service transcript and a stop-only text gets no answer; no second recognizer runs beside a stream; afterwards a sentence without the wake word is not addressed where policy requires it.
+  - Sleep, nap (close_follow_up) and provider, route or opt-in change end all streams and request one forget at once and drop pending silence; every close calls WakeGate.close_window, so the next utterance passes the opening rules, and an announcement opening its reply window afterwards works as today; after a close no sound or silence goes and the WebSocket stays open.
+  - 'A whole conversation on one clock works: open by wake word, answer, follow-up without the name, a failed segment between passed ones, close by silence, then a segment passes the opening rules again.'
+  - The listener report shows whether the conversation is open, the open count and close counts per reason, and no words, audio or ids appear in any report, log or repr.
+  - With local and cloud providers all behavior is unchanged and existing tests pass unchanged; no behavior constant is a literal and no new setting is added.
+  - docs/specs/kickoff.md sections 8 and 12 and the design doc state when a conversation opens and closes and what leaves the robot.
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#441
+side_effects:
+  - external_call
+rollback_plan: Revert the commit; the voice_service provider is not selectable until step 9d, so local and cloud users are unaffected.
+author: assessor
+created_at: "2026-12-24T21:55:30.942Z"
