@@ -2,7 +2,8 @@
 
 Two rules, both fail-closed: a key name that suggests a credential (``is_secret_key``) and a value
 that looks like one whatever its key (``secret_shaped``): a ``${secret:name}`` reference, a URL
-with user info, or a URL whose query or fragment carries a credential-named parameter.
+with user info, a URL whose query or fragment carries a credential-named parameter, or PEM text (a
+route's stored certificate, or a key pasted by mistake).
 """
 
 from __future__ import annotations
@@ -28,6 +29,9 @@ SECRET_REF_FULL = re.compile(r"\$\{secret:[^}]*\}?")
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+")
 URL_USER_INFO = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s@]*@")
 SCHEME_RELATIVE_INFO = re.compile(r"(?<![:\w/])//[^/?#\s@]*@")
+# PEM text: never shown, never written from the web UI (a route certificate shows only whether set)
+PEM_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]+-----")
+PEM_BLOCK = re.compile(r"-----BEGIN [A-Z0-9 ]+-----.*?(?:-----END [A-Z0-9 ]+-----|\Z)", re.DOTALL)
 USERNAME = re.compile(r"[a-z_][a-z0-9_.-]{0,19}", re.IGNORECASE)
 USERNAME_MIXED_MAX = 16  # a longer name of letters and digits looks like a generated token
 TOKEN_PREFIXES = (
@@ -133,6 +137,7 @@ def secret_shaped(value: Any, *, bare_user: bool = True) -> bool:
     if isinstance(value, str):
         return (
             bool(SECRET_REF.search(value))
+            or bool(PEM_BEGIN.search(value))
             or bool(SCHEME_RELATIVE_INFO.search(value))
             or any(_url_secret(m, bare_user) for m in URL.findall(value))
         )
@@ -198,7 +203,9 @@ def shown(key: str, value: Any) -> str:
 
 
 def scrub_text(text: str) -> str:
-    """``text`` with secret references and credential-bearing URLs replaced by ``REDACTED``."""
+    """``text`` with secret references, PEM blocks and credential-bearing URLs replaced by
+    ``REDACTED``."""
     text = SECRET_REF_FULL.sub(REDACTED, text)
+    text = PEM_BLOCK.sub(REDACTED, text)
     text = SCHEME_RELATIVE_INFO.sub(REDACTED + "@", text)
     return URL.sub(lambda m: REDACTED if _url_secret(m.group(0)) else m.group(0), text)

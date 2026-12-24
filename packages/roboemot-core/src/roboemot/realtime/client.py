@@ -26,6 +26,13 @@ say ``llm_local: true`` (else ``pseudonyms``); a refusal closes the socket with 
 sent. A service whose ``llm_local`` is not true counts as not local after ``ready``. Its
 version, voice, features and ``llm_local`` go in the snapshot, bounded.
 
+A ``voice_service`` route over https with a stored ``certificate`` trusts that certificate and
+nothing else (``_tls``: certificate, expiry and host name checks on); without one, the system's
+certificates as for any route. A certificate the checks refuse ends the connect with
+``certificate_refused`` before any HTTP request (no key, no ``hello``); other protocols keep
+``connect_failed``. The certificate text is never logged, reported or in a repr: the snapshot's
+``tls.fingerprint`` is its SHA-256 (capital hex pairs with colons), or None.
+
 Transport rules:
 
 - the only credential is one header, sent only when the URL rules allow it: ``Authorization``,
@@ -63,6 +70,7 @@ import inspect
 import itertools
 import logging
 import secrets
+import ssl
 import threading
 from collections import Counter
 from collections.abc import Callable
@@ -77,6 +85,7 @@ from .. import shutdown
 from ..config.schema import (
     LLMRoute,
     RealtimeRouteConfig,
+    certificate_fingerprint,
     realtime_connect_timeout_s,
     realtime_voice,
 )
@@ -219,6 +228,8 @@ class RealtimeClient:
         self._conversation = secrets.token_hex(CONVERSATION_ID_BYTES)
         # voice_service: what the last ``ready`` said (bounded), None before one or elsewhere
         self._service: dict[str, Any] | None = None
+        # the stored certificate's SHA-256 for the report (never its text), None without one
+        self._fingerprint = certificate_fingerprint(route.certificate)
         self.state = "idle"
         self.reason: str | None = None
         self.close_code: int | None = None  # the server's close code of the last failure
@@ -367,6 +378,8 @@ class RealtimeClient:
                 "service_voice": service.get("voice"),
                 "service_features": list(service.get("features", ())),
                 "service_llm_local": service.get("llm_local"),
+                # the stored certificate the connection trusts, by SHA-256 (None: the system's)
+                "tls": {"fingerprint": self._fingerprint},
                 **{k: self._counts[k] for k in _COUNTERS},
             }
 
@@ -599,6 +612,19 @@ class RealtimeClient:
             log.warning("realtime route %s: session refused (%s)", self.route.name, exc.reason)
             self._fail(exc.reason)
         except Exception as exc:  # a library error can embed the URL: the type only
+            refused = isinstance(exc, ssl.SSLCertVerificationError)
+            if refused and self.route.protocol == VOICE_SERVICE:
+                # the TLS checks refused the server before any HTTP request: nothing was sent
+                log.warning(
+                    "realtime route %s: the service's certificate was refused (%s)",
+                    self.route.name,
+                    "not the stored certificate, expired or not for this address"
+                    if self._fingerprint
+                    else "not trusted by the system",
+                )
+                self._fail("certificate_refused")
+                await self._drop_socket()
+                return False
             # a close during the connect (Gemini's intermittent 1008, S0) is a connect failure
             # the route retries; its code is logged, never its reason text
             code = exc.rcvd.code if isinstance(exc, ConnectionClosed) and exc.rcvd else None
@@ -651,8 +677,10 @@ class RealtimeClient:
         if self._local_only() and not target.local:
             raise _SessionRefused("pseudonyms")  # nothing is sent to the cloud host
         s = self.settings
+        tls = self._tls(target.url)
         return await _NoRedirect(
             target.url,
+            **({"ssl": tls} if tls is not None else {}),
             additional_headers=headers if target.send_key else None,
             user_agent_header=None,
             compression=None,
@@ -664,6 +692,21 @@ class RealtimeClient:
             max_size=s.max_message_bytes,
             logger=WIRE_LOG,
         )
+
+    def _tls(self, url: str) -> ssl.SSLContext | None:
+        """The TLS context of a ``voice_service`` route with a stored certificate on a ``wss``
+        URL: that certificate is the only trust (a self-signed one is its own anchor), with the
+        certificate, its dates and the host name against its names checked. None elsewhere: the
+        library's default context, the system's certificates. Checking is never switched off."""
+        if self.route.protocol != VOICE_SERVICE or not self._fingerprint:
+            return None
+        if not url.lower().startswith("wss://"):
+            return None  # the schema allows a certificate on an https base_url only
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # CERT_REQUIRED, check_hostname on
+        ctx.load_verify_locations(cadata=self.route.certificate.strip())
+        # the stored certificate is a trust anchor itself, also when it is no CA
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+        return ctx
 
     async def _send_update(self, ws: ClientConnection, update: dict[str, Any]) -> None:
         """Send a connect's ``session.update`` through the codec (Gemini's ``setup``), with an

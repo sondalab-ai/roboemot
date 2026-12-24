@@ -121,7 +121,7 @@ llm_routes:
 
 - The client connects to `base_url` plus `/v1/live` (`https` read as `wss`, `http` as `ws`), in direct mode with service turns.
 - The URL and key rules of SPEC 8 apply: the key goes in `Authorization: Bearer` to the route's own origin only, no redirect is followed, and `ws` is accepted only for a local host.
-- **Certificates.** The service usually makes its own certificate. The robot trusts that one certificate and nothing else. Certificate checking is never switched off.
+- **Certificates.** The service usually makes its own certificate. The robot trusts that one certificate and nothing else: the route's `certificate` (step 8b, below). Certificate checking is never switched off.
 
 ### The character
 
@@ -221,6 +221,14 @@ All of them are optional. A client that sends none of them gets today's behaviou
 - **Not a voice yet.** Until step 9 `decide()` gives no route for it (`no_route`, the robot starts), the web UI's voice switch and `voice.route` choices leave it out, the installer never writes it, and the voice preview and the realtime check refuse it before anything is sent.
 - The service reports no token count, so the route charges its estimate, as for any server without usage.
 
+### The certificate of a `voice_service` route (step 8b)
+
+- **Stored whole in the route.** `certificate` on an `llm_routes` entry, empty by default, holds the service's own certificate as PEM text: exactly one certificate that `ssl` loads, at most 16,384 characters, never a private key (a text with one is refused). Only a `protocol: voice_service` route with an `https` `base_url` takes one. No error message holds the text.
+- **The only trust.** With a stored certificate the connection trusts that certificate and nothing else, with the certificate, its dates and the host name checked against its names and addresses; a self-signed, non-CA certificate as `voice_service/tls.py` makes is its own anchor. With an empty one the system's certificates are trusted, as before. Certificate checking is never switched off, and the robot never accepts, stores or replaces a certificate by itself.
+- **`certificate_refused`.** Another certificate with the same names, the right one on an address it does not name, an expired one, or a self-made one with nothing stored ends the connect with `certificate_refused`, during the TLS handshake: the server gets no HTTP request, so no key and no `hello`. Other protocols keep `connect_failed`.
+- **The admin.** On a route with a key, adding, changing or removing the certificate needs the admin, like a new address: the approval covers exactly that certificate (by its SHA-256). A route without a certificate is approved as before.
+- **Never shown.** The text is in no log line, repr, client snapshot, debug report or web UI list: the snapshot has `tls.fingerprint`, the SHA-256 of the stored certificate as capital hex pairs with colons (as `tls.py` writes it), or None; the web UI shows only whether one is set, cannot write one, and keeps it when another field of the route is edited.
+
 ### Privacy
 
 - **Both opt-ins.** The audio leaves the robot although the service is in the home, and while a conversation is open it is each speech segment said while a face looks at the robot and no music plays, also when the words are not for the robot. So the provider needs `privacy.realtime_audio` and `privacy.realtime_audio_unaddressed`, both admin opt-ins. Their consent text names the service's host and says just this.
@@ -262,7 +270,7 @@ Each step moves its planned entry in the SPEC to a description of what was built
 
 ## Left to the builder
 
-- How the trusted certificate is stored and named in the route, and how it is replaced when the service makes a new one.
+- How the owner gets the service's certificate into the route's `certificate`, and replaces it when the service makes a new one (steps 14 and 15).
 - The name and default rows of the tone table.
 - The size limits of `character` and `situation`.
 - The length of the silence after which the conversation closes.
