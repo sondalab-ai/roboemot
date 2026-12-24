@@ -34,6 +34,47 @@ CONNECT_TIMEOUT_MAX_S = 30.0
 DEFAULT_ROUTE_PROTOCOL = "openai_realtime"
 # the voice service's /v1/live (SPEC 8): its route is not selectable as the robot's voice yet
 VOICE_SERVICE_PROTOCOL = "voice_service"
+# a route's stored certificate (SPEC 8): one PEM certificate; a self-signed one with many names
+# stays far below this, and a longer text is refused before it is parsed
+CERTIFICATE_MAX_CHARS = 16_384
+PEM_CERTIFICATE = re.compile(
+    r"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----"
+)
+
+
+def certificate_fingerprint(pem: str) -> str | None:
+    """SHA-256 of a route's stored certificate as capital hex pairs with colons, as
+    ``voice_service/tls.py`` writes it and browsers show it; None for no certificate. Only a
+    certificate that ``LLMRoute`` accepted is passed here."""
+    if not pem.strip():
+        return None
+    import hashlib  # lazy: keeps the config package light
+    import ssl
+
+    digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem.strip())).hexdigest().upper()
+    return ":".join(digest[i : i + 2] for i in range(0, len(digest), 2))
+
+
+def certificate_problem(pem: str) -> str | None:
+    """Why ``pem`` is not exactly one certificate that ``ssl`` loads, or None. The answer never
+    holds any of the text."""
+    if len(pem) > CERTIFICATE_MAX_CHARS:
+        return f"is longer than {CERTIFICATE_MAX_CHARS} characters"
+    if "PRIVATE KEY" in pem.upper():
+        return "holds a private key: store the certificate alone"
+    if PEM_CERTIFICATE.fullmatch(pem.strip()) is None:
+        # the message never quotes the PEM markers: a log search for them must find no text
+        return "must be exactly one PEM certificate and nothing else"
+    import ssl  # lazy: keeps the config package light
+
+    try:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.load_verify_locations(cadata=pem.strip())
+    except (ssl.SSLError, ValueError):
+        return "is not a certificate that ssl can load"
+    if ctx.cert_store_stats().get("x509") != 1:
+        return "must be exactly one PEM certificate"
+    return None
 
 
 def param(
@@ -49,6 +90,7 @@ def param(
     opt_in: bool = False,
     admin_only: bool = False,
     advanced: bool = False,
+    in_repr: bool = True,
 ) -> Any:
     extra: dict[str, Any] = {"restart": restart}
     if unit:
@@ -62,6 +104,8 @@ def param(
     if advanced:
         extra["advanced"] = True
     kwargs: dict[str, Any] = {"description": description, "json_schema_extra": extra}
+    if not in_repr:
+        kwargs["repr"] = False
     if gt is not None:
         kwargs["gt"] = gt
     if ge is not None:
@@ -6839,6 +6883,9 @@ class SurroundingsConfig(Strict):
 
 
 class LLMRoute(Strict):
+    # an error never echoes the input: it can hold a key or the stored certificate
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     @field_validator("api_key")
     @classmethod
     def _no_malformed_secret_reference(cls, value: str) -> str:
@@ -6897,6 +6944,15 @@ class LLMRoute(Strict):
         "direct and turns: robot. voice_service: the RoboEmot voice service at base_url + "
         "/v1/live (http becomes ws, https wss), the key as a bearer to that origin only; not "
         "yet selectable as the robot's voice",
+    )
+    certificate: str = param(
+        "",
+        "The voice service's own certificate (PEM, the certificate alone, never its key) for a "
+        "voice_service route with an https base_url: when set, the connection trusts this "
+        "certificate and nothing else, with the host name checked against its names; empty "
+        "trusts the system's certificates. Never shown; a change on a route with a key needs "
+        "the admin",
+        in_repr=False,
     )
     voice: str = param(
         "",
@@ -6975,7 +7031,20 @@ class LLMRoute(Strict):
                 f"route {self.name}: base_url must be an http(s) URL with a host, without "
                 "spaces, control characters or '\\'"
             )
+        if self.certificate:
+            self._check_certificate()
         return self
+
+    def _check_certificate(self) -> None:
+        """A stored certificate is for a voice_service route over https only, and is exactly one
+        certificate that ``ssl`` loads (SPEC 8, 12). No message holds any of the text."""
+        if self.protocol != VOICE_SERVICE_PROTOCOL:
+            raise ValueError(f"route {self.name}: a certificate needs protocol: voice_service")
+        if not route_url_ok(self.base_url, ("https",)):
+            raise ValueError(f"route {self.name}: a certificate needs an https base_url")
+        problem = certificate_problem(self.certificate)
+        if problem:
+            raise ValueError(f"route {self.name}: the certificate {problem}")
 
 
 def image_routes(cfg: RoboEmotConfig) -> list[LLMRoute]:

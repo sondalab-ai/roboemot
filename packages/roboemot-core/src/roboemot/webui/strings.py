@@ -744,6 +744,9 @@ EN: dict[str, str] = {
     "voice_preview_err_provider": "No sample: no session provider for this route.",
     "voice_preview_err_no_extra": "No sample: the realtime extra is not installed.",
     "voice_preview_err_service_too_old": "No sample: the voice service is too old for this robot.",
+    "voice_preview_err_certificate_refused": (
+        "No sample: the voice service's certificate changed or is not trusted."
+    ),
     "voice_preview_err_voice_service": "No sample: a voice service route cannot be played yet.",
     "voice_preview_err_failed": "No sample: the preview failed.",
     "voice_preview_err_decode": "The sample arrived but the browser could not play it.",
@@ -1126,6 +1129,9 @@ EN: dict[str, str] = {
     "live_code_send_stuck": "send stuck",
     "live_code_stall": "the answer stalled",
     "live_code_service_too_old": "the voice service is too old for this robot",
+    "live_code_certificate_refused": (
+        "the voice service's certificate changed or is not trusted: nothing was sent"
+    ),
     "live_code_no_session": "no session",
     "live_code_timeout": "timed out",
     "live_code_connection": "connection error",
@@ -2293,6 +2299,9 @@ IT: dict[str, str] = {
     "voice_preview_err_service_too_old": (
         "Nessun campione: il servizio voce è troppo vecchio per questo robot."
     ),
+    "voice_preview_err_certificate_refused": (
+        "Nessun campione: il certificato del servizio voce è cambiato o non è fidato."
+    ),
     "voice_preview_err_voice_service": (
         "Nessun campione: un modello del servizio voce non si può ancora ascoltare."
     ),
@@ -2693,6 +2702,9 @@ IT: dict[str, str] = {
     "live_code_send_stuck": "invio bloccato",
     "live_code_stall": "la risposta si è fermata",
     "live_code_service_too_old": "il servizio voce è troppo vecchio per questo robot",
+    "live_code_certificate_refused": (
+        "il certificato del servizio voce è cambiato o non è fidato: non è stato inviato nulla"
+    ),
     "live_code_no_session": "nessuna sessione",
     "live_code_timeout": "tempo scaduto",
     "live_code_connection": "errore di connessione",

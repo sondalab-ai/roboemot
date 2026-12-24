@@ -45,6 +45,7 @@ from .schema import (
     PersonaConfig,
     RoboEmotConfig,
     VoiceConfig,
+    certificate_fingerprint,
     rule_identity,
 )
 
@@ -1083,12 +1084,14 @@ def endpoint_key(url: str) -> tuple[Any, ...]:
 def secret_violations(approved: RoboEmotConfig, candidate: RoboEmotConfig) -> list[Violation]:
     """Routes that would send a key somewhere the approval did not trust (SPEC 8, 11A, 12). A
     route with a key (a ``${secret:name}`` reference or a literal; not empty or ``none``) is
-    trusted with exactly its approved endpoint (scheme, host, port), ``api_key``, ``kind`` and
-    ``protocol``. A candidate route with a key that is new, has another endpoint (an ``http``
-    downgrade included), another ``api_key``, ``kind`` or ``protocol`` needs the admin:
-    otherwise a runtime change could point a key at a host of its choosing (a realtime route
-    sends it to the host a session provider allocates, SPEC 8 Realtime speech route). The
-    values are exact; ``Violation.__str__`` redacts them."""
+    trusted with exactly its approved endpoint (scheme, host, port), ``api_key``, ``kind``,
+    ``protocol`` and ``certificate``. A candidate route with a key that is new, has another
+    endpoint (an ``http`` downgrade included), another ``api_key``, ``kind``, ``protocol`` or
+    certificate (added, changed or removed) needs the admin: otherwise a runtime change could
+    point a key at a host of its choosing (a realtime route sends it to the host a session
+    provider allocates, SPEC 8 Realtime speech route), or a stored certificate could let another
+    server prove it is that host. The values are exact (a certificate by its SHA-256, never its
+    text); ``Violation.__str__`` redacts them."""
     trusted = {r.name: r for r in approved.llm_routes if r.api_key not in NO_KEY}
 
     def same(r: Any) -> bool:
@@ -1099,15 +1102,20 @@ def secret_violations(approved: RoboEmotConfig, candidate: RoboEmotConfig) -> li
             and ref.api_key == r.api_key
             and ref.kind == r.kind
             and ref.protocol == r.protocol
+            and certificate_fingerprint(ref.certificate) == certificate_fingerprint(r.certificate)
         )
 
     def trust(r: Any) -> str:
         """The trusted values as one string (an approval matches on it); a realtime route adds
         its kind and a protocol other than the default its protocol, so approving a route of one
-        kind or protocol never approves the other (an existing approval reads as before)."""
+        kind or protocol never approves the other, and a route with a certificate adds that
+        certificate's SHA-256, so an approval covers exactly that certificate (a route without
+        one, or an existing approval, reads as before)."""
         kind = "" if r.kind == "chat" else f" {r.kind}"
         protocol = "" if r.protocol == DEFAULT_ROUTE_PROTOCOL else f" {r.protocol}"
-        return f"{r.base_url} {r.api_key}{kind}{protocol}"
+        fp = certificate_fingerprint(r.certificate)
+        cert = f" certificate {fp}" if fp else ""
+        return f"{r.base_url} {r.api_key}{kind}{protocol}{cert}"
 
     return [
         Violation(

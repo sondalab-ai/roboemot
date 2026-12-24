@@ -163,6 +163,9 @@ ROUTE_REASONS = (
     "key_unavailable", "oversize", "receive_failed", "send_failed", "send_stuck", "stall",
     # a voice service whose ready lacks a feature the client needs (pseudonyms: above)
     "service_too_old",
+    # a voice service whose certificate the TLS checks refused (not the stored one, expired,
+    # not for the address, or not trusted by the system without a stored one)
+    "certificate_refused",
     # a response run's own (roboemot.realtime.turn)
     "no_session",
 )  # fmt: skip
