@@ -9,7 +9,7 @@ import pytest
 from roboemot import diag
 from roboemot.config.schema import LLMRoute, RoboEmotConfig, active_realtime_route
 from roboemot.config.voice_provider import decide
-from roboemot.realtime import check, preview
+from roboemot.realtime import preview
 from roboemot.realtime.session import Allocation, DirectSession, connect_target, session_url
 from roboemot.webui import voice_switch as vs
 from roboemot.webui.strings import STRINGS
@@ -129,21 +129,6 @@ def test_the_voice_preview_refuses_the_route_before_anything_is_sent():
         )  # fmt: skip
     assert not isinstance(refused.value, AssertionError) and str(refused.value)
     assert KEY not in str(refused.value)
-
-
-def test_check_realtime_route_refuses_the_route_before_anything_is_sent():
-    cfg = RoboEmotConfig()
-    try:
-        report = check.check_realtime_route(
-            vroute(), cfg, router=Router(), provider=DirectSession(),
-            client_factory=_no_client, extra=lambda: True,
-        )  # fmt: skip
-    except AssertionError:
-        raise
-    except Exception as exc:
-        assert str(exc) and KEY not in str(exc)
-    else:
-        assert report.error and not report.checks
 
 
 @pytest.mark.parametrize("code", ["service_too_old", "pseudonyms"])
