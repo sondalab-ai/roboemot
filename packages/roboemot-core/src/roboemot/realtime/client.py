@@ -105,7 +105,7 @@ from .session import (
     UrlRefused,
     connect_target,
 )
-from .voice_service_wire import VoiceServiceWire
+from .voice_service_wire import NOT_FOR_ME, VoiceServiceWire
 from .wire import OpenAIWire, Wire
 
 log = logging.getLogger(__name__)
@@ -815,10 +815,13 @@ class RealtimeClient:
 
     def _handle(self, event: protocol.ServerEvent, *, local: bool = False) -> None:
         """One event of an open session, the server's or one the codec answered itself
-        (``local``): ``Unknown`` is only counted (``_parse``); while a response is due it moves
+        (``local``): ``Unknown`` is only counted (``_parse``), except a ``voice_service``
+        session's ``NOT_FOR_ME``, which is handed out as it is; while a response is due it moves
         the watchdog (``_watch``), then it is handed out. A local ``response.created`` is not
         the server's first word: the first-token wait goes on."""
         if isinstance(event, protocol.Unknown):
+            if event.type == NOT_FOR_ME and self.route.protocol == VOICE_SERVICE:
+                self._deliver(event)  # the service's wordless turn verdict: settles segments
             return
         if self._awaiting and not (local and isinstance(event, protocol.ResponseCreated)):
             self._watch(event)

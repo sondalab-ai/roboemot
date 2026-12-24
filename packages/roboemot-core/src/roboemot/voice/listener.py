@@ -211,6 +211,15 @@ AUDIO_SENT, AUDIO_UNSENT, AUDIO_NOT_HEARD = "sent", "unsent", "not_heard"
 # a streamed segment the server answered on its own and whose transcript never came: the
 # listening cue ends, nothing more (the answer played; server turns, SPEC 8)
 AUDIO_ANSWERED = "answered"
+# a streamed segment a voice_service turn settled with no answer of its own (joined into a
+# newer segment's turn, not for the robot, or no reply): the listening cue ends without a sound
+AUDIO_SETTLED = "settled"
+# ``InputJob.settled`` of those segments -> the wordless counter of each (``realtime_audio``)
+SETTLED_SILENTLY = {
+    "joined": "segments_joined",
+    "not_for_me": "segments_not_for_me",
+    "unanswered": "segments_unanswered",
+}
 # a barge-in's stream the server never confirmed (S3, owner decision 2026-11-08): dropped, not
 # answered; the did-not-get-it cue shows once the robot's speech stopped (no listening cue began)
 AUDIO_DROPPED = "dropped"
@@ -495,6 +504,12 @@ class VoiceListener:
             "turns_fallbacks": 0,  # turns: server without privacy.realtime_audio_unaddressed
             # a streamed segment the server answered on its own, its transcript never in
             "answered_untranscribed": 0,
+            # a voice_service route: streamed segments a service turn settled with no answer of
+            # their own: joined into a newer one's turn, not for the robot, or no reply at all
+            # (a cough); each ends silently, never decoded locally
+            "segments_joined": 0,
+            "segments_not_for_me": 0,
+            "segments_unanswered": 0,
             # S2: barge-ins over the robot's speech that streamed (their opening went), and
             # those whose stream was refused (the barge-in then cut the robot locally)
             "streamed_during_playback": 0,
@@ -1834,6 +1849,8 @@ class VoiceListener:
                         if now >= p.filler_at:
                             self._fill(p)
                         return
+                    if self._service_wait(p, now):
+                        return
                     if p.rt.sent:
                         self._count_audio("transcript_timeouts")
                         self._rt_timeout(p)
@@ -1865,6 +1882,16 @@ class VoiceListener:
         if outcome != "refused":
             with self._lock:
                 self._fillers["transcript"][outcome] += 1
+
+    def _service_wait(self, p: _Handoff, now: float) -> bool:
+        """Whether ``p``'s transcript wait goes on past its deadline: a voice_service stream
+        that left is settled by the service's turns, and one no turn settles ends unanswered
+        ``transcript_timeout_s`` after the newest stream's end (the input's ``settled``), so
+        a cough gets no did-not-get-it cue. Bounded: at most that long again."""
+        job = p.rt
+        if not (p.stream and getattr(job, "service", False) is True and job.sent):
+            return False
+        return now < p.deadline + self._cfg.voice.realtime_route.transcript_timeout_s
 
     def _rt_settled(self, p: _Handoff) -> bool:
         try:
@@ -2132,14 +2159,26 @@ class VoiceListener:
             self._audio_event(AUDIO_UNSENT, p)  # its listening cue ends silently
             self._cancel_job(job)
             return None
-        if p.stream and job.answered:
-            # the server answered it on its own, and its transcript never came: the answer
+        if p.stream and (job.answered or getattr(job, "settled", None) == "answered"):
+            # the server answered it on its own (a voice_service turn: one with no words), and
+            # its transcript never came: the answer
             # played, so neither a local decode nor the did-not-get-it cue (its history keeps
             # no words of the person); its listening cue ends here only if it began (a
             # barge-in's waits for the robot to stop, S3, and its answer may come first)
             self._count_audio("answered_untranscribed")
             if p.cued:
                 self._audio_event(AUDIO_ANSWERED, p)
+            return None
+        settled = getattr(job, "settled", None)
+        silent = SETTLED_SILENTLY.get(settled) if p.stream and isinstance(settled, str) else None
+        if silent is not None:
+            # a voice_service turn settled it with no answer of its own: its words joined a
+            # newer segment's turn, the service said it was not for the robot, or no reply came
+            # (a cough). Neither a local decode nor the did-not-get-it cue; a listening cue
+            # that began ends without a sound
+            self._count_audio(silent)
+            if p.cued:
+                self._audio_event(AUDIO_SETTLED, p)
             return None
         if p.stream and job.playback and not job.sent:
             # a barge-in's segment whose stream never opened: it was heard over the robot's

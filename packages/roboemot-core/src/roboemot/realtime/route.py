@@ -121,6 +121,7 @@ from ..config.schema import (
     realtime_connect_timeout_s,
     realtime_voice,
 )
+from ..config.voice_provider import VOICE_SERVICE as SERVICE_PROVIDER
 from ..config.voice_provider import decide
 from ..diag import EventSink, no_events
 from ..health.network import route_endpoint
@@ -140,6 +141,7 @@ from .session import (
     load_session_provider,
 )
 from .turn import HeldResponse
+from .voice_service_wire import NOT_FOR_ME
 
 log = logging.getLogger(__name__)
 
@@ -676,6 +678,10 @@ class RealtimeRoute:
             return "no_route"
         if voice.input == "audio" and not cfg.privacy.realtime_audio:
             return "no_opt_in"  # audio input needs its own admin opt-in: fail closed
+        if voice.provider == SERVICE_PROVIDER and not cfg.privacy.realtime_audio_unaddressed:
+            # the service hears every segment the server gates let stream: it never runs as
+            # robot turns in its place (``turns_fallback``), it is blocked
+            return "no_opt_in"
         if not (self._extra() if extra is None else extra):
             return "no_extra"
         if self.provider is None:
@@ -1615,6 +1621,17 @@ class RealtimeRoute:
                 self._count("stale_callbacks")
             elif sink is not None:
                 sink.on_event(event, generation)
+        elif isinstance(event, protocol.Unknown) and event.type == NOT_FOR_ME:
+            # the voice service's turn was not for the robot: it settles the waiting streams
+            with self._lock:
+                current = self._current(token)
+                sink = self.input
+                connecting = token is not None and token is self._connecting_token
+                generation = self.generation + 1 if connecting else self.generation
+            if not current:
+                self._count("stale_callbacks")
+            elif sink is not None:
+                sink.on_event(event, generation)
         else:
             with self._lock:
                 current = self._current(token)
@@ -1874,7 +1891,9 @@ class RealtimeRoute:
         the session (``pending_call_resets``, the reset streak's backoff applies): the server
         would refuse every later response on it. An error about one of the robot's own cancels
         (its event id, or the server's no-active-response code) is benign: the response ended,
-        or the server's own interrupt cancelled it first (S2); it resolves no owed answer."""
+        or the server's own interrupt cancelled it first (S2); it resolves no owed answer. On a
+        ``voice_service`` session an error that names no event resolves the waiting streams
+        only while no response is open there (else it fails that response)."""
         with self._lock:
             if not self._current(token):
                 self._counts["stale_callbacks"] += 1
@@ -1897,8 +1916,15 @@ class RealtimeRoute:
             if event.code == PENDING_CALLS or output:
                 # marked before the run hears the error: its fallback cue then names the reset
                 self.last_reset = ("pending_calls", self.clock())
+            # a voice_service error that names no event while a response is open fails that
+            # response (the codec's), not the speech its streams wait to have answered
+            service = getattr(getattr(self._client, "route", None), "protocol", None)
+            replying = service == VOICE_SERVICE and any(
+                r.token is tok for r in self._live.values()
+            )
         self.events("session", "server_error", code=event.code, request=req is not None)
-        if req is None and not output and event.event_id is None and self.input is not None:
+        nameless = req is None and not output and event.event_id is None and not replying
+        if nameless and self.input is not None:
             # about no client event: it may be the server declining to answer owed stream
             # speech (an active response); that entry is resolved (an error that names an
             # event the robot sent, a delete or a truncate, is about that event)
