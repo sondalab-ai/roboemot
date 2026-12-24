@@ -9,10 +9,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture(autouse=True, scope="session")
 def fixture_certificates():
     """The fixture certificate and key (``fixtures/README-certificates.txt``) are made by
-    ``fixtures/make_certificates.py`` when a file of the pair is missing (with ``cryptography``
-    installed; without it the tests that need the pair fail on their own import)."""
-    if importlib.util.find_spec("cryptography") is None:
-        return
+    ``fixtures/make_certificates.py`` (standard library only) when a file of the pair is
+    missing."""
     spec = importlib.util.spec_from_file_location(
         "make_certificates", FIXTURES / "make_certificates.py"
     )

@@ -8,7 +8,6 @@ from __future__ import annotations
 import asyncio
 import datetime
 import hashlib
-import ipaddress
 import json
 import logging
 import ssl
@@ -16,6 +15,7 @@ import threading
 import time
 
 import pytest
+import selfsigned
 from realtime_helpers import KEY, UPDATE, bearer, route, settings, wait_until
 from roboemot.config.schema import LLMRoute
 from roboemot.realtime.client import RealtimeClient
@@ -37,50 +37,9 @@ def make_cert(
     not_before: datetime.datetime = datetime.datetime(2020, 1, 1, tzinfo=UTC),
     not_after: datetime.datetime = datetime.datetime(2100, 1, 1, tzinfo=UTC),
 ) -> tuple[str, str]:
-    """(certificate PEM, key PEM): self-signed, not a CA, like ``voice_service/tls.py`` makes."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-
-    secret = ec.generate_private_key(ec.SECP256R1())
-    who = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "roboemot-extra on test")])
-    names = [*map(x509.DNSName, dns), *(x509.IPAddress(ipaddress.ip_address(i)) for i in ips)]
-    made = (
-        x509.CertificateBuilder()
-        .subject_name(who)
-        .issuer_name(who)
-        .public_key(secret.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(not_before)
-        .not_valid_after(not_after)
-        .add_extension(x509.SubjectAlternativeName(names), critical=False)
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(
-            x509.KeyUsage(
-                digital_signature=True,
-                key_encipherment=False,
-                content_commitment=False,
-                data_encipherment=False,
-                key_agreement=False,
-                key_cert_sign=False,
-                crl_sign=False,
-                encipher_only=False,
-                decipher_only=False,
-            ),
-            critical=True,
-        )
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-        .sign(secret, hashes.SHA256())
-    )
-    return (
-        made.public_bytes(serialization.Encoding.PEM).decode("ascii"),
-        secret.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        ).decode("ascii"),
-    )
+    """(certificate PEM, key PEM): self-signed, not a CA, like ``voice_service/tls.py`` makes
+    (``selfsigned``: the standard library only, the core tests have no ``cryptography``)."""
+    return selfsigned.make_cert(dns=dns, ips=ips, not_before=not_before, not_after=not_after)
 
 
 def fingerprint_of(pem: str) -> str:

@@ -40,12 +40,12 @@ from . import voice_provider
 from .schema import (
     DEFAULT_ROUTE_PROTOCOL,
     SCHEMA_VERSION,
-    certificate_fingerprint,
     WITHDRAW_RULE_FIELDS,
     WITHDRAW_SHARED_FIELDS,
     PersonaConfig,
     RoboEmotConfig,
     VoiceConfig,
+    certificate_fingerprint,
     rule_identity,
 )
 

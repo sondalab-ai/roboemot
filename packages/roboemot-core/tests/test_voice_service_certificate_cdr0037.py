@@ -2,17 +2,18 @@
 approval of a change on a keyed route, the new ``certificate_refused`` reason with its texts, the
 web UI that keeps and hides it, and the fixture certificates of the core tests.
 
-The certificates here are made on the fly with ``cryptography`` (the same shape as
-``voice_service/tls.py`` makes: self-signed, not a CA, names and addresses as alternative names)."""
+The certificates here are made on the fly by ``selfsigned`` with the standard library only (the
+same shape as ``voice_service/tls.py`` makes: self-signed, not a CA, names and addresses as
+alternative names); the core tests have no ``cryptography``."""
 
 from __future__ import annotations
 
 import datetime
-import ipaddress
 import ssl
 from pathlib import Path
 
 import pytest
+import selfsigned
 from roboemot import diag
 from roboemot.config.schema import LLMRoute, RoboEmotConfig
 from roboemot.config.stack import ConfigStack, secret_violations
@@ -32,48 +33,7 @@ def make_cert(
     not_after: datetime.datetime = datetime.datetime(2100, 1, 1, tzinfo=UTC),
 ) -> tuple[str, str]:
     """(certificate PEM, private key PEM) of a self-signed, non-CA certificate."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-
-    secret = ec.generate_private_key(ec.SECP256R1())
-    who = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "roboemot-extra on test")])
-    names = [*map(x509.DNSName, dns), *(x509.IPAddress(ipaddress.ip_address(i)) for i in ips)]
-    made = (
-        x509.CertificateBuilder()
-        .subject_name(who)
-        .issuer_name(who)
-        .public_key(secret.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(not_before)
-        .not_valid_after(not_after)
-        .add_extension(x509.SubjectAlternativeName(names), critical=False)
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(
-            x509.KeyUsage(
-                digital_signature=True,
-                key_encipherment=False,
-                content_commitment=False,
-                data_encipherment=False,
-                key_agreement=False,
-                key_cert_sign=False,
-                crl_sign=False,
-                encipher_only=False,
-                decipher_only=False,
-            ),
-            critical=True,
-        )
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-        .sign(secret, hashes.SHA256())
-    )
-    cert_pem = made.public_bytes(serialization.Encoding.PEM).decode("ascii")
-    key_pem = secret.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    ).decode("ascii")
-    return cert_pem, key_pem
+    return selfsigned.make_cert(dns=dns, ips=ips, not_before=not_before, not_after=not_after)
 
 
 def body_lines(text: str) -> list[str]:
@@ -294,8 +254,6 @@ def test_no_settings_list_shows_the_certificate_text(tmp_path):
 
 
 def test_the_fixture_certificates_are_valid_until_2100_and_the_keys_are_explained():
-    from cryptography import x509
-
     assert FIXTURES.is_dir()
     pems = sorted(FIXTURES.glob("*.pem"))
     certs = [p for p in pems if "BEGIN CERTIFICATE" in p.read_text("ascii")]
@@ -303,8 +261,8 @@ def test_the_fixture_certificates_are_valid_until_2100_and_the_keys_are_explaine
     assert certs and keys
     for path in certs:
         text = path.read_text("ascii")
-        loaded = x509.load_pem_x509_certificate(text.encode("ascii"))
-        assert loaded.not_valid_after_utc.year >= 2100, path.name
+        _not_before, not_after = selfsigned.validity(text)
+        assert not_after.year >= 2100, path.name
         ssl.create_default_context().load_verify_locations(cadata=text)
     notes = [p for p in FIXTURES.glob("*.txt") if p.stat().st_size > 0]
     assert notes, "a short text file says how the fixtures were made"

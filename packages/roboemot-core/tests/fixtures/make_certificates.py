@@ -3,16 +3,19 @@
 the same shape and file extension as ``voice_service/tls.py`` makes. The key protects nothing.
 
 Run ``python packages/roboemot-core/tests/fixtures/make_certificates.py`` to make them again;
-``tests/conftest.py`` makes them when they are missing. Uses ``cryptography`` only (no
-``openssl`` program)."""
+``tests/conftest.py`` makes them when they are missing. Uses the standard library only through
+``tests/selfsigned.py`` (no ``cryptography``, no ``openssl`` program)."""
 
 from __future__ import annotations
 
 import datetime
-import ipaddress
 import os
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # tests/: selfsigned
+
+import selfsigned  # noqa: E402
 
 CERT_FILE = "voice-service-cert.pem"
 KEY_FILE = "voice-service-key.pem"
@@ -25,51 +28,12 @@ ADDRESSES = ("127.0.0.1", "::1")
 
 def make() -> tuple[str, str]:
     """(certificate PEM, key PEM) of a new pair."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-
-    secret = ec.generate_private_key(ec.SECP256R1())
-    who = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "roboemot-extra test fixture")])
-    names = [
-        *map(x509.DNSName, NAMES),
-        *(x509.IPAddress(ipaddress.ip_address(a)) for a in ADDRESSES),
-    ]
-    made = (
-        x509.CertificateBuilder()
-        .subject_name(who)
-        .issuer_name(who)
-        .public_key(secret.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(NOT_BEFORE)
-        .not_valid_after(NOT_AFTER)
-        .add_extension(x509.SubjectAlternativeName(names), critical=False)
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(
-            x509.KeyUsage(
-                digital_signature=True,
-                key_encipherment=False,
-                content_commitment=False,
-                data_encipherment=False,
-                key_agreement=False,
-                key_cert_sign=False,
-                crl_sign=False,
-                encipher_only=False,
-                decipher_only=False,
-            ),
-            critical=True,
-        )
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-        .sign(secret, hashes.SHA256())
-    )
-    return (
-        made.public_bytes(serialization.Encoding.PEM).decode("ascii"),
-        secret.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        ).decode("ascii"),
+    return selfsigned.make_cert(
+        dns=NAMES,
+        ips=ADDRESSES,
+        not_before=NOT_BEFORE,
+        not_after=NOT_AFTER,
+        common_name="roboemot-extra test fixture",
     )
 
 
