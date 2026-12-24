@@ -105,7 +105,7 @@ from .session import (
     UrlRefused,
     connect_target,
 )
-from .voice_service_wire import VoiceServiceWire
+from .voice_service_wire import NOT_FOR_ME, VoiceServiceWire
 from .wire import OpenAIWire, Wire
 
 log = logging.getLogger(__name__)
@@ -165,7 +165,8 @@ class RealtimeClient:
     header resolves empty (or cannot be read) is refused before anything is allocated or sent
     (``key_unavailable``); the header is sent only when the URL rules allow it. ``on_event``
     runs on the client thread for every server event of the subset, ``Malformed`` included;
-    ``Unknown`` events are only counted. An exception it raises is counted and logged by type.
+    ``Unknown`` events are only counted (a ``voice_service`` session's ``NOT_FOR_ME`` is also
+    handed out). An exception it raises is counted and logged by type.
     ``on_close(reason)`` runs when a session fails or closes (a connect that fails, a socket
     lost, a stall, a stuck send, ``close``), on whichever thread saw it. ``may_send()`` is the
     owner's gate, asked right before ``session.update`` (the first data) is sent after the
@@ -815,10 +816,13 @@ class RealtimeClient:
 
     def _handle(self, event: protocol.ServerEvent, *, local: bool = False) -> None:
         """One event of an open session, the server's or one the codec answered itself
-        (``local``): ``Unknown`` is only counted (``_parse``); while a response is due it moves
+        (``local``): ``Unknown`` is only counted (``_parse``), except a ``voice_service``
+        session's ``NOT_FOR_ME``, which is handed out as it is; while a response is due it moves
         the watchdog (``_watch``), then it is handed out. A local ``response.created`` is not
         the server's first word: the first-token wait goes on."""
         if isinstance(event, protocol.Unknown):
+            if event.type == NOT_FOR_ME and self.route.protocol == VOICE_SERVICE:
+                self._deliver(event)  # the service's wordless turn verdict: settles segments
             return
         if self._awaiting and not (local and isinstance(event, protocol.ResponseCreated)):
             self._watch(event)

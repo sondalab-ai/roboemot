@@ -236,6 +236,19 @@ All of them are optional. A client that sends none of them gets today's behaviou
 - **The service's facts.** The report adds `service_version`, `service_voice`, `service_features` and `service_llm_local` from the client's snapshot, also after `service_too_old` or `pseudonyms`, and `certificate_sha256` (`tls.fingerprint`), also when the connect failed. All are None on other protocols; a report stored before still loads. `roboemot realtime check` prints them for this route and leaves out the lines that mean nothing here.
 - **The language.** `hello` fixes the conversation's language also for text input, so `session.update` for a `voice_service` route always carries the transcription language (`transcription_language`, else `conversation.language`).
 
+### How a turn of the service settles the robot's segments (step 9a)
+
+The robot streams each speech segment that passes its gates. With other servers each segment is owed one server turn; the service instead joins segments, answers `not_for_me` and then nothing, and says nothing for a cough. So on a `voice_service` route the robot's bookkeeping follows the service's turns (`RealtimeInput`), and the Gemini and OpenAI routes keep theirs.
+
+- **The provider.** `decide()` knows `voice_service` (the schema still refuses it until step 9d selects it): realtime on, direct mode, audio input, server turns, the `server_gates` gate, no local voice, no fallback, through `voice.route` only when its protocol is `voice_service`, else no route. The route is blocked `no_opt_in` while either audio opt-in is off, also one turned off while the session is open; it never falls back to robot turns.
+- **No closing silence.** A close or a cut sends none: the service ends its turns itself, and a fixed silence split sentences the person went on with.
+- **A turn settles every ended segment.** The `response.created` of a spoken turn goes to all ended segments of the session that no turn settled yet: the newest gets the transcript and the answer; each older one ends joined, its words are in that turn and handed off once. When the newest was cut or cancelled, the answer is a fragment and nobody gets it. A segment still streaming waits for the next turn; when it is the only one waiting, the answer is held and judged when it ends.
+- **`not_for_me` and errors.** `not_for_me` ends the ended segments with no answer. A server error that names no event, while no reply is open, ends them as not answered, and the did-not-get-it cue shows.
+- **A cough.** With no reply, the segments end unanswered `transcript_timeout_s` after the newest one ended. The session is not reset: the service keeps no buffer of the robot's audio.
+- **Long speech.** The wait of every segment counts from the end of the newest segment of the session, and never ends while one still streams. So a long speech of many segments with one answer at its end ends no early segment with the did-not-get-it cue or a local decode; the listener waits for the input to settle each segment, not for a deadline of its own.
+- **Settled is final.** A settled segment takes no later speech start, transcript or response, and no longer holds back the robot's own requests.
+- **The listener.** Joined, `not_for_me` and unanswered segments end with no answer, no local decode and no did-not-get-it cue; a listening cue that began ends without a sound. Each kind has its own counter without words in the listener's `realtime_audio` report: `segments_joined`, `segments_not_for_me`, `segments_unanswered`.
+
 ### Privacy
 
 - **Both opt-ins.** The audio leaves the robot although the service is in the home, and while a conversation is open it is each speech segment said while a face looks at the robot and no music plays, also when the words are not for the robot. So the provider needs `privacy.realtime_audio` and `privacy.realtime_audio_unaddressed`, both admin opt-ins. Their consent text names the service's host and says just this.

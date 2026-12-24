@@ -84,6 +84,20 @@ close mark the stream before its closing silence goes, so the server's answer to
 is judged on them. While a stream streams or owed speech is fresh (``unsettled``), the robot's
 own requests wait.
 
+On a ``voice_service`` route (``service_route``) a stream is owed no answer of its own: the
+service ends its turns itself, joins segments, says ``not_for_me`` and then answers nothing, and
+says nothing for a cough. No closing silence goes (a close or a cut sends none, and a cut resets
+nothing). A spoken turn's ``speech_started`` and completed transcript are collected, and its
+``response.created`` (``claim``) settles every ended stream of the session no turn settled yet:
+the newest gets the turn's words and its answer (``ANSWER``), each older one ends joined; when
+the newest was cut or cancelled the answer is a fragment and none gets it. A stream that still
+streams waits for the next turn; when only it waits, the response is held for it and judged when
+it ends. ``not_for_me`` ends the ended streams with no answer, and a server error that names no
+event (while no response is open) ends them as not answered. A stream no turn settled ends
+unanswered ``transcript_timeout_s`` after the newest stream's end, and the session is not reset.
+A settled stream takes no later event, turn or response, and no longer counts as waiting. Each
+job says why it ended without words (``InputJob.settled``), never with a word of the turn.
+
 A barge-in's stream (``playback``, S2) is opened while the robot speaks: its pieces are not held
 for the robot's speech (every other check holds), and the server's ``speech_started`` for it
 calls ``on_confirm`` (the barge-in's confirmation), outside the lock.
@@ -103,7 +117,7 @@ from typing import Any
 import numpy as np
 
 from .. import shutdown
-from ..config.schema import RoboEmotConfig, realtime_connect_timeout_s
+from ..config.schema import VOICE_SERVICE_PROTOCOL, RoboEmotConfig, realtime_connect_timeout_s
 from ..config.voice_provider import decide
 from ..voice.asr import to_int16
 from . import protocol
@@ -118,6 +132,7 @@ from .route import (
     streams_allowed,
     turns_fallback,
 )
+from .voice_service_wire import NOT_FOR_ME
 
 log = logging.getLogger(__name__)
 GATE = "addressed"  # the gate this input sends under (the decided voice's audio_gate)
@@ -135,8 +150,25 @@ SESSION_WAITS = frozenset({"reopening", "connecting"})  # the waits for a sessio
 # the refusal of a burst whose session came, or would come, with less than
 # connect_wait_reserve_s of its deadline left: decoded locally, and answered
 LATE_SESSION = "late_session"
+# why a voice_service turn ended a stream without words of its own (``InputJob.settled``): its
+# words joined a newer stream's turn, the service said the turn was not for the robot, no reply
+# came within transcript_timeout_s of the newest stream's end, a server error that names no
+# event, or the service answered a turn that had no words
+SETTLE_JOINED = "joined"
+SETTLE_NOT_FOR_ME = "not_for_me"
+SETTLE_UNANSWERED = "unanswered"
+SETTLE_ERROR = "error"
+SETTLE_ANSWERED = "answered"
+SETTLES = (SETTLE_JOINED, SETTLE_NOT_FOR_ME, SETTLE_UNANSWERED, SETTLE_ERROR, SETTLE_ANSWERED)
 
 Key = str | tuple[str, int]
+
+
+def service_route(cfg: RoboEmotConfig) -> bool:
+    """Whether the decided voice runs through a ``voice_service`` route: its turns settle the
+    robot's streams (``RealtimeInput``), and a stream sends no closing silence."""
+    entry = decide(cfg).entry
+    return entry is not None and entry.protocol == VOICE_SERVICE_PROTOCOL
 
 
 @dataclass(frozen=True)
@@ -199,6 +231,10 @@ class InputJob:
         # dropped unconfirmed by the listener at its transcript wait's end (S3): a later
         # speech_started is late (``playback_unconfirmed_late``) and confirms nothing
         self.dropped = False
+        # a stream on a voice_service route: the service's turns settle it (``SERVICE_*``)
+        self.service = False
+        # why a voice_service turn ended it without words of its own (``SETTLES``), None else
+        self.settled: str | None = None
 
     def __repr__(self) -> str:
         return f"InputJob(done={self.done}, refused={self.refused!r})"
@@ -270,6 +306,11 @@ class _Burst:
     end_at: float | None = None
     held_end: int | None = None
     holding: bool = False
+    # a voice_service route: the service's turns settle it (no closing silence, no coverage);
+    # ``settled`` once one did; the turn held for it while it still streamed
+    service: bool = False
+    settled: bool = False
+    held_turn: _ServiceTurn | None = field(default=None, repr=False)
 
     def holds(self, position: int | None) -> bool:
         """Whether an item that starts at ``position`` of the input buffer is this burst's
@@ -325,6 +366,29 @@ class _Owed:
     stream: _Burst | None
     end_ms: int | None
     at: float
+
+
+@dataclass
+class _ServiceTurn:
+    """One spoken turn of the voice service on ``generation``'s session, from its
+    ``speech_started`` to the ``response.created`` that follows it (``claim``): its input items
+    and transcripts, in order. Ids and texts are never in repr."""
+
+    generation: int
+    items: list[Key] = field(default_factory=list, repr=False)
+    texts: list[str] = field(default_factory=list, repr=False)
+
+    def heard(self, max_chars: int) -> Heard | None:
+        """The turn's words as a stream's result; None with no words or too many."""
+        text = " ".join(t for t in (x.strip() for x in self.texts) if t)
+        if not text or len(text) > max_chars:
+            return None
+        items = tuple(k for k in self.items if isinstance(k, str))
+        unnamed = sum(1 for k in self.items if isinstance(k, tuple))
+        return Heard(text, items, self.generation, unnamed)
+
+    def item_ids(self) -> tuple[str, ...]:
+        return tuple(k for k in self.items if isinstance(k, str))
 
 
 @dataclass(frozen=True)
@@ -389,6 +453,9 @@ class RealtimeInput:
         # stream speech the server ended, oldest first, each waiting for the response the
         # server creates for it on its own (turns: server; ``claim``)
         self._owed: list[_Owed] = []
+        # a voice_service route: the spoken turn since its speech_started, until its
+        # response.created settles the session's streams (``claim``)
+        self._turn: _ServiceTurn | None = None
         # the barge-in's confirmation (S2): called (client thread, no lock held) when the
         # server's VAD starts speech of a stream opened during the robot's speech
         self.on_confirm: Callable[[InputJob], None] | None = None
@@ -538,9 +605,12 @@ class RealtimeInput:
 
     def settled(self, job: InputJob) -> bool:
         """Whether ``job`` is over: done, or its session is gone (then it ends without a
-        transcript). The listener asks this on each poll."""
+        transcript). The listener asks this on each poll. A voice_service stream that no turn
+        settled within ``transcript_timeout_s`` of the newest stream's end ends unanswered."""
         if job.done:
             return True
+        if job.service and job.generation is not None:
+            self._expire_service(job.generation)
         if job.generation is not None and (
             not self.route.connected or self.route.generation != job.generation
         ):
@@ -791,6 +861,7 @@ class RealtimeInput:
             max_items=rt.transcript_max_items,
             max_chars=rt.transcript_max_chars,
         )
+        burst.service = job.service = service_route(cfg)
 
         def track(generation: int) -> None:  # under the route's lock, with the send
             job.generation, job.sent = generation, True
@@ -851,7 +922,10 @@ class RealtimeInput:
     def _closing(self, job: InputJob, burst: _Burst, cfg: RoboEmotConfig) -> bool:
         """``close_silence_ms`` of zeros on the stream's session, so the server's VAD ends the
         turn (no sound: not held while the robot speaks; the send gate and the budget still
-        apply). Whether it went."""
+        apply). Whether it went. A voice_service stream sends none: the service ends its turns
+        itself, and a fixed silence would split a sentence the person goes on with."""
+        if burst.service:
+            return True
         zeros = np.zeros(close_samples(job.rate_hz, cfg))
         why = self.route.stream_audio(self._pcm(zeros), closing=True, generation=burst.generation)
         return why is None
@@ -873,6 +947,8 @@ class RealtimeInput:
             idless = self._idless == burst.generation
         if self._close(job):  # counted once: a revoke may have closed it meanwhile
             self.route.count("streams_cut")
+        if burst.service:
+            return  # the service keeps no input buffer: the next turn settles it (a fragment)
         if not closed or idless:
             self._reset_for(burst, force=True)
 
@@ -898,15 +974,21 @@ class RealtimeInput:
         """Before a stream opens: a stream of a session that is gone is dropped; one that ended
         without a result ``transcript_timeout_s`` ago is dropped when the server heard nothing
         of it, and resets the session when it is still not covered (its late items could not be
-        told from the new stream's)."""
+        told from the new stream's). A voice_service stream is never reset for: it ends
+        unanswered once no turn settled it ``transcript_timeout_s`` after the newest one ended
+        (``_expire_service``)."""
         timeout = cfg.voice.realtime_route.transcript_timeout_s
         generation = self.route.generation
+        self._expire_service(generation, timeout)
         with self._lock:
             now = self._clock()
             stale = {
                 id(s)
                 for s in self._streams
-                if s.closed and s.ended_at is not None and now - s.ended_at >= timeout
+                if not s.service
+                and s.closed
+                and s.ended_at is not None
+                and now - s.ended_at >= timeout
             }
             reset = next(
                 (s for s in self._streams if id(s) in stale and s.order and not s.covered()), None
@@ -936,9 +1018,16 @@ class RealtimeInput:
           held one answered part of it, and this one is judged in its place).
 
         None when no stream speech waits: the robot's own request, or a second response. Speech
-        the server ended ``max_age_s`` (``server_answer_wait_s``) ago or more waits no longer."""
+        the server ended ``max_age_s`` (``server_answer_wait_s``) ago or more waits no longer.
+
+        On a voice_service session the service's turn settles the streams instead
+        (``_service_claim``)."""
+        if self._has_service(generation):
+            return self._service_claim(generation)
         now = self._clock()
         with self._lock:
+            if self._turn is not None and self._turn.generation == generation:
+                self._turn = None  # a service turn no waiting stream takes: never kept for one
             self._owed = [
                 o for o in self._owed if o.generation == generation and now - o.at < max_age_s
             ]
@@ -977,11 +1066,20 @@ class RealtimeInput:
         """An ``error`` about no client event (client thread): it may be the server declining
         to answer the oldest owed stream speech (an active response), so that entry is
         resolved now: no response is waited for (``unsettled``), and none is matched to it (a
-        response that comes anyway finds the next entry, or none: it fails closed)."""
+        response that comes anyway finds the next entry, or none: it fails closed). On a
+        voice_service session (the route asks only while no response is open there) every
+        ended stream no turn settled yet ends as not answered (``SETTLE_ERROR``: the listener
+        shows the did-not-get-it cue); a stream still streaming waits for the next turn."""
+        settled: list[tuple[InputJob, str | None, Heard | None]] = []
         with self._lock:
             owed = next((o for o in self._owed if o.generation == generation), None)
             if owed is not None:
                 self._owed.remove(owed)
+            if self._turn is not None and self._turn.generation == generation:
+                self._turn = None
+            ended = [s for s in self._waiting(generation) if s.end_at is not None]
+            settled = self._settle(ended, SETTLE_ERROR)
+        self._end_settled(settled)
 
     def _streaming(self, s: _Burst) -> bool:
         """Stream ``s`` still streams (lock held): the listener has not ended it yet, and
@@ -1007,6 +1105,9 @@ class RealtimeInput:
     def _judge(self, s: _Burst) -> None:
         """Stream ``s`` ended (closed, cut, cancelled or revoked): a server response held for it
         (``WAIT``) is judged now, whole or a fragment, and the route told (``judged``)."""
+        if s.service:
+            self._judge_service(s)
+            return
         with self._lock:
             if not s.holding:
                 return
@@ -1024,13 +1125,21 @@ class RealtimeInput:
         response held for a stream that still streams, or a stream there that sent audio and is
         not covered yet, while it streams and for ``max_age_s`` after it ended or was cut (the
         server's ``speech_stopped`` for it may still be on its way). The robot's own request
-        waits meanwhile (``RealtimeRoute.busy``), so the two are never taken for each other."""
+        waits meanwhile (``RealtimeRoute.busy``), so the two are never taken for each other.
+        On a voice_service session: a stream no turn settled yet, while it streams and until
+        ``transcript_timeout_s`` after the newest one ended (then it ends unanswered,
+        ``_expire_service``); a settled one never counts."""
+        self._expire_service(generation)
         now = self._clock()
         with self._lock:
             if any(o.generation == generation and now - o.at < max_age_s for o in self._owed):
                 return True
             for s in self._streams:
                 if s.generation != generation or s.sent_ms <= 0:
+                    continue
+                if s.service:
+                    if not s.settled:
+                        return True
                     continue
                 if s.holding:
                     return True
@@ -1039,6 +1148,175 @@ class RealtimeInput:
                     return True
             return False
 
+    # ----------------------------------------------------------------- voice_service turns
+
+    def _has_service(self, generation: int) -> bool:
+        """Whether ``generation``'s session has voice_service streams no turn settled yet."""
+        with self._lock:
+            return bool(self._waiting(generation))
+
+    def _waiting(self, generation: int) -> list[_Burst]:
+        """(Lock held.) The voice_service streams of ``generation``'s session no turn settled
+        yet, oldest first."""
+        return [
+            s for s in self._streams if s.service and not s.settled and s.generation == generation
+        ]
+
+    def _settle(
+        self, streams: list[_Burst], why: str, heard: Heard | None = None
+    ) -> list[tuple[InputJob, str | None, Heard | None]]:
+        """(Lock held.) Settle ``streams``: they take no later event, turn or response and no
+        longer count as waiting. Returns each job with ``why`` and ``heard``, to end outside
+        the lock (``_end_settled``)."""
+        out: list[tuple[InputJob, str | None, Heard | None]] = []
+        for s in streams:
+            s.settled = s.closed = True
+            s.holding, s.held_turn = False, None
+            out.append((s.job, why, heard))
+        self._prune()
+        return out
+
+    def _end_settled(self, settled: list[tuple[InputJob, str | None, Heard | None]]) -> None:
+        """End the jobs ``_settle`` returned (outside the lock): with the turn's words, or
+        without, marked with why (``InputJob.settled``). A job that ended already (cut,
+        cancelled) stays as it was."""
+        for job, why, heard in settled:
+            if job.done:
+                continue
+            job.settled = None if heard is not None else why
+            if not job._end(heard):
+                continue
+            if heard is not None:
+                self.route.count("transcripts")
+                self.route.count("audio_items", len(heard.items))
+                if heard.unnamed:
+                    self.route.count("audio_items_unnamed", heard.unnamed)
+
+    def _service_event(self, event: protocol.ServerEvent, gen: int) -> None:
+        """An input event of a voice_service session: a ``speech_started`` begins the service's
+        spoken turn, its completed transcripts are that turn's words (``claim`` gives them to
+        a stream). A stop places nothing: the service ends its turns itself."""
+        with self._lock:
+            if gen <= self._reset_gen:
+                return
+            if isinstance(event, protocol.SpeechBoundary):
+                if event.type == protocol.SPEECH_STARTED:
+                    self._turn = _ServiceTurn(gen)
+                    item = event.item_id
+                    self._turn.items.append(item if item is not None else (ANON, 1))
+                return
+            turn = self._turn
+            if not isinstance(event, protocol.InputTranscript) or not event.final:
+                return
+            if turn is None or turn.generation != gen:
+                return  # words of no turn: no stream takes them
+            if len(turn.texts) >= max(1, self._dead_limit):
+                return  # bounded: one turn has one transcript
+            item = event.item_id
+            if item is not None and item not in turn.items:
+                turn.items.append(item)
+            turn.texts.append(event.text)
+
+    def _service_claim(self, generation: int) -> Claim | None:
+        """``claim`` on a voice_service session: the ``response.created`` of the service's
+        spoken turn (one followed its ``speech_started``; None for any other) settles every
+        ended stream no turn settled yet. The newest gets the turn's words and its answer
+        (``ANSWER``), each older one ends joined (its words are in that turn); when the newest
+        was cut or cancelled the answer is a fragment and none gets it. With only a stream that
+        still streams waiting, the response is held for it (``WAIT``) and judged when it ends
+        (``_judge_service``); a stream that still streams while an ended one is answered waits
+        for the next turn."""
+        released: tuple[InputJob, tuple[str, ...]] | None = None
+        settled: list[tuple[InputJob, str | None, Heard | None]] = []
+        with self._lock:
+            turn = self._turn
+            if turn is None or turn.generation != generation:
+                return None
+            self._turn = None
+            waiting = self._waiting(generation)
+            ended = [s for s in waiting if s.end_at is not None]
+            if not ended:
+                streaming = [s for s in waiting if self._streaming(s)]
+                if not streaming:
+                    return None
+                s = streaming[-1]
+                if s.holding and s.held_turn is not None:  # a second turn while it streams
+                    released = (s.job, s.held_turn.item_ids())
+                    turn.items[:0] = s.held_turn.items
+                    turn.texts[:0] = s.held_turn.texts
+                s.holding, s.held_turn = True, turn
+                s.job.claimed, s.job.judged = True, None
+                claim = Claim(WAIT, s.job, turn.item_ids())
+            else:
+                newest = ended[-1]
+                settled = self._settle(ended[:-1], SETTLE_JOINED)
+                job = newest.job
+                if newest.cut or job.cancelled or job.epoch != self._epoch:
+                    settled += self._settle([newest], SETTLE_UNANSWERED)
+                    claim = Claim(FRAGMENT)
+                else:
+                    job.claimed = True
+                    heard = turn.heard(newest.max_chars)
+                    settled += self._settle([newest], SETTLE_ANSWERED, heard)
+                    claim = Claim(ANSWER, job, turn.item_ids())
+        if released is not None:  # the earlier hold answered a part of it: a fragment
+            self.route.judged(released[0], FRAGMENT, released[1])
+        self._end_settled(settled)
+        return claim
+
+    def _judge_service(self, s: _Burst) -> None:
+        """A voice_service stream with a turn held for it ended: whole, it gets the turn's
+        words and its answer; cut, cancelled or revoked, the answer is a fragment. Either way
+        it is settled."""
+        with self._lock:
+            if not s.holding:
+                return
+            turn = s.held_turn
+            job = s.job
+            whole = turn is not None and not (s.cut or job.cancelled or job.epoch != self._epoch)
+            verdict = ANSWER if whole else FRAGMENT
+            job.judged = verdict
+            items = turn.item_ids() if turn is not None else ()
+            if whole and turn is not None:
+                settled = self._settle([s], SETTLE_ANSWERED, turn.heard(s.max_chars))
+            else:
+                job.claimed = False
+                settled = self._settle([s], SETTLE_UNANSWERED)
+        self._end_settled(settled)
+        self.route.judged(job, verdict, items)
+
+    def _not_for_me(self, generation: int) -> None:
+        """The voice service said its turn was not for the robot (``NOT_FOR_ME``): every ended
+        stream of the session no turn settled yet ends with no answer; one that still streams
+        waits for the next turn."""
+        with self._lock:
+            if generation <= self._reset_gen:
+                return
+            if self._turn is not None and self._turn.generation == generation:
+                self._turn = None
+            ended = [s for s in self._waiting(generation) if s.end_at is not None]
+            settled = self._settle(ended, SETTLE_NOT_FOR_ME)
+        self._end_settled(settled)
+
+    def _expire_service(self, generation: int, timeout_s: float | None = None) -> None:
+        """The voice service sends nothing for a cough: once every waiting stream of the session
+        ended and the newest ended ``transcript_timeout_s`` ago, they all end unanswered. The
+        session is not reset (the service keeps no input buffer of the robot's)."""
+        with self._lock:
+            if not self._waiting(generation):
+                return
+        if timeout_s is None:  # never under the lock: the stack's lock is never taken in it
+            timeout_s = self.route.stack.effective().voice.realtime_route.transcript_timeout_s
+        with self._lock:
+            waiting = self._waiting(generation)
+            ends = [s.end_at for s in waiting]
+            if not ends or any(end is None for end in ends):
+                return
+            if self._clock() - max(e for e in ends if e is not None) < timeout_s:
+                return
+            settled = self._settle(waiting, SETTLE_UNANSWERED)
+        self._end_settled(settled)
+
     # ----------------------------------------------------------------- client thread
 
     def on_event(self, event: protocol.ServerEvent, generation: int | None = None) -> None:
@@ -1046,6 +1324,10 @@ class RealtimeInput:
         session (None: the current one): it belongs to the burst in flight on that session when
         its position is at or after the burst's start; a transcript of no burst is deleted."""
         gen = self.route.generation if generation is None else generation
+        if isinstance(event, protocol.Unknown):  # only the voice service's not_for_me comes
+            if event.type == NOT_FOR_ME:
+                self._not_for_me(gen)
+            return
         named = isinstance(event, protocol.SpeechBoundary | protocol.InputTranscript)
         if self._streams_hold(gen, event.item_id if named else None):
             self._stream_event(event, gen)
@@ -1179,6 +1461,7 @@ class RealtimeInput:
         with self._lock:
             self._epoch += 1
             self._owed.clear()  # robot turns: no response is the server's own any more
+            self._turn = None
             streams = [s for s in self._streams if not s.closed]
         revoked = []
         for stream in streams:
@@ -1193,7 +1476,11 @@ class RealtimeInput:
     def _stream_event(self, event: protocol.ServerEvent, gen: int) -> None:
         """``on_event`` for live streams (module docstring): a start goes to the oldest stream
         of the session the server has not covered, a stop and a transcript to the stream that
-        holds the item; an item of no open stream is deleted."""
+        holds the item; an item of no open stream is deleted. On a voice_service session the
+        service's turn collects them instead (``_service_event``)."""
+        if self._has_service(gen):
+            self._service_event(event, gen)
+            return
         delete: list[tuple[str, int]] = []
         undeletable = after_timeout = 0
         with self._lock:
@@ -1348,8 +1635,11 @@ class RealtimeInput:
             job._end(heard)
 
     def _prune(self) -> None:
-        """Drop the streams that are over and covered (lock held): no later start is theirs."""
-        self._streams = [s for s in self._streams if not (s.closed and s.covered())]
+        """Drop the streams that are over and covered (lock held): no later start is theirs. A
+        voice_service stream stays until a turn (or its wait) settled it."""
+        self._streams = [
+            s for s in self._streams if not (s.closed and (s.settled if s.service else s.covered()))
+        ]
 
     def _transcript(self, live: _Burst, item: str | None, text: str) -> None:
         """A transcript for the burst in flight (lock held); one without an id goes to the

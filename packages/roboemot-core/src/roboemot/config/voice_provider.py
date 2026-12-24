@@ -90,6 +90,19 @@ CLOUD_VOICE: dict[str, Any] = {
     "backend": NO_VOICE,
     "fallback": NO_VOICE,
 }
+# The voice service (``voice_service``): its own route only, which ends the turns itself and
+# hears every segment the server gates let stream. The schema still refuses this provider:
+# only ``model_copy`` sets it until the step that selects the service.
+VOICE_SERVICE = VOICE_SERVICE_PROTOCOL
+SERVICE_VOICE: dict[str, Any] = {
+    "realtime": True,
+    "mode": "direct",
+    "input": AUDIO,
+    "turns": "server",
+    "audio_gate": "server_gates",
+    "backend": NO_VOICE,
+    "fallback": NO_VOICE,
+}
 
 # Why a key is logged in a conversion; a text names no value.
 CONVERTED = "converted: voice.provider and voice.route decide the voice now"
@@ -109,7 +122,7 @@ class DecidedVoice:
     ``privacy.*`` opt-ins that can still block a route, or turn server turns into robot turns,
     are the realtime route's to check (``realtime.route``)."""
 
-    provider: str  # LOCAL or CLOUD: cloud while the realtime route is on
+    provider: str  # LOCAL, CLOUD or VOICE_SERVICE (not selectable yet)
     route: str  # the realtime route's name, "" for none
     entry: LLMRoute | None = field(repr=False)  # its llm_routes entry (it may hold a key)
     realtime: bool  # the realtime route runs
@@ -128,10 +141,25 @@ def decide(cfg: RoboEmotConfig) -> DecidedVoice:
     ``llm_routes`` entry and, for the robot platform's own route, the platform's mode. A cloud
     route that names no realtime entry gives an empty route, so the route is blocked with
     ``no_route``; so does a ``voice_service`` route (``selectable``): it cannot be the robot's
-    voice yet, and the robot still starts."""
+    voice yet, and the robot still starts. The ``voice_service`` provider (only set past the
+    schema, ``model_copy``) runs ``voice.route`` when that entry's protocol is
+    ``voice_service``, with server turns and the server gates; any other gives no route."""
     voice = cfg.voice
     if voice.provider == LOCAL:
         return _decided(LOCAL, "", None, {**LOCAL_VOICE, "backend": voice.backend})
+    if voice.provider == VOICE_SERVICE:
+        entry = next(
+            (
+                r
+                for r in cfg.llm_routes
+                if r.name == voice.route
+                and r.kind == REALTIME_KIND
+                and r.protocol == VOICE_SERVICE_PROTOCOL
+            ),
+            None,
+        )
+        name = entry.name if entry is not None else ""
+        return _decided(VOICE_SERVICE, name, entry, SERVICE_VOICE)
     entry = next((r for r in cfg.llm_routes if r.name == voice.route and selectable(r)), None)
     if entry is None:
         return _decided(CLOUD, "", None, CLOUD_VOICE)
