@@ -93,6 +93,15 @@ on a thread of its own (counted ``connects_on_speech``), and ``pending_connect``
 flight, so the utterance's audio waits for it within its deadline. Only from those two closes
 (the state's reason and the last close's), never from a backoff, a refusal or any other close,
 and one at a time.
+
+A ``voice_service`` route (docs/specs/2026-12-18-voice-service-design.md) owns its conversation
+id: made once, it goes to every client the route builds (each connect's ``hello``), so a lost
+connection goes on with the same conversation; it is never logged, reported, in a repr or in the
+prompts ring. ``forget`` (never blocks, any thread) sends ``session.forget`` on the open session
+and keeps the forget open until ``forgotten`` comes from the session it was last sent on (an
+older session's never closes it); each session stored meanwhile sends it first, before anything
+else. ``stream_silence`` sends the listener's silence beside ``stream_audio``: the stream gate
+but not the robot's speech nor a turn in flight, no upload budget, no ``session.update``.
 """
 
 from __future__ import annotations
@@ -107,6 +116,7 @@ import json
 import logging
 import math
 import os
+import secrets
 import tempfile
 import threading
 import time
@@ -141,7 +151,7 @@ from .session import (
     load_session_provider,
 )
 from .turn import HeldResponse
-from .voice_service_wire import NOT_FOR_ME
+from .voice_service_wire import CONVERSATION_ID_BYTES, FORGOTTEN, NOT_FOR_ME
 
 log = logging.getLogger(__name__)
 
@@ -450,6 +460,14 @@ class RealtimeRoute:
         self.input: Any = None  # the audio input (``on_event``) the input events go to
         self._egress = False  # audio may leave now (kept current: the Live tab reads it often)
         self._client_factory = client_factory
+        # voice_service: the conversation id every client of this route sends in ``hello``, made
+        # once, so a lost connection goes on with the same conversation; never logged, reported,
+        # in a repr or in the prompts ring
+        self._conversation = secrets.token_hex(CONVERSATION_ID_BYTES)
+        # voice_service: a forget asked for (``forget``) whose ``forgotten`` has not come from
+        # the session it was last sent on (``_forget_on``): each next session sends it first
+        self._forget_open = False
+        self._forget_on: _Token | None = None
         # the Live tab's LLM prompts ring (``PromptRing``), set by the runtime: every client this
         # route builds (a reconnect too) records the frames it sends (SPEC 11A, 12)
         self.prompts: PromptRing | None = None
@@ -980,6 +998,11 @@ class RealtimeRoute:
                 self._reopen_after = None
                 self.state, self.reason = "connected", None
                 self._refusals = 0
+                if self._forget_open and token.service:
+                    # an open forget goes first, before any audio, text, line or situation (the
+                    # sends that follow take this lock); only queued: never blocks
+                    self._forget_on = token
+                    client.send(protocol.session_forget())
                 return True
 
             after: list[str | None] = []  # the reset or loss this session follows (store)
@@ -1059,6 +1082,8 @@ class RealtimeRoute:
             platform_id=lambda: self.stack.effective().privacy.realtime_platform_id,
             may_send=lambda: bool(box) and self._may_send_update(token, closes, box[0]),
             prompts=self.prompts,
+            # one conversation for all of this route's sessions (the other protocols get none)
+            **({"conversation": self._conversation} if token.service else {}),
         )
         box.append(client)
         return client
@@ -1635,6 +1660,8 @@ class RealtimeRoute:
                 self._count("stale_callbacks")
             elif sink is not None:
                 sink.on_event(event, generation)
+        elif isinstance(event, protocol.Unknown) and event.type == FORGOTTEN:
+            self._forgotten(token)
         else:
             with self._lock:
                 current = self._current(token)
@@ -2397,6 +2424,87 @@ class RealtimeRoute:
         with self._lock:
             used = self._uploaded()
         return max(0.0, cfg.voice.realtime_route.daily_upload_budget_s - used)
+
+    def forget(self) -> None:
+        """Ask the voice service to forget the conversation (``session.forget``): sent now on
+        an open ``voice_service`` session, and kept open until ``forgotten`` comes from the
+        session it was last sent on; until then each next session sends it first (a connection
+        lost meanwhile, a reset, sleep, a close). Asked again before its ``forgotten`` it does
+        no harm (one open forget). Never blocks (no connect is waited for, nothing is read from
+        the configuration stack: the send is only queued) and may be called from any thread.
+        It carries no data and is not gated."""
+        with self._lock:
+            self._forget_open = True
+            client, token = self._client, self._token
+            up = client is not None and token is not None and token.service
+            if up:
+                self._forget_on = token
+        if up:
+            client.send(protocol.session_forget())
+
+    def _forgotten(self, token: _Token | None) -> None:
+        """The voice service's ``forgotten`` (client thread): it closes the open forget only
+        when it comes from the session the forget was last sent on and that session is still
+        the current one; an older session's never does."""
+        with self._lock:
+            tok = token or self._token
+            mine = tok is not None and tok is self._token and tok is self._forget_on
+            if mine:
+                self._forget_open, self._forget_on = False, None
+            current = self._current(token)
+        if not current:
+            self._count("stale_callbacks")
+
+    def stream_silence(
+        self, samples: int, *, hold: Callable[[], str | None] = lambda: None
+    ) -> str | None:
+        """Send ``samples`` of zero-valued PCM16 on the open ``voice_service`` session (the
+        listener's silence in place of a segment that fails its check, SPEC 8): appends of at
+        most half the message cap, beside ``stream_audio``. The live stream gate is kept, on
+        the committed configuration and atomically with the send (the session fits, server
+        turns with the ``privacy.realtime_audio`` opt-in, ``audio_gate: server_gates``, and
+        what ``hold()`` returns: ``asleep``), but not the robot's speech nor a realtime turn in
+        flight: silence carries no sound. It uses no upload budget, sends no
+        ``session.update`` and opens no stream. None when it was queued, else why it was
+        refused (nothing sent): ``no_session`` (none open: it is dropped, never kept for the
+        next one), ``protocol`` (not a ``voice_service`` route), ``refused`` (the session no
+        longer fits: closed) or the stream gate's reason."""
+        pcm = bytes(max(0, int(samples)) * PCM_SAMPLE_BYTES)
+
+        def piece(cfg: RoboEmotConfig) -> tuple[str | None, Any]:
+            rt, route = cfg.voice.realtime_route, self.route(cfg)
+            client = self._client
+            if client is None or client.state != "connected" or not pcm:
+                return "no_session", None
+            if not self._fits(cfg, client):
+                self._counts["sends_refused"] += 1
+                return "refused", self._detach()
+            if route is None or route.protocol != VOICE_SERVICE:
+                why: str | None = "protocol"
+            elif not server_turns(cfg):
+                why = turns_fallback(cfg) or "turns"
+            elif not cfg.privacy.realtime_audio:
+                why = "no_opt_in"
+            elif decide(cfg).audio_gate != STREAM_GATE:
+                why = "gate"
+            else:
+                why = hold()
+            if why is not None:
+                return why, None
+            step = (
+                rt.max_message_bytes // APPEND_SHARE_OF_CAP // PCM_SAMPLE_BYTES * PCM_SAMPLE_BYTES
+            )
+            for start in range(0, len(pcm), step):
+                client.send(protocol.audio_append(pcm[start : start + step]))
+            return None, None
+
+        why, stale = self._with_config(piece)
+        if stale is not None:
+            client, orphans = stale
+            self._settle(orphans, "reconfigured")
+            if client is not None:
+                self._close_client(client, "reconfigured")
+        return why
 
     def send_control(self, event: dict[str, Any]) -> bool:
         """Send an event that carries no data (``response.cancel``, ``conversation.item.delete``

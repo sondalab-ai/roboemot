@@ -98,6 +98,18 @@ unanswered ``transcript_timeout_s`` after the newest stream's end, and the sessi
 A settled stream takes no later event, turn or response, and no longer counts as waiting. Each
 job says why it ended without words (``InputJob.settled``), never with a word of the turn.
 
+For the listener of a ``voice_service`` route (nothing calls these yet): ``silence(samples)``
+sends zero-valued audio in order with the stream pieces (``RealtimeRoute.stream_silence``: the
+stream gate and asleep hold, the robot's speech and a turn in flight do not; no upload budget,
+no ``session.update``, no stream; dropped without a session, at most ``SILENCES_QUEUED_MAX``
+queued). ``end_streams`` ends every stream at once: an open one is cut and each one no turn
+settled ends unanswered, so ``unsettled`` is false at once; an opening that waits for a connect
+and an opening or a piece still queued send nothing (the streams' epoch moves on), so no audio of
+a stream opened before it goes after it returns. ``open_stream`` with a ``deadline``
+waits for a connect in flight until the deadline less ``connect_wait_reserve_s`` (too late, or
+no connect: refused, nothing sent), and ``speech_started`` starts a connect on speech for this
+provider although ``wants`` and ``would_want`` stay false (server turns).
+
 A barge-in's stream (``playback``, S2) is opened while the robot speaks: its pieces are not held
 for the robot's speech (every other check holds), and the server's ``speech_started`` for it
 calls ``on_confirm`` (the barge-in's confirmation), outside the lock.
@@ -160,6 +172,10 @@ SETTLE_UNANSWERED = "unanswered"
 SETTLE_ERROR = "error"
 SETTLE_ANSWERED = "answered"
 SETTLES = (SETTLE_JOINED, SETTLE_NOT_FOR_ME, SETTLE_UNANSWERED, SETTLE_ERROR, SETTLE_ANSWERED)
+# silences waiting on the stream thread (``silence``) at most; more are dropped, so a slow
+# connection never grows the queue without limit
+SILENCES_QUEUED_MAX = 32
+SILENCE = "silence"  # the stream thread's operation of a silence (no job)
 
 Key = str | tuple[str, int]
 
@@ -445,7 +461,8 @@ class RealtimeInput:
         # live streams (turns: server) still collecting the server's items, oldest first; a
         # session's input events go to them while it has some and no burst (_streams_hold)
         self._streams: list[_Burst] = []
-        self._ops: queue.Queue[tuple[str, InputJob, Any] | None] = queue.Queue()
+        self._ops: queue.Queue[tuple[str, InputJob | None, Any] | None] = queue.Queue()
+        self._silences = 0  # silences queued on the stream thread (``SILENCES_QUEUED_MAX``)
         self._stream_thread: threading.Thread | None = None
         self._clock: Callable[[], float] = time.monotonic  # when a stream ended (the sweep)
         # bumped by a reload that no longer allows streams: an open queued before it is refused
@@ -493,10 +510,28 @@ class RealtimeInput:
         session (``would_want``), the route starts the connect a turn would make
         (``RealtimeRoute.connect_on_speech``: only from a close it reopens on demand, one at a
         time), so the session is usually up by the utterance's end. Never blocks. True when a
-        connect started now."""
-        if self.route.connected or not self.would_want(cfg):
+        connect started now. On a ``voice_service`` route (server turns: ``wants`` and
+        ``would_want`` stay false) the audio streams, so it asks ``_streams_would_go``
+        instead."""
+        if self.route.connected:
+            return False
+        wanted = self._streams_would_go(cfg) if service_route(cfg) else self.would_want(cfg)
+        if not wanted:
             return False
         return bool(self.route.connect_on_speech())
+
+    def _streams_would_go(self, cfg: RoboEmotConfig) -> bool:
+        """Whether a ``voice_service`` route's streams would go but for the session (cheap,
+        any thread): realtime audio input with its opt-in, the robot awake and upload budget
+        left. The route's own block (the other opt-in, the budget) refuses the connect."""
+        voice = decide(cfg)
+        return (
+            voice.realtime
+            and voice.input == "audio"
+            and cfg.privacy.realtime_audio
+            and not self._asleep()
+            and self.route.upload_left_s(cfg) > 0
+        )
 
     def stream_refusal(self, cfg: RoboEmotConfig, *, playback: bool = False) -> str | None:
         """Why a speech segment that starts now cannot stream (``turns: server``; cheap, any
@@ -535,14 +570,19 @@ class RealtimeInput:
         *,
         clock: Callable[[], float] | None = None,
         playback: bool = False,
+        deadline: float | None = None,
     ) -> InputJob:
         """Open a live stream with its first audio (float samples at ``rate_hz``: the pre-roll
         and any audio held for the gates); never blocks. The job ends with the server's
         transcript of the segment, or without one (refused, cut, cancelled, the session
         lost). ``playback``: a barge-in opened it during the robot's speech (S2): its pieces
         are not held while the robot speaks, and its server ``speech_started`` confirms the
-        barge-in (``on_confirm``)."""
-        job = InputJob(np.zeros(0, np.float32), rate_hz, None, clock)
+        barge-in (``on_confirm``). ``deadline`` (``clock``'s time): with no session, the
+        opening waits for a connect in flight (``RealtimeRoute.pending_connect``) as a burst
+        does, until the deadline less ``connect_wait_reserve_s``; a session that comes later,
+        or no connect, refuses it with nothing sent (``late_session``, ``no_session``).
+        Without one nothing is waited for."""
+        job = InputJob(np.zeros(0, np.float32), rate_hz, deadline, clock)
         job.stream, job.epoch, job.playback = True, self._epoch, playback
         return self._op("open", job, samples)
 
@@ -562,6 +602,69 @@ class RealtimeInput:
         and the job is cancelled, so its items are deleted."""
         job.cancelled = True
         self._op("cut", job, None)
+
+    def silence(self, samples: int) -> None:
+        """``samples`` of zero-valued audio at the robot's rate on a ``voice_service`` session
+        (the listener's silence in place of a segment that fails its check), in order with the
+        stream pieces on the stream thread, through ``RealtimeRoute.stream_silence``: the stream
+        gate holds, and asleep stops it, but not the robot's speech nor a realtime turn in
+        flight; no upload budget, no ``session.update``, no stream. Without a session it is
+        dropped, never kept for the next one. Never blocks; at most ``SILENCES_QUEUED_MAX`` wait
+        on the stream thread, the others are dropped."""
+        with self._lock:
+            if self._closed or self._silences >= SILENCES_QUEUED_MAX:
+                return
+            self._silences += 1
+            if self._stream_thread is None:
+                self._stream_thread = threading.Thread(
+                    target=self._stream_loop, name="realtime-stream", daemon=True
+                )
+                self._stream_thread.start()
+        self._ops.put((SILENCE, None, samples))
+
+    def end_streams(self) -> None:
+        """End every stream burst at once (the conversation is over): an open one is cut (its
+        job ends without a transcript, no closing silence goes from here), and on a
+        ``voice_service`` session each one no turn settled yet ends unanswered
+        (``SETTLE_UNANSWERED``), so ``unsettled`` is false at once and a late event of the
+        ended turns settles nothing: a stream opened afterwards waits for its own turn. Speech
+        not sent yet ends too: the streams' epoch moves on (``_epoch``), so an opening that
+        waits for a connect, or an opening or a piece still queued on the stream thread, sends
+        nothing more and its job ends; after this returns no audio of a stream opened before it
+        goes. The session is not reset. Never blocks on the network."""
+        with self._lock:
+            self._turn = None  # the turn in progress is of the ended streams
+            self._epoch += 1  # every stream opened before now is over (``_hold``, ``_stream_op``)
+        # the route's lock: a piece that passed its hold before the move is queued by now, and
+        # one that holds after it sees the new epoch (an opening's ``track`` included)
+        _ = self.route.connected
+        with self._lock:
+            old = [s for s in self._streams if s.job.epoch != self._epoch]
+            live = [s for s in old if s.utt_ms == math.inf and not (s.closed or s.cut)]
+        for s in live:
+            s.job.cancelled = True
+            if self._close(s.job):  # counted once: a cut on the stream thread may come first
+                self.route.count("streams_cut")
+        with self._lock:
+            self._turn = None  # one that began meanwhile is of the ended streams too
+            old = [s for s in self._streams if s.job.epoch != self._epoch]
+            waiting = [s for s in old if s.service and not s.settled]
+            settled = self._settle(waiting, SETTLE_UNANSWERED)
+        self._end_settled(settled)
+
+    def _silence(self, samples: Any) -> None:
+        """A queued silence (stream thread): sent when the stream gate lets it, else dropped."""
+        with self._lock:
+            self._silences = max(0, self._silences - 1)
+        if self._closed:
+            return
+        self.route.stream_silence(int(samples), hold=self._silence_hold)
+
+    def _silence_hold(self) -> str | None:
+        """What stops a silence (under the route's lock: leaf locks only): asleep, a close."""
+        if self._closed:
+            return "cancelled"
+        return "asleep" if self._asleep() else None
 
     def _op(self, kind: str, job: InputJob, arg: Any) -> InputJob:
         with self._lock:
@@ -659,7 +762,7 @@ class RealtimeInput:
                 op = self._ops.get_nowait()
             except queue.Empty:
                 break
-            if op is not None:
+            if op is not None and op[1] is not None:  # a silence has no job
                 op[1]._end(refused="closed")
         if burst is not None:
             self._close(burst.job)
@@ -793,10 +896,14 @@ class RealtimeInput:
                 return
             kind, job, arg = op
             try:
-                self._stream_op(kind, job, arg)
+                if kind == SILENCE:
+                    self._silence(arg)
+                else:
+                    self._stream_op(kind, job, arg)  # type: ignore[arg-type]
             except Exception as exc:  # one bad piece must not end the input
                 log.warning("realtime input: stream: %s", type(exc).__name__)
-                self._close(job)
+                if job is not None:
+                    self._close(job)
 
     def _stream_op(self, kind: str, job: InputJob, arg: Any) -> None:
         """One stream operation, in the order the listener queued them (stream thread). A job
@@ -876,7 +983,16 @@ class RealtimeInput:
                 burst.sent_ms = samples.size / job.rate_hz * MS_PER_S
                 self._streams.append(burst)  # before the send: its first event may come at once
 
-        self._await_reopen(job, reopen_limit_s(cfg))
+        self._await_reopen(job, reopen_limit_s(cfg), lambda: job.epoch != self._epoch)
+        if job.deadline is not None:
+            late = self._await_connect(job, rt.connect_wait_reserve_s)
+            if late is not None:
+                job._end(refused=late)
+                return
+        if job.epoch != self._epoch:  # streams were ended (or revoked) while it waited
+            job.cancelled = True
+            job._end(refused="revoked")
+            return
         instructions, tools = self.route.stream_session(job)  # what the server's own answer reads
         why = self.route.stream_audio(
             self._pcm(samples),
@@ -894,13 +1010,45 @@ class RealtimeInput:
         if ended:  # cancelled between its send and here: it never got its burst retired
             self._cut(job, burst, cfg)
 
-    def _await_reopen(self, job: InputJob, limit_s: float) -> None:
-        """Wait (bounded) for the reconnect of a reset this input made, once."""
+    def _await_connect(self, job: InputJob, reserve_s: float) -> str | None:
+        """An opening with a deadline and no session: wait for the connect in flight
+        (``pending_connect``, counted once as ``WAITS`` says) while more than ``reserve_s``
+        (``connect_wait_reserve_s``) of the deadline is left, as a burst does. None when a
+        session is open in time; else why the opening is refused with nothing sent:
+        ``no_session`` (no connect, none waited for), ``late_session`` (it failed, or came,
+        or would come, too late; counted ``audio_connect_fallbacks``) or ``cancelled``."""
+        waited = False
+        while True:
+            pending = None if self.route.connected else self.route.pending_connect()
+            if pending is None and self.route.connected:
+                why: str | None = None
+            elif pending is None:
+                why = LATE_SESSION if waited else "no_session"
+            elif job.left_s() < reserve_s:
+                why = LATE_SESSION
+            else:
+                if not waited:
+                    waited = True
+                    self.route.count(WAITS[pending])
+                if job.wait(HOLD_POLL_S) or self._closed or job.epoch != self._epoch:
+                    return "cancelled"
+                continue
+            if why is None and waited and job.left_s() < reserve_s:
+                why = LATE_SESSION  # it came, with too little time left for the turn
+            if why == LATE_SESSION:
+                self.route.count("audio_connect_fallbacks")
+            return why
+
+    def _await_reopen(
+        self, job: InputJob, limit_s: float, ended: Callable[[], bool] | None = None
+    ) -> None:
+        """Wait (bounded) for the reconnect of a reset this input made, once; ``ended`` stops
+        the wait early (a stream whose streams were ended meanwhile)."""
         if self._stream_reopening and not self.route.connected and self.route.opening():
             self.route.count("audio_reopen_wait")
             end = self._clock() + limit_s
             while not self.route.connected and self.route.opening() and self._clock() < end:
-                if job.wait(HOLD_POLL_S) or self._closed:
+                if job.wait(HOLD_POLL_S) or self._closed or (ended is not None and ended()):
                     break
         self._stream_reopening = False
 

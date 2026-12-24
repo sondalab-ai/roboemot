@@ -16,9 +16,12 @@ answers itself go through the same path as the server's (the response watchdog, 
 reaches the owner before the ``response.created`` the codec made for it.
 
 A ``voice_service`` route (the voice service's ``/v1/live``) gets a new ``VoiceServiceWire`` per
-session with the client's conversation id (random per client, the same across its sessions,
-never logged, reported, in a repr or in the prompts ring). It always allocates through
-``DirectSession``, never sends the platform identifier, and has no fallback or reopen update.
+session with the client's conversation id (the owner's ``conversation``: the route's one id for
+all its clients; random per client when none is given, as for the route check; the same across
+its sessions, never logged, reported, in a repr or in the prompts ring). Its codec's
+``NOT_FOR_ME`` and ``FORGOTTEN`` events are handed out; every other ``Unknown`` is dropped. It
+always allocates through ``DirectSession``, never sends the platform identifier, and has no
+fallback or reopen update.
 Its codec's bytes go as binary messages (never in the prompts ring), its dicts as text. On
 ``ready``, before the owner hears of it and before any audio, the service must list every
 feature of ``VOICE_SERVICE_FEATURES`` (else ``service_too_old``) and, while ``local_only()``,
@@ -105,7 +108,7 @@ from .session import (
     UrlRefused,
     connect_target,
 )
-from .voice_service_wire import NOT_FOR_ME, VoiceServiceWire
+from .voice_service_wire import CONVERSATION_ID_BYTES, FORGOTTEN, NOT_FOR_ME, VoiceServiceWire
 from .wire import OpenAIWire, Wire
 
 log = logging.getLogger(__name__)
@@ -143,11 +146,12 @@ STATES = ("idle", "connecting", "connected", "closed")
 _SESSIONS = itertools.count(1)
 # the optional features of the voice service's ``ready`` the client needs (else service_too_old)
 VOICE_SERVICE_FEATURES = ("character", "situation", "say", "text", "forget", "not_for_me")
-CONVERSATION_ID_BYTES = 16  # the client-random conversation id: 32 hex characters
 # bounds of the service's own facts in the snapshot (its text is not trusted to be short)
 SERVICE_TEXT_MAX_CHARS = 64
 SERVICE_FEATURES_MAX = 32
 _DIRECT = DirectSession()  # a voice_service route's provider, whatever the client was given
+# the codec's wordless events a voice_service session hands out (every other Unknown is dropped)
+SERVICE_UNKNOWNS = (NOT_FOR_ME, FORGOTTEN)
 
 
 class _NoRedirect(ws_connect):
@@ -165,12 +169,13 @@ class RealtimeClient:
     header resolves empty (or cannot be read) is refused before anything is allocated or sent
     (``key_unavailable``); the header is sent only when the URL rules allow it. ``on_event``
     runs on the client thread for every server event of the subset, ``Malformed`` included;
-    ``Unknown`` events are only counted (a ``voice_service`` session's ``NOT_FOR_ME`` is also
-    handed out). An exception it raises is counted and logged by type.
-    ``on_close(reason)`` runs when a session fails or closes (a connect that fails, a socket
-    lost, a stall, a stuck send, ``close``), on whichever thread saw it. ``may_send()`` is the
-    owner's gate, asked right before ``session.update`` (the first data) is sent after the
-    handshake; False refuses the session (``reconfigured``). While
+    ``Unknown`` events are only counted (a ``voice_service`` session's ``NOT_FOR_ME`` and
+    ``FORGOTTEN`` are also handed out). An exception it raises is counted and logged by type.
+    ``conversation``: the id a ``voice_service`` session's ``hello`` carries (None: a random
+    one of this client's own). ``on_close(reason)`` runs when a session fails or closes (a
+    connect that fails, a socket lost, a stall, a stuck send, ``close``), on whichever thread
+    saw it. ``may_send()`` is the owner's gate, asked right before ``session.update`` (the
+    first data) is sent after the handshake; False refuses the session (``reconfigured``). While
     ``local_only()`` is true (``privacy.pseudonyms_to_cloud``: real names may not reach a cloud
     host) a connect host that is not local is refused (``pseudonyms``) before the socket opens:
     a provider may allocate a cloud host for a local ``base_url`` (SPEC 12).
@@ -190,6 +195,7 @@ class RealtimeClient:
         platform_id: Callable[[], bool] = lambda: False,
         http_client_factory: Callable[[], httpx.AsyncClient] | None = None,
         prompts: PromptRing | None = None,
+        conversation: str | None = None,
     ) -> None:
         self.route, self.settings, self.provider = route, settings, provider
         self._prompts = prompts  # the Live tab's LLM prompts ring: each sent frame (``_tap``)
@@ -224,9 +230,10 @@ class RealtimeClient:
         # connect's reopen update (gemini_live): None (not sent), "preferred", "reopened"
         self._reopen_how: str | None = None
         self._wire: Wire = OpenAIWire(settings.max_message_bytes)  # the session's (``_connect``)
-        # voice_service: the conversation id ``hello`` carries, random per client and the same
-        # across its sessions; never logged, reported or in a repr
-        self._conversation = secrets.token_hex(CONVERSATION_ID_BYTES)
+        # voice_service: the conversation id ``hello`` carries: the owner's (``conversation``,
+        # the route's one id for all its clients), else random per client; the same across the
+        # client's sessions; never logged, reported or in a repr
+        self._conversation = conversation or secrets.token_hex(CONVERSATION_ID_BYTES)
         # voice_service: what the last ``ready`` said (bounded), None before one or elsewhere
         self._service: dict[str, Any] | None = None
         # the stored certificate's SHA-256 for the report (never its text), None without one
@@ -817,12 +824,13 @@ class RealtimeClient:
     def _handle(self, event: protocol.ServerEvent, *, local: bool = False) -> None:
         """One event of an open session, the server's or one the codec answered itself
         (``local``): ``Unknown`` is only counted (``_parse``), except a ``voice_service``
-        session's ``NOT_FOR_ME``, which is handed out as it is; while a response is due it moves
-        the watchdog (``_watch``), then it is handed out. A local ``response.created`` is not
-        the server's first word: the first-token wait goes on."""
+        session's ``NOT_FOR_ME`` and ``FORGOTTEN``, which are handed out as they are; while a
+        response is due it moves the watchdog (``_watch``), then it is handed out. A local
+        ``response.created`` is not the server's first word: the first-token wait goes on."""
         if isinstance(event, protocol.Unknown):
-            if event.type == NOT_FOR_ME and self.route.protocol == VOICE_SERVICE:
-                self._deliver(event)  # the service's wordless turn verdict: settles segments
+            if event.type in SERVICE_UNKNOWNS and self.route.protocol == VOICE_SERVICE:
+                # the service's wordless turn verdict (settles segments) or the end of a forget
+                self._deliver(event)
             return
         if self._awaiting and not (local and isinstance(event, protocol.ResponseCreated)):
             self._watch(event)

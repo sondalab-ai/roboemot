@@ -1,6 +1,6 @@
 """CDR-0039, the client part: a ``voice_service`` session hands out the ``not_for_me`` event (the
-codec's wordless ``Unknown``) and still drops ``FORGOTTEN`` and every other ``Unknown``; the other
-protocols drop every ``Unknown``."""
+codec's wordless ``Unknown``) and, since CDR-0040, ``FORGOTTEN`` too; every other ``Unknown`` is
+dropped, and the other protocols drop every ``Unknown``."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def unknown_types(events: list) -> list[str]:
     return [e.type for e in events if isinstance(e, protocol.Unknown)]
 
 
-def test_a_voice_service_session_hands_out_not_for_me_only(standin):  # noqa: F811
+def test_a_voice_service_session_hands_out_not_for_me_and_forgotten_only(standin):  # noqa: F811
     srv: StandIn = standin()
     events: list = []
     c = make_client(srv, events=events)
@@ -29,7 +29,8 @@ def test_a_voice_service_session_hands_out_not_for_me_only(standin):  # noqa: F8
         c._handle(protocol.Unknown("response.weird"))
     finally:
         c.close()
-    assert unknown_types(events) == [NOT_FOR_ME]
+    # CDR-0040: FORGOTTEN is handed out too, in the order it came
+    assert unknown_types(events) == [FORGOTTEN, NOT_FOR_ME]
 
 
 def test_the_other_protocols_drop_every_unknown_event():
