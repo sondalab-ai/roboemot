@@ -1849,7 +1849,7 @@ class VoiceListener:
                         if now >= p.filler_at:
                             self._fill(p)
                         return
-                    if self._service_wait(p, now):
+                    if self._service_wait(p):
                         return
                     if p.rt.sent:
                         self._count_audio("transcript_timeouts")
@@ -1883,15 +1883,13 @@ class VoiceListener:
             with self._lock:
                 self._fillers["transcript"][outcome] += 1
 
-    def _service_wait(self, p: _Handoff, now: float) -> bool:
+    def _service_wait(self, p: _Handoff) -> bool:
         """Whether ``p``'s transcript wait goes on past its deadline: a voice_service stream
-        that left is settled by the service's turns, and one no turn settles ends unanswered
-        ``transcript_timeout_s`` after the newest stream's end (the input's ``settled``), so
-        a cough gets no did-not-get-it cue. Bounded: at most that long again."""
-        job = p.rt
-        if not (p.stream and getattr(job, "service", False) is True and job.sent):
-            return False
-        return now < p.deadline + self._cfg.voice.realtime_route.transcript_timeout_s
+        that left is settled by the service's turns, and the input alone ends the wait (its
+        ``settled``): unanswered ``transcript_timeout_s`` after the newest stream of the session
+        ended, never while one still streams, so neither long speech (one turn for many
+        segments) nor a cough gets a did-not-get-it cue. Its own deadline never ends it."""
+        return bool(p.stream and p.rt.service and p.rt.sent)
 
     def _rt_settled(self, p: _Handoff) -> bool:
         try:
@@ -2159,7 +2157,7 @@ class VoiceListener:
             self._audio_event(AUDIO_UNSENT, p)  # its listening cue ends silently
             self._cancel_job(job)
             return None
-        if p.stream and (job.answered or getattr(job, "settled", None) == "answered"):
+        if p.stream and (job.answered or job.settled == "answered"):
             # the server answered it on its own (a voice_service turn: one with no words), and
             # its transcript never came: the answer
             # played, so neither a local decode nor the did-not-get-it cue (its history keeps
@@ -2169,8 +2167,7 @@ class VoiceListener:
             if p.cued:
                 self._audio_event(AUDIO_ANSWERED, p)
             return None
-        settled = getattr(job, "settled", None)
-        silent = SETTLED_SILENTLY.get(settled) if p.stream and isinstance(settled, str) else None
+        silent = SETTLED_SILENTLY.get(job.settled) if p.stream and job.settled else None
         if silent is not None:
             # a voice_service turn settled it with no answer of its own: its words joined a
             # newer segment's turn, the service said it was not for the robot, or no reply came

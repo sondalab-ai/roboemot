@@ -15,11 +15,12 @@ import json
 import logging
 import math
 from collections import Counter
+from functools import partial
 
 import numpy as np
 import pytest
-from realtime_helpers import wait_until
 from reachy_config import reachy_config
+from realtime_helpers import wait_until
 from roboemot.config.schema import LLMRoute, RoboEmotConfig
 from roboemot.config.voice_provider import decide
 from roboemot.realtime import protocol
@@ -59,7 +60,9 @@ def make_cfg(base: RoboEmotConfig | None = None, protocol_name: str = "voice_ser
     )
     rt = base.voice.realtime_route.model_copy(update={"server_gates": []})
     provider = "voice_service" if protocol_name == "voice_service" else "cloud"
-    voice = base.voice.model_copy(update={"provider": provider, "route": "vs", "realtime_route": rt})
+    voice = base.voice.model_copy(
+        update={"provider": provider, "route": "vs", "realtime_route": rt}
+    )
     return base.model_copy(
         update={"privacy": privacy, "voice": voice, "llm_routes": [service_route(protocol_name)]}
     )
@@ -584,9 +587,49 @@ def test_a_server_error_gives_the_did_not_get_it_cue(ears, caplog):
     assert WORDS not in caplog.text
 
 
+def streamed(ear: Ear, n: int) -> bool:
+    """``n`` streams are in, each closed and sent."""
+    streams = ear.inp._streams
+    return len(streams) == n and all(s.utt_ms != math.inf and s.job.sent for s in streams)
+
+
+def test_long_speech_of_many_segments_and_one_answer_ends_no_segment_unheard(ears):
+    """Eight segments of 3 s with short pauses (about 30 s), then one answer, on one clock for the
+    input and the listener: the wait counts from the end of the newest stream of the session, not
+    of each segment, so none of the early segments ends with the did-not-get-it cue or a local
+    decode, and every older one ends joined."""
+    ear = ears()
+    ear.inp._clock = lambda: ear.r.now  # one clock for the input and the listener
+    timeout = ear.cfg.voice.realtime_route.transcript_timeout_s
+    n = 8
+    start = ear.r.now
+    for i in range(n):
+        ear.r.say(3.0)
+        assert wait_until(partial(streamed, ear, i + 1))
+        ear.r.listener.poll_handoff()
+    assert ear.r.now - start > 2 * timeout  # past any bound counted from the first segment's end
+    newest_end = max(s.end_at for s in ear.inp._streams if s.end_at is not None)
+    ear.r.now = newest_end + timeout - 0.5  # the wait from the newest end is not over yet
+    ear.r.listener.poll_handoff()
+    assert not any(s.job.done for s in ear.inp._streams)
+    assert [e for e, _ in ear.cues] == ["sent"] * n
+    ear.turn("i1", WORDS)
+    ear.pump()
+    assert not [e for e, _ in ear.cues if e in FAILED_CUES]
+    audio = ear.audio()
+    assert audio.get("local_fallbacks", 0) == 0
+    assert audio.get("transcript_timeouts", 0) == ear.before.get("transcript_timeouts", 0)
+    assert audio.get("segments_joined", 0) - ear.before.get("segments_joined", 0) == n - 1
+    assert [u.text for u in ear.r.utterances] == [WORDS]
+
+
 def test_each_kind_has_a_counter_of_its_own_and_no_words(ears):
-    runs = {"answered": run_answered, "joined": run_joined, "not_for_me": run_not_for_me,
-            "unanswered": run_unanswered}  # fmt: skip
+    runs = {
+        "answered": run_answered,
+        "joined": run_joined,
+        "not_for_me": run_not_for_me,
+        "unanswered": run_unanswered,
+    }
     incremented: dict[str, set[str]] = {}
     for kind, run in runs.items():
         ear = ears()

@@ -194,11 +194,13 @@ class _Token:
     """Identifies one client's callbacks: those of a client that is not the current (or the
     connecting) one are dropped, so a late close of an old session never touches a new one.
     ``detached``: the route let go of that client itself, so its close is expected.
-    ``gemini``: its session speaks Gemini Live; ``leaving``: its server said it will close it
-    (``goAway``), so it is closed and reconnected once nothing runs on it."""
+    ``gemini``: its session speaks Gemini Live; ``service``: it speaks to the voice service;
+    ``leaving``: its server said it will close it (``goAway``), so it is closed and reconnected
+    once nothing runs on it."""
 
     detached: bool = False
     gemini: bool = False
+    service: bool = False
     leaving: bool = False
 
 
@@ -1041,6 +1043,7 @@ class RealtimeRoute:
         with self._lock:
             closes = self._closes
         token.gemini = route.protocol == GEMINI_LIVE
+        token.service = route.protocol == VOICE_SERVICE
         box: list[Any] = []
         client = factory(
             route,
@@ -1918,8 +1921,7 @@ class RealtimeRoute:
                 self.last_reset = ("pending_calls", self.clock())
             # a voice_service error that names no event while a response is open fails that
             # response (the codec's), not the speech its streams wait to have answered
-            service = getattr(getattr(self._client, "route", None), "protocol", None)
-            replying = service == VOICE_SERVICE and any(
+            replying = tok is not None and tok.service and any(
                 r.token is tok for r in self._live.values()
             )
         self.events("session", "server_error", code=event.code, request=req is not None)

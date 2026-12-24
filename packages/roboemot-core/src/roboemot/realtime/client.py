@@ -165,7 +165,8 @@ class RealtimeClient:
     header resolves empty (or cannot be read) is refused before anything is allocated or sent
     (``key_unavailable``); the header is sent only when the URL rules allow it. ``on_event``
     runs on the client thread for every server event of the subset, ``Malformed`` included;
-    ``Unknown`` events are only counted. An exception it raises is counted and logged by type.
+    ``Unknown`` events are only counted (a ``voice_service`` session's ``NOT_FOR_ME`` is also
+    handed out). An exception it raises is counted and logged by type.
     ``on_close(reason)`` runs when a session fails or closes (a connect that fails, a socket
     lost, a stall, a stuck send, ``close``), on whichever thread saw it. ``may_send()`` is the
     owner's gate, asked right before ``session.update`` (the first data) is sent after the

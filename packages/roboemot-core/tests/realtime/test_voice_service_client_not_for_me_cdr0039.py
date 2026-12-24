@@ -45,7 +45,9 @@ def test_the_other_protocols_drop_every_unknown_event():
     ]
     for route in routes:
         events: list = []
-        c = RealtimeClient(route, settings(), DirectSession(), on_event=events.append)
+        c = RealtimeClient(
+            route, settings(), DirectSession(), auth_headers=dict, on_event=events.append
+        )
         c._handle(protocol.Unknown(NOT_FOR_ME))
         c._handle(protocol.Unknown(FORGOTTEN))
         c._handle(protocol.Unknown("x"))

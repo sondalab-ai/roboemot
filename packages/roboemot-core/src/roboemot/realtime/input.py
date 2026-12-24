@@ -609,7 +609,7 @@ class RealtimeInput:
         settled within ``transcript_timeout_s`` of the newest stream's end ends unanswered."""
         if job.done:
             return True
-        if getattr(job, "service", False) is True and job.generation is not None:
+        if job.service and job.generation is not None:
             self._expire_service(job.generation)
         if job.generation is not None and (
             not self.route.connected or self.route.generation != job.generation
