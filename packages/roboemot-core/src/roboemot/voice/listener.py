@@ -65,6 +65,31 @@ decoded locally nor answered (heard over the robot's voice, ``playback_unconfirm
 did-not-get-it cue (``AUDIO_DROPPED``) shows once the robot's speech stopped (owner decision
 2026-11-08). The drop is decided with the input, so a confirmation after it confirms nothing.
 
+The voice service's conversation (SPEC 8, Voice service conversation; the decided voice is
+``voice_service``, both realtime opt-ins on): closed, no microphone sound leaves; a segment is
+decided on the robot as with robot turns (no burst ever goes there). When the wake gate addresses
+it, the conversation opens and its buffered sound goes as one ``open_stream`` with a deadline
+(``transcript_timeout_s``, no burst, no commit): its words come from the service, the local text
+never goes to a chat route. An opening whose sound cannot go (no session in time, the upload
+budget, asleep) shows the did-not-get-it cue, is not answered, and the conversation closes again.
+Open, a segment streams only with a face looking at the robot and no music or robot radio
+(``CONVERSATION_GATES``, whatever ``server_gates`` lists; a detector that is off keeps it on the
+robot); one that fails is decided on the robot at its end: the wake word sends its sound as in
+the opening, no wake word drops it with no cue. A segment over the robot's speech never streams
+(the barge-in cuts locally). Every interval of the audio clock goes once, as a segment's sound or
+as silence (``RealtimeInput.silence``), ``_conv_lag_s`` behind the clock (the pre-roll plus the
+VAD's onset, or the end silence: a later segment still gets its whole pre-roll as sound, a
+segment's sound ends at its last speech); a segment's interval waits for its decision, then
+catches up, never past the next segment's start. The conversation closes (``end_streams``, one
+``RealtimeRoute.forget``, ``WakeGate.close_window``; the socket stays open) after
+``addressed_window_s`` from the later of the last answer and the robot's speech end (never while a
+segment, an answer, a realtime turn or the robot's speech is in progress or waiting); when music or
+the robot's radio starts (sound stops and an open segment is cut at once, an ended one still gets
+its answer, then the close); on a stop word (the barge-in's spotter over the robot's speech,
+``stop_word``; the service's transcript in silence, where a stop alone gets no answer); and at
+once on sleep, a nap and a provider, route or opt-in change. The report's ``conversation`` block
+says whether it is open, how often it opened and why it closed; never words, audio or ids.
+
 Music (``music``, a ``MusicDetector`` while ``music.enabled``): every chunk heard while the robot
 does not speak is fed to the detector after the speaking check (the ``music`` stage); a dropped
 speaking chunk and a chunk gap tell it where the hole began. Audio replayed by ``resume`` is not
@@ -184,7 +209,8 @@ import numpy as np
 
 from .. import shutdown
 from ..bus import Bus
-from ..config.schema import RoboEmotConfig
+from ..config.schema import VOICE_SERVICE_PROTOCOL, RoboEmotConfig
+from ..config.voice_provider import decide
 from ..diag import EventSink, no_events
 from .activity import SpeechActivity
 from .asr import ASRBackend, ASREvent, resolve_language
@@ -193,7 +219,7 @@ from .decode_worker import DecodeJob, DecodeWorker
 from .direction import HEARD, VoiceDirection
 from .fastpath import NAME_FIRST, WAKE, FastPath, GrammarPass, UtteranceState
 from .grammar_worker import GrammarJob, GrammarWorker
-from .keywords import holds_any
+from .keywords import holds_any, normalise
 from .listener_load import ListenerLoad
 from .music import STARTED, MusicDetector, MusicState
 from .music_classifier import MusicClassifier
@@ -240,6 +266,15 @@ WAKE_CONFIRMS = frozenset({"name", "wake"})  # not ``extra_name``: a lyric can s
 WAKES = frozenset({"wake_word", "face_media"})
 FACE_WAKE = "face_wake"  # the ``media`` event of a face wake sent for the server to confirm
 VOICE_STOP = "voice_stop"  # ``media.stopped``'s reason, and the ``media`` event's (SPEC 8, 11)
+# the voice service's conversation (SPEC 8, Voice service conversation): the checks an open
+# conversation's segment must pass to stream, whatever ``server_gates`` lists (the robot's radio,
+# ``media``, is always asked first); a detector that is off keeps the segment on the robot
+CONVERSATION_GATES = ("music", "at_face", "facing")
+# why a conversation closed (the report counts each): no answered segment nor robot speech for
+# ``addressed_window_s``, music or the robot's radio, a stop word, sleep, a nap, a provider, route
+# or opt-in change, and an opening whose sound could not go
+CLOSE_REASONS = ("window", "music", "stop", "sleep", "nap", "config", "unsent")
+NO_PLAYBACK = "voice_service"  # a barge-in never streams over the robot's speech there
 
 
 class VoiceChunkLike(Protocol):
@@ -344,6 +379,14 @@ class _Handoff:
     face_wake: bool = False
     filler_at: float = math.inf  # the listener's clock: its transcript is slow from then on
     filled: bool = False  # the thinking clip played while its transcript was awaited
+    # the voice service's conversation: its sound went to the service (``conversation``), as an
+    # opening (the wake gate addressed it: the conversation opened, or the wake word in it); a
+    # segment of the open conversation decided on the robot at its end (``conv_local``), with
+    # the segment it was (``conv_seg``: its interval waits for that decision)
+    conversation: bool = False
+    opening: bool = False
+    conv_local: bool = False
+    conv_seg: Any = field(default=None, repr=False)
 
 
 @dataclass
@@ -360,6 +403,12 @@ class _Stream:
     face: str | None = None  # the voice-at-face verdict the gates asked for (asked once)
     face_info: dict[str, Any] = field(default_factory=dict)
     playback: bool = False  # a barge-in's segment over the robot's speech (S2): gates decided
+    # a segment of the voice service's open conversation (its sound comes from the listener's
+    # own buffer, ``_conv_take``), of the conversation numbered ``conv_epoch``; ``sent``: samples
+    # of it that went as sound
+    conv: bool = False
+    conv_epoch: int = 0
+    sent: int = 0
 
 
 class _DecodeProgress:
@@ -538,6 +587,28 @@ class VoiceListener:
         self._face_media = False
         self._wait_last_s = 0.0
         self._wait_max_s = 0.0
+        # the voice service's conversation (SPEC 8, Voice service conversation): closed, no
+        # microphone sound leaves; open, segments stream and the time between them goes as
+        # silence. Closed from any thread (sleep, a nap, a reload), so under its own lock.
+        self._conv_lock = threading.RLock()
+        self._voice_service = False  # the decided voice is voice_service (apply_config)
+        self._conv_key: tuple[Any, ...] | None = None  # what a change of closes it
+        self._conv_open = False
+        self._conv_epoch = 0  # bumped at each open and close: a segment of an older one is over
+        self._conv_opens = 0
+        self._conv_closes = dict.fromkeys(CLOSE_REASONS, 0)
+        self._conv_dropped = 0  # failed segments decided on the robot with no wake word
+        self._conv_closing: str | None = None  # a close that waits for answers (music)
+        self._conv_anchor = -math.inf  # the last answer (or the opening): the window's start
+        self._conv_robot_end = -math.inf  # the robot's last speech while open
+        # the audio clock: what was sent up to (``_conv_at``), the audio kept from there
+        # (``_conv_buf`` from ``_conv_buf_from``), the segment whose interval waits for its
+        # decision (``_conv_holder``) and the opening whose sound must go before any silence
+        self._conv_at = 0.0
+        self._conv_buf = np.zeros(0, np.float32)
+        self._conv_buf_from = 0.0
+        self._conv_holder: Any = None
+        self._conv_first: Any = None
         self.apply_config(cfg)
         self._stop = threading.Event()
         self._paused = threading.Event()
@@ -567,8 +638,21 @@ class VoiceListener:
     def apply_config(self, cfg: RoboEmotConfig) -> None:
         """Hot reload: keyword lists, wake policy and window, default language, VAD settings,
         the music detector (built when ``music.enabled`` turns on, reconfigured after that:
-        turned off, it ends music at its next chunk)."""
+        turned off, it ends music at its next chunk). A change of the provider, the route or an
+        opt-in closes the voice service's conversation at once."""
+        entry = decide(cfg).entry
+        self._voice_service = entry is not None and entry.protocol == VOICE_SERVICE_PROTOCOL
+        key = (
+            self._voice_service,
+            cfg.voice.provider,
+            cfg.voice.route,
+            cfg.privacy.realtime_audio,
+            cfg.privacy.realtime_audio_unaddressed,
+        )
+        changed, self._conv_key = key != self._conv_key, key
         self._cfg = cfg
+        if changed:
+            self._conv_close("config")
         self._endpointer.apply_config(cfg.voice.vad)
         self._fast.apply_config(cfg.voice)
         fp = cfg.voice.fastpath
@@ -666,8 +750,10 @@ class VoiceListener:
     def pause_listening(self) -> None:
         """Run no VAD or recognizer until :meth:`resume_listening` (the robot is asleep, SPEC
         12A). The thread drops the utterance in hand, then keeps emptying the audio queue (so
-        stale audio is not recognised on wake) and idles."""
+        stale audio is not recognised on wake) and idles. The voice service's conversation
+        closes at once."""
         self._paused.set()
+        self._conv_close("sleep")
 
     def resume_listening(self) -> None:
         """Listen again after :meth:`pause_listening`, on the audio that arrives from now."""
@@ -679,8 +765,10 @@ class VoiceListener:
 
     def close_follow_up(self) -> None:
         """Close the wake gate's follow-up window: a requested nap started (SPEC 7A), so only the
-        robot's name or a wake phrase addresses the robot until a new one opens it."""
+        robot's name or a wake phrase addresses the robot until a new one opens it. The voice
+        service's conversation closes at once."""
         self._gate.close_window()
+        self._conv_close("nap")
 
     def open_follow_up(self) -> None:
         """Open the wake gate's follow-up window now: the robot's announcement ended (SPEC 8,
@@ -727,6 +815,13 @@ class VoiceListener:
                     "last": self._wait_last_s * MS_PER_S,
                     "max": self._wait_max_s * MS_PER_S,
                 },
+            }
+        with self._conv_lock:  # numbers only: no words, audio or ids
+            snap["conversation"] = {
+                "open": self._conv_open,
+                "opens": self._conv_opens,
+                "closes": dict(self._conv_closes),
+                "dropped": self._conv_dropped,
             }
         return snap
 
@@ -853,6 +948,7 @@ class VoiceListener:
         self._last_end = chunk.stamp
         try:
             self._process(chunk, chunk.stamp - duration)
+            self._conv_chunk(chunk, chunk.stamp - duration)
         finally:
             self.load.chunk(duration, self._timer() - t0, lag, lost)
 
@@ -1020,6 +1116,8 @@ class VoiceListener:
         notes whether the detector heard it on the radio's pieces (``_music_during``)."""
         if event is not None:
             self._radio_music = event == STARTED and self._music_from_media
+        if event == STARTED:  # no microphone sound goes to the voice service over music
+            self._conv_music()
         if event is None or self._bus is None:
             return
         topic = "music.started" if event == STARTED else "music.stopped"
@@ -1168,10 +1266,13 @@ class VoiceListener:
 
     def _playback_refusal(self, start: float) -> str | None:
         """Why a barge-in's segment may not stream over the robot's speech, None when it may
-        (``stream_playback``)."""
+        (``stream_playback``). On a voice service route a segment over the robot's speech
+        never streams: the barge-in cuts locally (its stop word spotter included)."""
         rt = self._realtime
         if rt is None:
             return "turns"
+        if self._service():
+            return NO_PLAYBACK
         try:
             why = rt.stream_refusal(self._cfg, playback=True)
         except Exception as exc:
@@ -1262,12 +1363,19 @@ class VoiceListener:
         # below read whether audio would go, so they agree on the session
         bound = self._realtime is not None
         addressable = bound and self._addressable_rule(ev.stamp)
-        if addressable or (bound and self._face_media_rule(ev.stamp)):
+        talking = bound and self._conv_live()  # the voice service's open conversation
+        if addressable or talking or (bound and self._face_media_rule(ev.stamp)):
             self._connect_on_speech()
         self._stream = self._stream_start(ev)
+        if self._stream is not None and self._stream.conv:
+            self._conv_begin(self._stream, ev)
         self._face_media = self._stream is None and self._face_media_at(ev.stamp)
-        self._vosk = self._stream is None and not self._face_media
-        self._vosk = self._vosk and not (addressable and self._wants_audio())
+        local = self._stream is None or self._stream.gate is not None  # refused at its start
+        self._vosk = local and not self._face_media
+        # an addressable segment skips Vosk when its sound would go: as a burst, or as the
+        # opening of the voice service's conversation (its words then come from the service)
+        audio = self._wants_audio() or (self._conversing() and not talking)
+        self._vosk = self._vosk and not (addressable and audio)
         if self._vosk:
             self._timed("asr_start", self._asr.start, self._language)
         else:
@@ -1293,6 +1401,8 @@ class VoiceListener:
         playback, self._playback_segment = self._playback_segment, False
         if rt is None:
             return None
+        if self._service():
+            return self._conv_stream(ev, rt) if not playback else None
         try:
             why = rt.stream_refusal(self._cfg, playback=playback)
         except Exception as exc:
@@ -1324,18 +1434,22 @@ class VoiceListener:
 
     def _held_gates(self) -> bool:
         """Whether a listed gate needs the voice direction's samples, and it can take them."""
-        gates = self._cfg.voice.realtime_route.server_gates
+        s = self._stream
+        conv = s is not None and s.conv
+        gates = CONVERSATION_GATES if conv else self._cfg.voice.realtime_route.server_gates
         d = self._direction
         held = any(g in HELD_GATES for g in gates) and d is not None and d.enabled
-        return held and not (self._stream is not None and self._stream.playback)
+        return held and not (s is not None and s.playback)
 
     def _stream_feed(self, samples: np.ndarray, audio_end: float) -> None:
         """One piece of the segment's audio: streamed, held for the gates, or (kept local)
-        already Vosk's."""
+        already Vosk's. A conversation segment's sound goes from the listener's own buffer
+        (``_conv_tick``), on the audio clock."""
         s = self._stream
         assert s is not None
         if s.job is not None:
-            self._realtime.stream(s.job, samples)
+            if not s.conv:
+                self._realtime.stream(s.job, samples)
             return
         if s.gate is not None:
             return
@@ -1344,12 +1458,30 @@ class VoiceListener:
         if s.speech_s * MS_PER_S >= self._cfg.voice.realtime_route.server_gate_hold_ms:
             self._stream_decide(audio_end)
 
-    def _stream_decide(self, now: float) -> None:
+    def _stream_decide(self, now: float, upto: float | None = None) -> None:
         """The server gates decide, once, whether the segment streams: then its held audio
         goes at once and the rest live; else (counted ``stream_gated_<gate>``) Vosk hears it
-        from its start, and the wake gate decides at its end as without server turns."""
+        from its start, and the wake gate decides at its end as without server turns. A segment
+        of the voice service's open conversation is decided by ``CONVERSATION_GATES`` instead,
+        and its sound up to ``upto`` (default: now) goes from the listener's buffer; one that
+        fails is decided on the robot at its end (``_conv_decide``)."""
         s = self._stream
         assert s is not None
+        if s.conv:
+            gate = self._stream_gate(s, now, CONVERSATION_GATES) if self._conv_owns(s) else None
+            if gate is None and self._conv_owns(s):
+                s.held = []
+                s.job = self._conv_open_stream(s, now if upto is None else upto)
+                return
+            gate = gate or "conversation"  # closed meanwhile: decided as in the closed state
+            if gate != "conversation":
+                self._count_audio(f"stream_gated_{gate}")
+            s.gate = gate
+            self._vosk = True
+            self._timed("asr_start", self._asr.start, self._language)
+            self._partial(self._timed("asr_accept", self._asr.accept, np.concatenate(s.held)), now)
+            s.held = []
+            return
         gate = None if s.playback else self._stream_gate(s, now)  # decided at the barge-in
         held, s.held = np.concatenate(s.held), []
         if gate is None:
@@ -1364,10 +1496,13 @@ class VoiceListener:
         self._timed("asr_start", self._asr.start, self._language)
         self._partial(self._timed("asr_accept", self._asr.accept, held), now)
 
-    def _stream_gate(self, s: _Stream, now: float) -> str | None:
-        """The first server gate (``voice.realtime_route.server_gates``) that keeps the segment
-        from streaming, None when none does. Asleep is the input's own check, always. A listed
-        gate whose detector is off or missing fails closed (``<gate>_off``): ``music`` without
+    def _stream_gate(
+        self, s: _Stream, now: float, gates: tuple[str, ...] | list[str] | None = None
+    ) -> str | None:
+        """The first server gate (``voice.realtime_route.server_gates``, or ``gates``) that
+        keeps the segment from streaming, None when none does. Asleep is the input's own check,
+        always. A listed gate whose detector is off or missing fails closed (``<gate>_off``):
+        ``music`` without
         the music detector (``music.enabled``), ``at_face`` and ``facing`` without the voice
         direction, ``facing`` without ``voice.facing.enabled``. The verdict of the voice-at-face
         check is kept, so the wake gate does not ask it again. While the robot's own radio
@@ -1375,7 +1510,8 @@ class VoiceListener:
         listed (SPEC 8, Radio playback: only the wake word addresses the robot then)."""
         if self._media_at(s.start):
             return "media"
-        gates = self._cfg.voice.realtime_route.server_gates
+        if gates is None:
+            gates = self._cfg.voice.realtime_route.server_gates
         if "music" in gates:
             if self.music is None or not self._cfg.music.enabled:
                 return "music_off"
@@ -1405,8 +1541,17 @@ class VoiceListener:
     def _stream_end(self, ev: SpeechEnd, s: _Stream) -> None:
         """A streamed segment ended: its stream closes (the closing silence goes) and its final
         waits for the server's transcript until ``transcript_timeout_s``, as a burst's does.
-        The listening cue begins now, not while the person still speaks."""
+        The listening cue begins now, not while the person still speaks. A conversation
+        segment's sound goes up to its last speech (``_conv_end_stream``); one whose
+        conversation closed meanwhile (its stream ended with it) is dropped."""
         rate = self._cfg.voice.sample_rate_hz
+        utt_ms = self._last_sample(ev) / rate * MS_PER_S
+        if s.conv:
+            sent = self._conv_end_stream(s, ev)
+            if sent is None:
+                self._set_active(self._recording or bool(self._queue))
+                return
+            utt_ms = sent / rate * MS_PER_S
         face, info = s.face, s.face_info
         if face is None and self._direction is not None and self._direction.enabled:
             # asked now, on this segment's own samples: should its opening be refused, the wake
@@ -1416,11 +1561,12 @@ class VoiceListener:
         p.face_info = info
         p.addressed = True  # the gates let it stream: no later check, once its opening went
         p.stream = True
+        p.conversation = s.conv
         p.deadline = self._clock() + self._cfg.voice.realtime_route.transcript_timeout_s
         p.rt = s.job
         # the server may answer before its transcript: the turn starts from these (latency)
         s.job.start_stamp, s.job.speech_end = ev.start_stamp, ev.last_speech_stamp
-        self._realtime.close_stream(s.job, self._last_sample(ev) / rate * MS_PER_S, p.deadline)
+        self._realtime.close_stream(s.job, utt_ms, p.deadline)
         self._queue.append(p)
         self.poll_handoff()
 
@@ -1476,8 +1622,10 @@ class VoiceListener:
 
     def _cut_stream(self) -> None:
         """The segment in progress is dropped part way: its stream is cut (the closing silence
-        goes, its items are deleted)."""
+        goes, its items are deleted). A conversation segment's interval then goes as silence."""
         s, self._stream = self._stream, None
+        if s is not None and s.conv:
+            self._conv_release(s)
         if s is not None and s.job is not None and self._realtime is not None:
             try:
                 self._realtime.cut_stream(s.job)
@@ -1500,9 +1648,10 @@ class VoiceListener:
     def _wants_audio(self) -> bool:
         """Whether an addressed utterance's audio would go to the realtime route now (cheap:
         no network, no lock held across it): a session open, or a connect in flight that its
-        burst waits for."""
+        burst waits for. Never on a voice service route: no burst goes there (an addressed
+        segment opens the conversation instead, ``_conv_send``)."""
         rt = self._realtime
-        if rt is None:
+        if rt is None or self._service():
             return False
         try:
             return bool(rt.wants(self._cfg))
@@ -1557,11 +1706,16 @@ class VoiceListener:
         s, self._stream = self._stream, None
         if s is not None and s.job is None and s.gate is None:
             self._stream = s  # shorter than the hold: the gates decide now
-            self._stream_decide(ev.last_speech_stamp)
+            self._stream_decide(ev.last_speech_stamp, self._speech_end_stamp(ev))
             self._stream = None
         if s is not None and s.job is not None:
             self._stream_end(ev, s)
             return
+        # a conversation segment that failed its checks: decided on the robot at its end, its
+        # interval waiting for that decision (``_conv_decide``)
+        conv_seg = s if s is not None and s.conv and self._conv_owns(s) else None
+        if s is not None and s.conv and conv_seg is None:
+            self._conv_release(s)
         if self._face_media:  # over the radio: the voice-at-face check alone decides
             self._face_media = False
             self._face_media_end(ev)
@@ -1577,11 +1731,15 @@ class VoiceListener:
         try:
             text = self._timed("asr_finish", self._asr.finish).strip()
         except BaseException:
+            if conv_seg is not None:
+                self._conv_release(conv_seg)
             self._set_active(bool(self._queue))
             raise
         if not text:
             self._count("empty")
             self._fast.reset()
+            if conv_seg is not None:
+                self._conv_release(conv_seg)
             self._set_active(bool(self._queue))
             return
         grammar_pass = self._fast.grammar_pass(text, ev.audio[: self._last_sample(ev)])
@@ -1592,8 +1750,15 @@ class VoiceListener:
         p = _Handoff(ev, text, self._language, grammar_pass, job, now, deadline, held)
         if s is not None and s.face is not None:  # the gates asked the voice-at-face check
             p.face, p.face_info = s.face, s.face_info
+        if conv_seg is not None:
+            p.conv_local, p.conv_seg = True, conv_seg
         self._queue.append(p)
         self.poll_handoff()
+
+    def _speech_end_stamp(self, ev: SpeechEnd) -> float:
+        """Where ``ev``'s speech ends on the audio clock (``_last_sample``: its last speech
+        frame's end)."""
+        return ev.last_speech_stamp + self._endpointer.frame_s
 
     def _handoff_for(self, ev: SpeechEnd, face: str | None) -> _Handoff:
         """The hand-off of an utterance that skipped Vosk, its final still to come."""
@@ -1734,7 +1899,11 @@ class VoiceListener:
     def _send(self, p: _Handoff, *, wake_word: bool = False) -> None:
         """Hand ``p``'s audio to the realtime input (never blocks); its final now waits for the
         server's transcript until ``transcript_timeout_s``. ``wake_word``: the wake gate's wake
-        decision held for it (its burst then says the conversation is open)."""
+        decision held for it (its burst then says the conversation is open). On a voice service
+        route the sound opens the conversation instead (``_conv_send``): no burst, no commit."""
+        if self._service():
+            self._conv_send(p)
+            return
         rate = self._cfg.voice.sample_rate_hz
         rt_cfg = self._cfg.voice.realtime_route
         now = self._clock()
@@ -1822,7 +1991,14 @@ class VoiceListener:
         """Hand waiting utterances off, in order, while the first one's final is in: its
         grammar pass is done or its wait is over, or the realtime route's transcript came or
         its deadline passed (the listener thread calls this after every chunk and every empty
-        read)."""
+        read). The voice service's conversation closes after it when it is due."""
+        try:
+            self._poll_queue()
+        finally:
+            self._conv_check(self._clock())
+
+    def _poll_queue(self) -> None:
+        """``poll_handoff``'s hand-offs."""
         for waiting in self._queue:
             self._announce(waiting)
         self._cue_unheard()
@@ -1835,6 +2011,8 @@ class VoiceListener:
                 if not p.text:  # nothing heard, or out of time
                     self._queue.popleft()
                     self._count("empty")
+                    if p.conv_seg is not None:  # its interval goes as silence
+                        self._conv_release(p.conv_seg)
                     if p.addressed and not p.local_only:  # never dropped without a word
                         self._count_audio("decodes_lost")
                         self._not_heard(p, "decodes_lost")
@@ -2000,6 +2178,8 @@ class VoiceListener:
         if p.rt is not None:
             return self._deliver_heard(p)
         text = p.text
+        if p.conv_local:
+            return self._conv_decide(p, heard)
         if p.addressed is None:
             # over the audible radio an extra name ("robot", a lyric word) does not wake the
             # robot by itself: its own name or a wake phrase does (owner decision 2026-11-18)
@@ -2035,6 +2215,10 @@ class VoiceListener:
             self._face_unsent_cue(p)
             if p.addressed and not p.no_audio:
                 self._connect_on_speech()  # a session closed since its start (an idle close)
+            if p.addressed and not p.no_audio and self._conversing():
+                # the voice service: its sound opens the conversation and its words come from
+                # the service; the local text never goes to a chat route
+                return p if self._conv_send(p) else None
             if p.addressed and not p.no_audio and self._wants_audio():
                 p.heard = heard
                 self._send(p, wake_word=wake)
@@ -2139,7 +2323,10 @@ class VoiceListener:
             )
             heard = (result.generation, result.items)
             stream = job if p.stream else None
+            stop = p.conversation and self._conv_heard(p, result.text)
             self._finish(p, result.text, None, frozenset(), heard, server=True, stream=stream)
+            if stop:  # a stop word in the service's transcript ends the conversation
+                self._conv_close("stop")
             return None
         if p.face_wake and not job.sent:
             # refused before it left (the session it waited for never came, the budget,
@@ -2164,6 +2351,8 @@ class VoiceListener:
             # no words of the person); its listening cue ends here only if it began (a
             # barge-in's waits for the robot to stop, S3, and its answer may come first)
             self._count_audio("answered_untranscribed")
+            if p.conversation:
+                self._conv_answered()
             if p.cued:
                 self._audio_event(AUDIO_ANSWERED, p)
             return None
@@ -2177,6 +2366,8 @@ class VoiceListener:
             if p.cued:
                 self._audio_event(AUDIO_SETTLED, p)
             return None
+        if p.conversation:  # no words of the robot's own stand in for the service's
+            return self._conv_unheard(p)
         if p.stream and job.playback and not job.sent:
             # a barge-in's segment whose stream never opened: it was heard over the robot's
             # (ducked) voice, so it is never decoded or given to the wake gate (S2)
@@ -2305,6 +2496,395 @@ class VoiceListener:
             self._on_utterance(utterance)
         except Exception as exc:
             log.warning("voice listener: utterance consumer raised %s", type(exc).__name__)
+
+    # ---- the voice service's conversation (SPEC 8, Voice service conversation)
+
+    def stop_word(self) -> None:
+        """A stop word over the robot's speech: the barge-in's spotter cut the robot off (any
+        thread). The voice service's conversation closes at once, so the next sentence needs
+        the wake word where the policy requires it."""
+        self._conv_close("stop")
+
+    def _service(self) -> bool:
+        """Whether the decided voice is ``voice_service`` and the realtime input is bound."""
+        return self._voice_service and self._realtime is not None
+
+    def _conversing(self) -> bool:
+        """``_service`` with both opt-ins (``privacy.realtime_audio`` and
+        ``realtime_audio_unaddressed``): only then may the conversation open. With either off
+        no microphone sound goes to the service."""
+        privacy = self._cfg.privacy
+        return self._service() and privacy.realtime_audio and privacy.realtime_audio_unaddressed
+
+    def _conv_live(self) -> bool:
+        """The conversation is open and no close waits for its answers: segments may stream."""
+        return self._conv_open and self._conv_closing is None
+
+    def _conv_owns(self, s: _Stream) -> bool:
+        """Whether ``s`` is a segment of the conversation open now (not of one closed since)."""
+        return s.conv and self._conv_open and s.conv_epoch == self._conv_epoch
+
+    def _conv_frames(self, ms: float) -> int:
+        """``ms`` in whole VAD frames, rounded up as the endpointer rounds its settings."""
+        return math.ceil(ms / (self._endpointer.frame_s * MS_PER_S))
+
+    def _conv_lag_s(self) -> float:
+        """How far the sound sent trails the audio clock: the pre-roll plus the onset the VAD
+        needs before a start (a segment that starts later still finds its whole pre-roll
+        unsent), or the end silence plus the last speech frame (a segment's sound ends at its
+        last speech, its end silence goes as silence), whichever is longer."""
+        vad = self._cfg.voice.vad
+        onset = self._conv_frames(vad.pre_roll_ms) + self._conv_frames(vad.min_speech_ms)
+        tail = self._conv_frames(vad.end_silence_ms) + 1
+        return max(onset, tail) * self._endpointer.frame_s
+
+    def _conv_stream(self, ev: SpeechStart, rt: Any) -> _Stream | None:
+        """A segment starts on a voice service route. With the conversation open it is held
+        for ``CONVERSATION_GATES`` (``_stream_decide``), whatever ``server_gates`` lists; one
+        that cannot stream at all now (the robot speaks, no session, the budget) is decided on
+        the robot at its end. Closed, or a close waiting for its answers: None, the segment is
+        decided on the robot as with robot turns, and no sound leaves."""
+        with self._conv_lock:
+            if not self._conv_live():
+                return None
+            epoch = self._conv_epoch
+        s = _Stream(ev.stamp, [ev.pre_roll], conv=True, conv_epoch=epoch)
+        try:
+            why = rt.stream_refusal(self._cfg)
+        except Exception as exc:
+            log.warning("voice listener: realtime input: %s", type(exc).__name__)
+            why = "error"
+        if why is not None:
+            self._count_audio("streams_refused")
+            s.gate = why
+        return s
+
+    def _conv_begin(self, s: _Stream, ev: SpeechStart) -> None:
+        """A conversation segment started: the silence catches up to its sound's start (the
+        pre-roll before its first speech frame), never past it, and its interval waits for its
+        decision (streamed, or decided on the robot at its end)."""
+        pre_roll_s = self._conv_frames(self._cfg.voice.vad.pre_roll_ms) * self._endpointer.frame_s
+        with self._conv_lock:
+            if not self._conv_owns(s):
+                return
+            if self._conv_first is None:
+                self._conv_silence_to(ev.stamp - pre_roll_s)
+            self._conv_holder = s
+
+    def _conv_open_stream(self, s: _Stream, upto: float) -> Any:
+        """A conversation segment passed its checks: its sound so far (from where the audio
+        clock was sent up to, its pre-roll included) opens its stream; the rest follows on the
+        audio clock (``_conv_tick``)."""
+        rate = self._cfg.voice.sample_rate_hz
+        with self._conv_lock:
+            audio = self._conv_take(max(upto, self._conv_at))
+            s.sent = audio.size
+            return self._realtime.open_stream(audio, rate, clock=self._clock)
+
+    def _conv_end_stream(self, s: _Stream, ev: SpeechEnd) -> int | None:
+        """A streamed conversation segment ended: its sound goes up to its last speech, then
+        the silence resumes. The samples of its sound, None when its conversation closed
+        meanwhile (its stream ended with it)."""
+        with self._conv_lock:
+            if not self._conv_owns(s):
+                return None
+            end = self._speech_end_stamp(ev)
+            if end > self._conv_at:
+                self._conv_piece(s, end)
+            if self._conv_holder is s:
+                self._conv_holder = None
+            return s.sent
+
+    def _conv_piece(self, s: _Stream, upto: float) -> None:
+        """(Conversation lock held.) The segment's sound up to ``upto``, to its stream."""
+        audio = self._conv_take(upto)
+        s.sent += audio.size
+        try:
+            self._realtime.stream(s.job, audio)
+        except Exception as exc:
+            log.warning("voice listener: realtime input: %s", type(exc).__name__)
+
+    def _conv_take(self, upto: float) -> np.ndarray:
+        """(Conversation lock held.) The audio from where the audio clock was sent up to, to
+        ``upto`` (zeros where none was kept: a gap), now sent."""
+        rate = self._cfg.voice.sample_rate_hz
+        n = max(0, round((upto - self._conv_at) * rate))
+        first = round((self._conv_at - self._conv_buf_from) * rate)
+        out = np.zeros(n, np.float32)
+        lo, hi = max(0, first), min(self._conv_buf.size, first + n)
+        if hi > lo:
+            out[lo - first : hi - first] = self._conv_buf[lo:hi]
+        self._conv_at += n / rate
+        self._conv_trim()
+        return out
+
+    def _conv_silence_to(self, target: float) -> None:
+        """(Conversation lock held.) The audio clock up to ``target`` goes as silence."""
+        rate = self._cfg.voice.sample_rate_hz
+        n = round((target - self._conv_at) * rate)
+        if n <= 0:
+            return
+        self._conv_at += n / rate
+        self._conv_trim()
+        try:
+            self._realtime.silence(n)
+        except Exception as exc:
+            log.warning("voice listener: realtime input: %s", type(exc).__name__)
+
+    def _conv_trim(self) -> None:
+        """(Conversation lock held.) Drop the kept audio before where the clock was sent to."""
+        rate = self._cfg.voice.sample_rate_hz
+        drop = min(self._conv_buf.size, round((self._conv_at - self._conv_buf_from) * rate))
+        if drop > 0:
+            self._conv_buf = self._conv_buf[drop:]
+            self._conv_buf_from += drop / rate
+
+    def _conv_chunk(self, chunk: VoiceChunkLike, start: float) -> None:
+        """Every chunk while the conversation is open (the robot's speech included): kept for
+        the segments' sound, the robot's speech end noted, the robot's radio closes it as music
+        does, the audio clock goes on (``_conv_tick``) and the window is checked."""
+        if not self._conv_open:
+            return
+        end = chunk.stamp
+        if self._speech.speaking(start) or self._speech.speaking(end):
+            with self._conv_lock:
+                self._conv_robot_end = end
+        if self._media_at(start):
+            self._conv_music()
+        rate = self._cfg.voice.sample_rate_hz
+        cfg = self._cfg.voice
+        with self._conv_lock:
+            if not self._conv_open:
+                return
+            if chunk.gap or self._conv_buf.size == 0:  # a hole is silence on the clock
+                self._conv_buf = np.array(chunk.samples, np.float32)
+                self._conv_buf_from = start
+            else:
+                self._conv_buf = np.concatenate([self._conv_buf, chunk.samples])
+            keep_s = cfg.vad.max_utterance_s + cfg.realtime_route.transcript_timeout_s
+            over = self._conv_buf.size - round((keep_s + self._conv_lag_s()) * rate)
+            if over > 0:  # bounded: the oldest audio goes (it went as zeros if still unsent)
+                self._conv_buf = self._conv_buf[over:]
+                self._conv_buf_from += over / rate
+            self._conv_tick(end)
+        self._conv_check(end)
+
+    def _conv_tick(self, now: float) -> None:
+        """(Conversation lock held.) Each interval of the audio clock goes once, ``_conv_lag_s``
+        behind it: as the streamed segment's sound, else as silence; not while a segment's
+        interval waits for its decision, and nothing before the opening's sound went."""
+        first = self._conv_first
+        if first is not None:
+            if not first.sent:
+                return  # refused, the conversation closes (``_conv_unheard``)
+            self._conv_first = None
+        upto = now - self._conv_lag_s()
+        s = self._stream
+        if s is not None and s.job is not None and self._conv_owns(s):
+            if upto > self._conv_at:
+                self._conv_piece(s, upto)
+            return
+        if self._conv_holder is None:
+            self._conv_silence_to(upto)
+
+    def _conv_send(self, p: _Handoff) -> bool:
+        """The wake gate addressed ``p`` (closed: the conversation opens), or a failed segment
+        of the open conversation held the wake word: its sound goes as one ``open_stream``
+        with a deadline (``transcript_timeout_s``: a connect in flight is waited for within
+        it), no burst and no commit, and its words come from the service. False when nothing
+        goes: a close waits for its answers, or its interval is no longer held."""
+        rt = self._realtime
+        if rt is None:
+            return False
+        rate = self._cfg.voice.sample_rate_hz
+        now = self._clock()
+        deadline = now + self._cfg.voice.realtime_route.transcript_timeout_s
+        end = self._speech_end_stamp(p.ev)
+        with self._conv_lock:
+            if self._conv_closing is not None:
+                return False
+            fresh = not self._conv_open
+            seg = p.conv_seg
+            if fresh:
+                audio = self._speech_audio(p.ev)
+            elif seg is not None and self._conv_holder is seg and end > self._conv_at:
+                audio = self._conv_take(end)
+                self._conv_holder = None
+            else:
+                return False
+            try:
+                job = rt.open_stream(audio, rate, clock=self._clock, deadline=deadline)
+                rt.close_stream(job, audio.size / rate * MS_PER_S, deadline)
+            except Exception as exc:
+                log.warning("voice listener: realtime input: %s", type(exc).__name__)
+                return False
+            p.rt, p.deadline, p.filler_at = job, deadline, math.inf
+            p.stream = p.conversation = p.opening = p.addressed = True
+            if fresh:
+                self._conv_open, self._conv_closing = True, None
+                self._conv_epoch += 1
+                self._conv_opens += 1
+                self._conv_first, self._conv_holder = job, None
+                self._conv_at = end
+                self._conv_buf, self._conv_buf_from = np.zeros(0, np.float32), end
+                self._conv_anchor, self._conv_robot_end = now, -math.inf
+        return True
+
+    def _conv_decide(self, p: _Handoff, heard: frozenset[str]) -> _Handoff | None:
+        """A segment of the open conversation that failed its checks, decided on the robot at
+        its end: with the wake word its sound goes as in the opening (``_conv_send``); without,
+        it is dropped with no cue and its interval goes as silence. Closed meanwhile: decided
+        as in the closed state."""
+        p.conv_local = False
+        seg, p.conv_seg = p.conv_seg, None
+        if not self._conv_live():
+            if seg is not None:
+                self._conv_release(seg)
+            return self._deliver(p, heard)
+        kind = self._fast.wake_kind(
+            p.text, grammar_pass=p.grammar_pass, heard=heard, state=p.state
+        )
+        wake = kind == WAKE or (kind == NAME_FIRST and p.face != NO_FACE_AT_VOICE)
+        if wake and p.text:
+            ev = p.ev
+            self._gate.outcome(
+                wake_word=True,
+                enrolled_in_view=self._enrolled(ev.start_stamp),
+                start=ev.start_stamp,
+                last_speech=ev.last_speech_stamp,
+                speaker=self._speaker(),
+            )
+            self._connect_on_speech()
+            p.conv_seg = seg
+            sent = self._conv_send(p)
+            p.conv_seg = None
+            if sent:
+                return p
+        if seg is not None:
+            self._conv_release(seg)
+        with self._conv_lock:
+            self._conv_dropped += 1
+        return None
+
+    def _conv_unheard(self, p: _Handoff) -> _Handoff | None:
+        """A conversation segment with no words from the service (``_deliver_heard``): never
+        decoded for the chat routes. An opening whose sound could not go (no session in time,
+        the upload budget, asleep) shows the did-not-get-it cue and closes the conversation; a
+        segment whose stream never opened is decided on the robot as a failed one; a cut one
+        (or one its conversation ended) ends silently; any other (a service error, no reply)
+        shows the did-not-get-it cue."""
+        job = p.rt
+        if not job.sent and p.opening:
+            self._not_heard(p, "no_transcript")
+            self._conv_close("unsent")
+            return None
+        if not job.sent:
+            p.rt, p.stream, p.conversation = None, False, False
+            p.addressed, p.conv_local = None, True
+            self._decode(p, wake=True)
+            return p
+        if job.cancelled:
+            if p.cued:
+                self._audio_event(AUDIO_SETTLED, p)
+            return None
+        self._not_heard(p, "no_transcript")
+        return None
+
+    def _conv_heard(self, p: _Handoff, text: str) -> bool:
+        """A conversation segment's words came (its answer): the window starts again. Whether
+        they hold a stop word (``voice.keywords``' ``stop`` of its language, whole words): the
+        conversation then closes after the hand-off, and words that are only stop phrases get
+        no answer (``p`` is handed off not addressed)."""
+        self._conv_answered()
+        words = self._cfg.voice.keywords.get(p.language)
+        stops = [] if words is None else [x for x in (normalise(s) for s in words.stop) if x]
+        if not stops or not holds_any(text, stops):
+            return False
+        rest = f" {normalise(text)} "
+        for phrase in sorted(stops, key=len, reverse=True):
+            while f" {phrase} " in rest:
+                rest = rest.replace(f" {phrase} ", " ")
+        if not rest.strip():
+            p.addressed = False
+        return True
+
+    def _conv_answered(self) -> None:
+        """A segment's answer came: the window counts from now."""
+        with self._conv_lock:
+            self._conv_anchor = max(self._conv_anchor, self._clock())
+
+    def _conv_release(self, s: Any) -> None:
+        """The segment ``s`` was decided (or dropped): its interval goes as silence."""
+        with self._conv_lock:
+            if self._conv_holder is s:
+                self._conv_holder = None
+
+    def _conv_music(self) -> None:
+        """Music started or the robot's radio can be heard: no microphone sound goes from now
+        (the segment in progress is cut, its interval goes as silence), an ended segment still
+        gets its answer with the silence going on, then the conversation closes."""
+        with self._conv_lock:
+            if not self._conv_live():
+                return
+            self._conv_closing = "music"
+        s = self._stream
+        if s is not None and s.conv:
+            self._cut_stream()
+        self._conv_check(self._clock())
+
+    def _conv_check(self, now: float) -> None:
+        """Close the conversation when it is due: a close that waited for its answers once none
+        waits; else after ``addressed_window_s`` from the later of the last answer (or the
+        opening) and the robot's speech end. Never while a segment, its answer, a realtime
+        turn or the robot's speech is in progress or waiting (``window_max_s`` and the segments
+        a turn settled with no answer of their own do not count)."""
+        with self._conv_lock:
+            if not self._conv_open:
+                return
+            closing = self._conv_closing
+            since = max(self._conv_anchor, self._conv_robot_end)
+        waiting = any(p.conversation or p.conv_local for p in tuple(self._queue))
+        if closing is not None:
+            if not waiting:
+                self._conv_close(closing)
+            return
+        if waiting or self.voice_active() or self._speech.speaking(now) or self._turn_held():
+            return
+        if now - since >= self._cfg.voice.fastpath.addressed_window_s:
+            self._conv_close("window")
+
+    def _turn_held(self) -> bool:
+        """Whether a realtime turn is in flight on the route (its answer or a robot line)."""
+        try:
+            return bool(self._realtime.route.input_held())
+        except Exception:
+            return False
+
+    def _conv_close(self, reason: str) -> None:
+        """Close the conversation now (any thread; ``reason`` is counted): every stream ends
+        (``RealtimeInput.end_streams``: an open one is cut, the waiting ones end unanswered and
+        nothing queued goes, silence included), the service is asked to forget it
+        (``RealtimeRoute.forget``) and the wake gate's window closes, so the next utterance
+        passes the opening rules. The socket stays open. Closed already: nothing happens."""
+        with self._conv_lock:
+            if not self._conv_open:
+                return
+            self._conv_open, self._conv_closing = False, None
+            self._conv_epoch += 1
+            self._conv_closes[reason] += 1
+            self._conv_first = self._conv_holder = None
+            self._conv_buf = np.zeros(0, np.float32)
+            rt = self._realtime
+            if rt is not None:
+                try:
+                    rt.end_streams()
+                except Exception as exc:
+                    log.warning("voice listener: realtime input: %s", type(exc).__name__)
+                try:
+                    rt.route.forget()
+                except Exception as exc:
+                    log.warning("voice listener: realtime route: %s", type(exc).__name__)
+        self._gate.close_window()
 
     def _sample_direction(self, stamp: float) -> None:
         """One voice-at-face sample at ``stamp`` (skipped while the check is off: it scans the

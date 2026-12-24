@@ -36,7 +36,7 @@ from roboemot.voice.asr import VoskASR, resolve_language
 from roboemot.voice.bargein import BargeIn, PlaybackReference
 from roboemot.voice.direction import DirectionSample, FaceRef, VoiceDirection, face_offset
 from roboemot.voice.facing import FacingCheck
-from roboemot.voice.fastpath import Emit, FastPath
+from roboemot.voice.fastpath import EVENT_FOR, Emit, FastPath
 from roboemot.voice.grammar import GrammarSpotter
 from roboemot.voice.listener import Utterance, VoiceListener
 from roboemot.voice.music_classifier import MODEL_RATE_HZ, MusicClassifier, YamnetBackend
@@ -228,6 +228,13 @@ def build_listener(
             cfg.voice.grammar, asr.grammar_words, asr.missing_words, cfg.voice.sample_rate_hz
         ),
     )
+    def barge_emit(name: str, now: float, payload: dict[str, Any]) -> None:
+        """The barge-in's events; its stop word over the robot's speech also closes the voice
+        service's conversation (SPEC 8, Voice service conversation)."""
+        emit(name, now, payload)
+        if name == EVENT_FOR["stop"]:
+            listener.stop_word()
+
     bargein = BargeIn(
         cfg,
         barge_vad,
@@ -236,7 +243,7 @@ def build_listener(
         language=lambda: resolve_language(
             asr.languages, speaker_language(), listener.config.conversation.language
         ),
-        emit=emit,
+        emit=barge_emit,
         keyword_background=True,
         motion=motion,
         face_offset=lambda now: face_offset(direction_sample(now)),

@@ -251,7 +251,7 @@ The robot streams each speech segment that passes its gates. With other servers 
 
 ### One conversation, forget and silence on the route (step 9b part 1)
 
-What the listener (part 2) needs to hold a whole conversation. Nothing in the running robot calls these yet; OpenAI, Gemini and platform routes are unchanged.
+What the listener (part 2) needs to hold a whole conversation. Since part 2 the listener calls them; OpenAI, Gemini and platform routes are unchanged.
 
 - **The route owns the conversation id.** `RealtimeRoute` makes it once and passes it to every `RealtimeClient` it builds, so every connect's `hello` carries the same id and a lost connection goes on with the same conversation. A client built with none (the route check) makes a random one of its own. The id is in no log line, repr, report or prompts ring entry.
 - **Forget until forgotten.** The route's `forget()` never blocks and works from any thread. On an open session it sends `session.forget`; the forget stays open until `forgotten` comes from the session it was last sent on, and an older session's `forgotten` never closes it. The client hands `forgotten` to the route like `not_for_me`; other unknown events are still dropped.
@@ -259,6 +259,17 @@ What the listener (part 2) needs to hold a whole conversation. Nothing in the ru
 - **Silence.** `RealtimeInput.silence(samples)` sends zero-valued audio of that length in order with the stream pieces, through its own send path beside `stream_audio`. The stream gate holds and asleep stops it; the robot's speech and a turn in flight do not. Silence does not use the upload budget, sends no `session.update` and opens no stream. Without a session it is dropped, not kept, and at most a fixed number wait while the connection is slow.
 - **End all streams.** `RealtimeInput.end_streams()` cuts an open stream and ends each one no turn settled unanswered, at once: the robot's own requests no longer wait, the session is not reset, and a stream opened afterwards waits for its own turn. Speech not sent yet ends too: an opening that waits for a connect, and an opening or a piece still queued, send nothing (the streams' epoch moves on), so no audio of a stream opened before the end goes after it, also after a forget.
 - **Waiting for a connect.** `open_stream` with a deadline waits for a connect in flight until the deadline less `connect_wait_reserve_s`; later, or with no connect, the stream is refused with nothing sent. Without a deadline it is as before. A speech start starts the connect on speech for this provider too, while `wants` and `would_want` stay false (server turns).
+
+### The listener opens and closes a conversation (step 9b part 2)
+
+The listener uses part 1 when the decided voice is `voice_service`; local and cloud paths are unchanged. No new setting: the times are the existing `voice.fastpath` ones.
+
+- **Closed.** No microphone sound leaves. A segment is decided on the robot as today; when the wake gate addresses it, the conversation opens and the segment's buffered sound goes as one `open_stream` with a deadline (`transcript_timeout_s`), with no burst and no commit. The local text never goes to a chat route.
+- **Opening fails** (no session in time, `upload_budget`, asleep): the did-not-get-it cue, no answer, and the conversation closes again.
+- **Open.** A segment streams only while a face looks at the robot and no music or radio plays, whatever `server_gates` lists. A segment that fails is decided locally at its end: with the wake word its sound goes as in the opening; without it, it is dropped with no cue.
+- **The audio clock.** Each interval of microphone time is sent exactly once, as speech or as silence. Silence trails the microphone by the end-of-speech and pre-roll time, waits while a segment's decision is open, and starts only after the first opening has gone.
+- **Closing.** After `addressed_window_s` from the last answer or the robot's speech end, never while a segment, an answer, a turn or the robot's speech is in progress or waiting. Music or radio stops the sound at once and cuts an open segment; segments already ended still get their answer, then the close. A stop word closes it: the barge-in spotter over the robot's speech, or the service's transcript in silence, where a text with only a stop word gets no answer. Sleep, a nap, or a change of provider, route or opt-in close it at once. Every close ends the streams (`end_streams`, waiting silence is dropped), sends one `forget` and closes the wake gate's window.
+- **Report.** The listener's report has `conversation`: open or not, the opens, the closes per reason (`window`, `music`, `stop`, `sleep`, `nap`, `config`, `unsent`) and the dropped segments. No words, audio or ids.
 
 ### Privacy
 

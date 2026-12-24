@@ -27,12 +27,16 @@ from roboemot.realtime import protocol
 from roboemot.realtime.input import InputJob, RealtimeInput
 from roboemot.realtime.route import ANSWER, FRAGMENT, WAIT
 from roboemot.realtime.voice_service_wire import NOT_FOR_ME
+from roboemot.voice.direction import DirectionSample, VoiceDirection
+from roboemot.voice.facing import CpuLoad, FacingCheck
 from test_realtime_listener import DecodeASR
 from test_voice_listener import Rig
 
 RATE = 16000
 GEN = 1
 WORDS = "sentinel zorbaflux words"
+FACE_RAD = 0.2
+WAKE_PHRASE = "ciao robot"  # what the robot's recognizer hears to open the conversation
 FAILED_CUES = ("not_heard", "not_heard_spoken", "dropped")
 
 
@@ -82,6 +86,8 @@ class StubRoute:
         self.resets: list[int] = []
         self.verdicts: list[tuple] = []
         self.saves = 0
+        self.silences: list[int] = []  # the listener's conversation (CDR-0041): kept apart
+        self.forgets = 0
         self.input = None
 
     def stream_session(self, job):
@@ -103,6 +109,15 @@ class StubRoute:
         if track is not None:
             track(self.generation)
         return None
+
+    def stream_silence(self, samples, *, hold=lambda: None):
+        why = hold()
+        if why is None:
+            self.silences.append(int(samples))
+        return why
+
+    def forget(self):
+        self.forgets += 1
 
     def count(self, key, n=1):
         self.counts[key] += n
@@ -433,13 +448,24 @@ def test_close_and_cut_still_send_the_closing_silence_on_the_other_protocols(rig
 
 
 class Ear:
-    """A listener on a fake clock bound to a real input over the stub route."""
+    """A listener on a fake clock bound to a real input over the stub route. Segments stream to
+    the voice service only in an open conversation, with a face looking at the robot
+    (CDR-0041): the face looks, and the conversation is opened by the wake phrase and answered
+    before any test counts."""
 
     def __init__(self) -> None:
         base = reachy_config()
-        self.cfg = make_cfg(base)
+        cfg = make_cfg(base)
+        facing = cfg.voice.facing.model_copy(update={"enabled": True})
+        self.cfg = cfg.model_copy(update={"voice": cfg.voice.model_copy(update={"facing": facing})})
         assert decide(self.cfg).turns == "server" and decide(self.cfg).entry is not None
-        self.r = Rig(["ciao"], cfg=self.cfg)
+        direction = VoiceDirection(
+            self.cfg.voice.direction,
+            lambda now: DirectionSample(FACE_RAD, (FACE_RAD,), True, False, (0.0,), 0.0),
+            doa_available=True,
+            facing=FacingCheck(self.cfg.voice.facing, CpuLoad(reader=lambda: (0.0, 1.0))),
+        )
+        self.r = Rig(["ciao"], cfg=self.cfg, direction=direction)
         self.r.asr = DecodeASR(["ciao"])
         self.r.asr.loaded = list(self.cfg.voice.asr.models)
         self.r.listener._asr = self.r.asr
@@ -450,7 +476,22 @@ class Ear:
         self.cues: list[tuple[str, float]] = []
         self.r.listener.bind_realtime(self.inp, on_audio=lambda e, k: self.cues.append((e, k)))
         self.wait_s = self.cfg.voice.realtime_route.server_answer_wait_s
+        self.open_conversation()
         self.before = dict(self.r.listener.snapshot()["realtime_audio"])
+
+    def open_conversation(self) -> None:
+        """The wake phrase opens the conversation and the service answers it; then the cues and
+        the utterances start afresh."""
+        asr = self.r.asr
+        asr.script, asr.decoded, asr.final_text = [WAKE_PHRASE], WAKE_PHRASE, WAKE_PHRASE
+        self.r.say(1.0)
+        assert wait_until(lambda: streamed(self, 1))
+        self.turn("i0", WORDS)
+        self.pump()
+        assert self.r.listener.snapshot()["conversation"]["open"] is True
+        asr.script, asr.decoded, asr.final_text = ["ciao"], None, None
+        self.cues.clear()
+        self.r.utterances.clear()
 
     def segments(self, n: int) -> None:
         for _ in range(n):

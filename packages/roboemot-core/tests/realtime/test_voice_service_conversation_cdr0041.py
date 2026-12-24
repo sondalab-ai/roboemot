@@ -568,6 +568,7 @@ def test_a_robot_speech_end_counts_for_the_window(convs):
 def test_segments_that_are_not_for_me_do_not_extend_the_window(convs):
     c = convs(window_s=3.0)
     c.open_conversation()
+    c.text("come stai")  # no wake phrase: once closed, their talk must not open it again
     for _ in range(4):  # two people talking nearby, none to the robot
         c.r.feed(silence(0.5))
         c.r.say(0.8, tail=False)
