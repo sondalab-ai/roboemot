@@ -265,9 +265,9 @@ def check_realtime_route(
     loop. ``router`` gives the key (``auth_headers``) and the daily budget (``used``,
     ``charge``); ``provider`` is the session provider the decided voice's mode selects
     (None in platform mode without one: ``error: provider``); a ``gemini_live`` or
-    ``voice_service`` route always uses :class:`DirectSession` instead. ``tools()`` builds a ``gemini_live`` setup's tools
-    (None from it, or an exception, fails the connect: ``setup_unready``); without it they are
-    :func:`offline_tools` of ``cfg``. Raises
+    ``voice_service`` route always uses :class:`DirectSession` instead. ``tools()`` builds a
+    ``gemini_live`` setup's tools (None from it, or an exception, fails the connect:
+    ``setup_unready``); without it they are :func:`offline_tools` of ``cfg``. Raises
     :class:`RouteKindUnsupported`, :class:`RouteKeyUnavailable` and
     :class:`RouteBudgetExhausted` before anything is sent. ``deadline_s`` defaults to
     ``llm_check.deadline_s``; no wait after the connect goes past it; the connect is bounded
