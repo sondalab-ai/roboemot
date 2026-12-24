@@ -983,7 +983,7 @@ class RealtimeInput:
                 burst.sent_ms = samples.size / job.rate_hz * MS_PER_S
                 self._streams.append(burst)  # before the send: its first event may come at once
 
-        self._await_reopen(job, reopen_limit_s(cfg))
+        self._await_reopen(job, reopen_limit_s(cfg), lambda: job.epoch != self._epoch)
         if job.deadline is not None:
             late = self._await_connect(job, rt.connect_wait_reserve_s)
             if late is not None:
@@ -1039,13 +1039,16 @@ class RealtimeInput:
                 self.route.count("audio_connect_fallbacks")
             return why
 
-    def _await_reopen(self, job: InputJob, limit_s: float) -> None:
-        """Wait (bounded) for the reconnect of a reset this input made, once."""
+    def _await_reopen(
+        self, job: InputJob, limit_s: float, ended: Callable[[], bool] | None = None
+    ) -> None:
+        """Wait (bounded) for the reconnect of a reset this input made, once; ``ended`` stops
+        the wait early (a stream whose streams were ended meanwhile)."""
         if self._stream_reopening and not self.route.connected and self.route.opening():
             self.route.count("audio_reopen_wait")
             end = self._clock() + limit_s
             while not self.route.connected and self.route.opening() and self._clock() < end:
-                if job.wait(HOLD_POLL_S) or self._closed or job.epoch != self._epoch:
+                if job.wait(HOLD_POLL_S) or self._closed or (ended is not None and ended()):
                     break
         self._stream_reopening = False
 
