@@ -8,3 +8,5 @@ __pycache__/
 rt/build/
 .venv-bench/
 node_modules/
+packages/roboemot-core/tests/fixtures/voice-service-cert.pem
+packages/roboemot-core/tests/fixtures/voice-service-key.pem

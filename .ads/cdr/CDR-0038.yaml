@@ -1,0 +1,44 @@
+id: CDR-0038
+type: feature
+title: 'Voice service step 8c: check a voice service route'
+intent: 'Give a `protocol: voice_service` route its own realtime check. Today `check_realtime_route` in `packages/roboemot-core/src/roboemot/realtime/check.py` sets `error: voice_service` and returns before anything is built. Change it to build the runtime''s `RealtimeClient` over `DirectSession`, with no provider needed and no tokens charged. It connects to `/v1/live`, waits for `ready` and closes. It sends only `hello`, with no audio, text, say or situation, and skips the item delete and first-audio steps in `_Run.go`. The result is `connected`, or `session_failed` with the client''s reason in `failure`. `setup_ms` is the time to `ready`. Add optional fields to `RealtimeReport` for the service version, voice, features, `llm_local` and the SHA-256 of the stored certificate, read from `RealtimeClient.snapshot()` (`service_*`, `tls.fingerprint`). They are set also after `service_too_old` or `pseudonyms`. The certificate hash is set also when the connect failed. They are None on other protocols. In `session_update` in `realtime/route.py`, a `voice_service` route always carries the transcription language, because `hello` fixes the conversation language even for text. Update `REPORT_FIELDS` and the printing in `_realtime` in `cli.py` to show the new fields for a voice_service route and hide the lines that mean nothing for it. Remove `error: voice_service` and the `route_error_voice_service` strings (en, it) from `webui/strings.py`; keep the voice preview refusal and its text. Do not touch `webui/static/app.js`, `CLAUDE.md`, any `pyproject.toml` or any workflow. Add the two test-key paths to the root `.gitignore`. Update `docs/specs/kickoff.md` section 8 and the design doc.'
+rationale: The client already exposes the service's `ready` facts and the certificate fingerprint in its snapshot (client.py `snapshot`), and it already fails with `service_too_old`, `pseudonyms` and `certificate_refused`. The check only has to use them instead of refusing the route.
+scope:
+  - packages/roboemot-core/src/roboemot/realtime/check.py
+  - packages/roboemot-core/src/roboemot/realtime/route.py
+  - packages/roboemot-core/src/roboemot/cli.py
+  - packages/roboemot-core/src/roboemot/webui/strings.py
+  - packages/roboemot-core/tests/realtime/**
+  - packages/roboemot-core/tests/test_voice_service_route_cdr0036.py
+  - packages/roboemot-core/tests/test_realtime_check*.py
+  - docs/specs/kickoff.md
+  - docs/specs/2026-12-18-voice-service-design.md
+  - .gitignore
+constraints:
+  - Do not change `webui/static/app.js`, `CLAUDE.md`, any `pyproject.toml`, any workflow file or `conftest.py`.
+  - Every `CheckResult.code` the check gives stays in `REASON_CODES`.
+  - Remove `test_check_realtime_route_refuses_the_route_before_anything_is_sent`. The other tests in `test_voice_service_route_cdr0036.py` pass unchanged.
+acceptance_criteria:
+  - 'On a voice_service route the check connects to a stand-in `/v1/live` server, reads `ready` and closes. The server receives `hello` and nothing else: no audio, text, say or situation. `hello` names the language with the default configuration. No item delete or first-audio check runs.'
+  - The check uses `DirectSession` whatever provider is passed, including None, so there is no `provider` error. `charged` is 0 and the router's budget is unchanged.
+  - The refusals before anything is sent are unchanged for a non-realtime route, an unreadable key, a spent daily budget and a missing realtime extra.
+  - On success the report has a `connected` check and `setup_ms` set. It carries the service's version, voice, features, `llm_local` and the SHA-256 of the stored certificate when one is stored.
+  - A service that lacks a required feature gives `session_failed` with `failure` `service_too_old`. `llm_local` false with `privacy.pseudonyms_to_cloud` on gives `failure` `pseudonyms`. In both cases the service facts from `ready` are still set. With no server, `failure` is `connect_failed`, and the certificate's SHA-256 is set when a certificate is stored.
+  - Over TLS with a stored self-signed certificate the check succeeds. With a different certificate in the server it gives `certificate_refused`.
+  - On non-voice_service protocols all new report fields are None, and the report's other fields and output are unchanged.
+  - No new report field name contains a word of `redact.SECRET_WORDS`. The report holds no certificate text, key or conversation id.
+  - A report stored before this step still loads.
+  - '`session_update` for a voice_service route always carries `transcription_language` (`transcription_language`, else `conversation.language`), also when the decided input is not audio. For other protocols the update is byte for byte as before.'
+  - '`roboemot realtime check <route>` on a voice_service route prints the new fields and omits the lines that have no meaning for it. Output for other protocols is unchanged.'
+  - 'The check no longer returns `error: voice_service`, and `route_error_voice_service` is gone from both languages. The voice preview still refuses the route with `voice_preview_err_voice_service`.'
+  - '`.gitignore` lists `packages/roboemot-core/tests/fixtures/voice-service-cert.pem` and `packages/roboemot-core/tests/fixtures/voice-service-key.pem`.'
+risk:
+  declared: low
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#433
+side_effects:
+  - none
+rollback_plan: Revert the commit. The check returns to refusing voice_service routes, and stored reports with the new optional fields still load because unknown keys are ignored or defaulted.
+author: assessor
+created_at: "2026-12-24T09:32:21.145Z"

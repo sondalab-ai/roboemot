@@ -252,6 +252,23 @@ REPORT_FIELDS = (
     "close_code",
     "tools_sent",
     "usage_reported",
+    "service_version",
+    "service_voice",
+    "service_features",
+    "service_llm_local",
+    "certificate_sha256",
+)
+# printed for a voice_service route only (None on every other protocol)
+SERVICE_FIELDS = REPORT_FIELDS[-5:]
+# no meaning for a voice_service route: no allocator, no turn, no item delete, no charge
+NOT_FOR_SERVICE = (
+    "allocator_host",
+    "platform_id_sent",
+    "first_audio_ms",
+    "item_delete",
+    "charged",
+    "tools_sent",
+    "usage_reported",
 )
 
 
@@ -269,11 +286,12 @@ def _realtime_robot(args: argparse.Namespace) -> str:
 
 def _realtime(args: argparse.Namespace) -> int:
     """Check one ``kind: realtime`` route (SPEC 8, Realtime speech route): connect,
-    ``session.updated``, one text turn's first audio, the item delete; exit 1 on any failure."""
+    ``session.updated``, one text turn's first audio, the item delete (a ``voice_service``
+    route: ``hello`` and ``ready`` only, with the service's facts); exit 1 on any failure."""
     from .llm.router import Router
     from .realtime.check import check_realtime_route
     from .realtime.route import select_provider
-    from .realtime.session import DIRECT_ONLY, DirectSession
+    from .realtime.session import DIRECT_ONLY, VOICE_SERVICE, DirectSession
     from .secret_store import SecretStore
 
     cfg = _stack_with_manifest(args).effective()
@@ -291,8 +309,14 @@ def _realtime(args: argparse.Namespace) -> int:
         print(json.dumps(report.to_dict(), indent=2))
         return 0 if report.ok else 1
     data = report.to_dict()
+    service = route.protocol == VOICE_SERVICE
+    hidden = NOT_FOR_SERVICE if service else SERVICE_FIELDS
     for name in REPORT_FIELDS:
+        if name in hidden:
+            continue
         value = data[name]
+        if isinstance(value, list):
+            value = ", ".join(map(str, value)) or None
         shown = "-" if value is None else (str(value).lower() if isinstance(value, bool) else value)
         print(f"{name:23} {shown}")
     for c in report.checks:
