@@ -1,0 +1,46 @@
+id: CDR-0040
+type: feature
+title: 'Voice service step 9b part 1: one conversation, forget and silence on the route'
+intent: 'Give a `voice_service` route and its audio input what the listener needs to hold a whole conversation. (1) `RealtimeRoute._make_client` in `packages/roboemot-core/src/roboemot/realtime/route.py` makes the conversation id once and passes it to each `RealtimeClient` (`client.py`; today `__init__` makes its own `_conversation`); a client given none (the check in `realtime/check.py`) still makes its own. The id is in no log, repr, report or prompts ring. (2) A never-blocking, any-thread route function sends `session.forget` and keeps the forget open until `FORGOTTEN` (`voice_service_wire.py`) comes from that session; an open forget is sent first in the next session. `RealtimeClient._handle` hands `FORGOTTEN` out for voice_service like `NOT_FOR_ME`, and `RealtimeRoute._on_event` takes it from the current session only. (3) `RealtimeInput` (`input.py`) gets a silence function (length only) in order on the stream thread, through a new route send path beside `RealtimeRoute.stream_audio`: stream gate kept, but not `speaking` or `turn`, no upload budget, no `session.update`, no stream; dropped without a session, bounded. (4) `RealtimeInput` gets a function that ends all stream bursts at once (open cut, waiting unanswered); `unsettled` is false after it and late events of ended turns settle nothing later. (5) `open_stream`/`_open` take an optional deadline and wait for a pending connect as `_send` does, until deadline less `connect_wait_reserve_s`; too late or none: refused, nothing sent. `speech_started` starts a connect for this provider too; `wants`/`would_want` stay false. Update `docs/specs/kickoff.md` section 8 and the design doc.'
+rationale: Today each client makes its own conversation id and the route builds a new client for each connect, so a lost connection starts a new conversation. No route function sends or repeats `session.forget`. The client drops `FORGOTTEN` as an `Unknown` event. The input has no silence or end function, and `open_stream` never waits for a connect. Part 2 (the listener) needs all of these.
+scope:
+  - packages/roboemot-core/src/roboemot/realtime/route.py
+  - packages/roboemot-core/src/roboemot/realtime/client.py
+  - packages/roboemot-core/src/roboemot/realtime/input.py
+  - packages/roboemot-core/src/roboemot/realtime/check.py
+  - packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py
+  - packages/roboemot-core/tests/realtime/*.py
+  - docs/specs/kickoff.md
+  - docs/specs/2026-12-18-voice-service-design.md
+constraints:
+  - Applies only to a `voice_service` route; OpenAI, Gemini and platform routes behave as today and every existing test passes unchanged.
+  - No behaviour constant is a literal in the code, and no new setting is added.
+  - The conversation id is never logged, in a repr, a report or the prompts ring.
+  - The forget function never blocks and may be called from any thread.
+  - Nothing in the running robot calls the new functions yet; tests set the provider with `model_copy(update=...)`.
+  - Do not change `CLAUDE.md`, any `conftest.py`, any `pyproject.toml` or any workflow file.
+acceptance_criteria:
+  - Two connects in a row of one voice_service route send the same conversation id in `hello`; a client built with no id (the route check) sends its own random one, different from the route's.
+  - The conversation id appears in no log record, `repr`, report or prompts ring entry.
+  - With a session open, the route's forget function sends `session.forget`; the forget stays open until a `FORGOTTEN` event from that session arrives, and an event of an older session never closes it.
+  - A connection lost between a forget and its `forgotten` (also a reset, sleep or route close) makes the next session send `session.forget` before any audio, text, line or situation message.
+  - With no open forget, a connect sends no `session.forget`; two forgets before one `forgotten` do no harm.
+  - The client hands out `FORGOTTEN` for a voice_service session; other `Unknown` events are still dropped; the forget function returns without blocking and works from any thread.
+  - 'The silence function sends zero-valued audio of the given length in order with stream pieces: speech and silence reach the stand-in server in the order of the calls.'
+  - Silence goes while the robot speaks and while a turn is in flight; it does not go when asleep, with either opt-in off, or with no session; the upload count is unchanged and no `session.update` is sent.
+  - Without an open session silence is dropped, and many calls while the connection is slow do not grow a queue without limit.
+  - The end function with one open, one waiting and one cut stream cuts the open one and ends the waiting one unanswered; `unsettled` is false at once; a new stream opened afterwards gets its own answer and a late event of the ended turns settles nothing of it.
+  - '`open_stream` with a deadline waits for a connect in flight until the deadline less `connect_wait_reserve_s`; a connect that comes too late ends the job refused with nothing sent, as does no connect; without a deadline it behaves as today.'
+  - '`speech_started` starts a connect on speech for a voice_service route while `wants` and `would_want` stay false for it.'
+  - OpenAI, Gemini and platform routes behave exactly as today and the existing tests pass unchanged.
+  - '`docs/specs/kickoff.md` section 8 and the design doc say who owns the conversation id, when a forget is repeated, and that silence does not use the upload budget.'
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#438
+side_effects:
+  - none
+rollback_plan: Revert the commit. Nothing in the running robot calls the new functions and no voice_service route can be selected yet (step 9d), so the revert changes no behaviour.
+author: assessor
+created_at: "2026-12-24T15:51:59.459Z"
