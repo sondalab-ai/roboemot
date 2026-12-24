@@ -165,6 +165,7 @@ REFUSED_TEXT_STATUSES = (422, 503)
 NOT_FOR_ME = "voice_service.not_for_me"  # the ``Unknown`` event of a turn not for the robot
 FORGOTTEN = "voice_service.forgotten"  # the ``Unknown`` event of the last ``forgotten``
 FORGET = {"type": "forget"}  # the service message of ``session.forget``
+CONVERSATION_ID_BYTES = 16  # a random conversation id (``session`` of ``hello``): 32 hex chars
 # the kinds of a waiting entry (a ``start``'s ``kind``)
 TEXT = "text"
 SAY = "say"
