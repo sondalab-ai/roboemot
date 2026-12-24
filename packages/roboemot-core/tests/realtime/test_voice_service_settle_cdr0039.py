@@ -456,9 +456,11 @@ class Ear:
         for _ in range(n):
             self.r.say(0.8)
         assert wait_until(
-            lambda: len(self.inp._streams) == n
-            and all(s.utt_ms != math.inf for s in self.inp._streams)
-            and all(s.job.sent for s in self.inp._streams)
+            lambda: (
+                len(self.inp._streams) == n
+                and all(s.utt_ms != math.inf for s in self.inp._streams)
+                and all(s.job.sent for s in self.inp._streams)
+            )
         )
         self.r.listener.poll_handoff()  # their listening cues begin
         assert [e for e, _ in self.cues] == ["sent"] * n

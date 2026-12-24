@@ -1921,8 +1921,8 @@ class RealtimeRoute:
                 self.last_reset = ("pending_calls", self.clock())
             # a voice_service error that names no event while a response is open fails that
             # response (the codec's), not the speech its streams wait to have answered
-            replying = tok is not None and tok.service and any(
-                r.token is tok for r in self._live.values()
+            replying = (
+                tok is not None and tok.service and any(r.token is tok for r in self._live.values())
             )
         self.events("session", "server_error", code=event.code, request=req is not None)
         nameless = req is None and not output and event.event_id is None and not replying

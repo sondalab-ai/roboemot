@@ -1159,9 +1159,7 @@ class RealtimeInput:
         """(Lock held.) The voice_service streams of ``generation``'s session no turn settled
         yet, oldest first."""
         return [
-            s
-            for s in self._streams
-            if s.service and not s.settled and s.generation == generation
+            s for s in self._streams if s.service and not s.settled and s.generation == generation
         ]
 
     def _settle(
@@ -1640,9 +1638,7 @@ class RealtimeInput:
         """Drop the streams that are over and covered (lock held): no later start is theirs. A
         voice_service stream stays until a turn (or its wait) settled it."""
         self._streams = [
-            s
-            for s in self._streams
-            if not (s.closed and (s.settled if s.service else s.covered()))
+            s for s in self._streams if not (s.closed and (s.settled if s.service else s.covered()))
         ]
 
     def _transcript(self, live: _Burst, item: str | None, text: str) -> None:
