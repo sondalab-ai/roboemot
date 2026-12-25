@@ -83,7 +83,9 @@ def done():
 @pytest.mark.parametrize("phase", ["streaming", "ended"])
 @pytest.mark.parametrize("first_event", [False, True])
 def test_a_held_reply_is_not_given_up_while_a_segment_waits_and_plays_to_its_end(
-    inrig, phase, first_event  # noqa: F811
+    inrig,  # noqa: F811
+    phase,
+    first_event,
 ):
     r = inrig(fast_cfg())
     assert r.route.ready()
