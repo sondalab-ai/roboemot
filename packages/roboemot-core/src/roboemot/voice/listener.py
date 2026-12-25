@@ -75,8 +75,20 @@ budget, asleep) shows the did-not-get-it cue, is not answered, and the conversat
 Open, a segment streams only with a face looking at the robot and no music or robot radio
 (``CONVERSATION_GATES``, whatever ``server_gates`` lists; a detector that is off keeps it on the
 robot); one that fails is decided on the robot at its end: the wake word sends its sound as in
-the opening, no wake word drops it with no cue. A segment over the robot's speech never streams
-(the barge-in cuts locally). Every interval of the audio clock goes once, as a segment's sound or
+the opening, no wake word drops it with no cue. A segment over the robot's reply (step 9c: the
+barge-in's cut-off point after its echo guard, own-sound check and ``sustain_ms``,
+``stream_playback``) is a segment of the conversation too: the input's checks for a stream over
+the reply (a session and the budget: refused, the barge-in cuts locally as with the conversation
+closed), then ``CONVERSATION_GATES`` on the muted direction (the attended face must look at the
+robot; no data fails). Passed, it streams (``open_stream(..., playback=True)``) from the
+barge-in's pre-roll, its sound live as heard, while the robot keeps speaking with its voice
+lowered (the barge-in holds the duck until the segment ends, ``PlaybackSegment``); the service
+decides about the reply, ``duck.confirm_ms`` and the robot's speech end neither end nor restart
+it, and its listening cue never starts over the robot's voice. Failed, nothing goes and nothing
+is decided on the robot (the robot plays on, the barge-in does not cut that person in that
+speaking window). While the robot speaks the silence trails the clock by the barge-in's reach
+as well (its pre-roll, ``sustain_ms`` and ``sustain_gap_ms``), so such a segment's sound has not
+gone as silence yet. Every interval of the audio clock goes once, as a segment's sound or
 as silence (``RealtimeInput.silence``), ``_conv_lag_s`` behind the clock (the pre-roll plus the
 VAD's onset, or the end silence: a later segment still gets its whole pre-roll as sound, a
 segment's sound ends at its last speech); a segment's interval waits for its decision, then
@@ -274,7 +286,9 @@ CONVERSATION_GATES = ("music", "at_face", "facing")
 # ``addressed_window_s``, music or the robot's radio, a stop word, sleep, a nap, a provider, route
 # or opt-in change, and an opening whose sound could not go
 CLOSE_REASONS = ("window", "music", "stop", "sleep", "nap", "config", "unsent")
-NO_PLAYBACK = "voice_service"  # a barge-in never streams over the robot's speech there
+# a barge-in's segment over the robot's speech on a voice service route with the conversation
+# closed (or a close waiting for its answers): it does not stream, the barge-in cuts locally
+NO_PLAYBACK = "voice_service"
 
 
 class VoiceChunkLike(Protocol):
@@ -409,6 +423,27 @@ class _Stream:
     conv: bool = False
     conv_epoch: int = 0
     sent: int = 0
+    # a segment over the robot's reply: its sound starts no earlier than the barge-in's pre-roll
+    sound_from: float = -math.inf
+
+
+class PlaybackSegment:
+    """A segment over the robot's reply that the voice service's open conversation took
+    (``stream_playback``'s answer there, truthy): ``withheld`` once it failed
+    ``CONVERSATION_GATES`` (nothing goes, the robot plays on), ``over`` once it ended, was cut
+    or released. Written by the listener thread, read by the barge-in on the same thread."""
+
+    __slots__ = ("over", "withheld")
+
+    def __init__(self) -> None:
+        self.over = False
+        self.withheld = False
+
+    def __bool__(self) -> bool:
+        return True
+
+    def __repr__(self) -> str:
+        return f"PlaybackSegment(over={self.over}, withheld={self.withheld})"
 
 
 class _DecodeProgress:
@@ -578,6 +613,8 @@ class VoiceListener:
         self._playback_ended = False  # the barge-in's segment ended: back to dropping
         self._playback_until = -math.inf  # its stream ends here unless the server confirmed
         self._playback_job: Any = None  # its stream's job, once it opened
+        # the voice service's open conversation took it: the barge-in's handle (``over``)
+        self._playback_seg: PlaybackSegment | None = None
         # start stamps of barge-in segments dropped unconfirmed, cued once the robot is silent
         self._unheard: collections.deque[float] = collections.deque()
         self._last_streamed: tuple[str | None, float] = (None, -math.inf)  # speaker, last speech
@@ -965,6 +1002,8 @@ class VoiceListener:
             self._count("gaps")
             self._abort(wait=True)
             self._playback_ended = self._playback_ended or self._playback  # its segment is gone
+            if self._playback:
+                self._playback_over()
         speaking = self._speech.speaking(start) or self._speech.speaking(chunk.stamp)
         if self._playback and speaking and not self._playback_ended:
             self._music_gap(start)  # the robot's own sound is never music
@@ -979,6 +1018,7 @@ class VoiceListener:
             return
         if self._playback:  # the robot stopped (the confirm, or its answer ended), or the
             self._playback = self._playback_segment = False  # segment ended: as without it
+            self._playback_over()
             if not speaking:
                 self._speaking_ended()
         if speaking and start >= self._open_until and self._own_sound_cut():
@@ -1205,7 +1245,7 @@ class VoiceListener:
         self._ingest(audio, start, start + audio.size / self._cfg.voice.sample_rate_hz)
         self._count("barge_ins")
 
-    def stream_playback(self, audio: np.ndarray, start: float) -> bool:
+    def stream_playback(self, audio: np.ndarray, start: float) -> bool | PlaybackSegment:
         """Server turns, S2 (SPEC 8, 12): the barge-in heard the person over the robot's voice
         (its echo guard passed) and asks to let the server confirm it instead of cutting the
         robot off: from the speaking-chunk hook, ``audio`` from the onset (pre-roll included)
@@ -1215,24 +1255,35 @@ class VoiceListener:
         ``other_speaker``; a listed gate that needs the voice direction refuses: the direction
         is muted while the robot speaks). Then the pipeline restarts on ``audio``, chunks are
         heard while the robot speaks, and the next segment streams (only it). False (counted
-        ``playback_refused`` with server turns): nothing changes, the barge-in cuts locally."""
+        ``playback_refused`` with server turns): nothing changes, the barge-in cuts locally.
+
+        On a voice service route only the open conversation takes it (else ``NO_PLAYBACK``),
+        after the input's checks for a stream over the reply (a session, the budget): the next
+        segment is one of the conversation, decided by ``CONVERSATION_GATES``, and the answer
+        is its ``PlaybackSegment`` (truthy): no confirmation is waited for, ``duck.confirm_ms``
+        does not end it, and the barge-in holds the duck until it is ``over`` (or lets the
+        robot play on once it is ``withheld``)."""
         why = self._playback_refusal(start)
         if why is not None:
             if why not in ("turns", NO_UNADDRESSED):
                 self._count_audio("playback_refused")
             return False
+        service = self._service()
         self._abort()
         self._muted = False
         self._playback = self._playback_segment = True
         self._playback_ended = False
         self._playback_job = None
+        seg = self._playback_seg = PlaybackSegment() if service else None
         end = start + audio.size / self._cfg.voice.sample_rate_hz
         # counted from the end of the handed audio, at or after the barge-in's cut-off point
         # (where its own wait starts): the barge-in releases first, so a confirmation it takes
-        # as on time always finds this stream (a late one resumes the listener)
-        self._playback_until = end + self._cfg.voice.barge_in.duck.confirm_ms / MS_PER_S
+        # as on time always finds this stream (a late one resumes the listener). The voice
+        # service decides about the reply: its segment is never bound by the confirmation
+        confirm_s = self._cfg.voice.barge_in.duck.confirm_ms / MS_PER_S
+        self._playback_until = math.inf if service else end + confirm_s
         self._ingest(audio, start, end)
-        return True
+        return seg if seg is not None else True
 
     def end_playback(self) -> None:
         """The barge-in's stream got no confirmation in time (S2, from the speaking-chunk
@@ -1241,8 +1292,21 @@ class VoiceListener:
         if not self._playback:
             return
         self._playback = self._playback_segment = False
+        self._playback_over()
         self._muted = True
         self._abort()
+
+    def _playback_over(self) -> None:
+        """The barge-in's segment ended, was cut or released: its handle says so (the barge-in
+        lets the voice back up at its next chunk)."""
+        seg, self._playback_seg = self._playback_seg, None
+        if seg is not None:
+            seg.over = True
+
+    def _playback_withheld(self) -> None:
+        """The barge-in's segment failed the conversation's checks: nothing of it goes."""
+        if self._playback_seg is not None:
+            self._playback_seg.withheld = True
 
     def playback_job(self) -> Any:
         """The stream job of the last barge-in's segment (S2), None before it opened: the
@@ -1266,19 +1330,24 @@ class VoiceListener:
 
     def _playback_refusal(self, start: float) -> str | None:
         """Why a barge-in's segment may not stream over the robot's speech, None when it may
-        (``stream_playback``). On a voice service route a segment over the robot's speech
-        never streams: the barge-in cuts locally (its stop word spotter included)."""
+        (``stream_playback``). On a voice service route only the open conversation takes it
+        (``NO_PLAYBACK`` else: the barge-in cuts locally), after the input's checks; its
+        ``CONVERSATION_GATES`` decide at its start, as for any segment of the conversation."""
         rt = self._realtime
         if rt is None:
             return "turns"
-        if self._service():
-            return NO_PLAYBACK
+        service = self._service()
+        if service:
+            with self._conv_lock:
+                live = self._conv_live()
+            if not live:
+                return NO_PLAYBACK
         try:
             why = rt.stream_refusal(self._cfg, playback=True)
         except Exception as exc:
             log.warning("voice listener: realtime input: %s", type(exc).__name__)
             return "error"
-        if why is not None:
+        if why is not None or service:
             return why
         held = [g for g in self._cfg.voice.realtime_route.server_gates if g in HELD_GATES]
         if held:
@@ -1371,6 +1440,8 @@ class VoiceListener:
             self._conv_begin(self._stream, ev)
         self._face_media = self._stream is None and self._face_media_at(ev.stamp)
         local = self._stream is None or self._stream.gate is not None  # refused at its start
+        if self._stream is not None and self._stream.conv and self._stream.playback:
+            local = False  # over the reply: never decided on the robot (nothing of it goes)
         self._vosk = local and not self._face_media
         # an addressable segment skips Vosk when its sound would go: as a burst, or as the
         # opening of the voice service's conversation (its words then come from the service)
@@ -1388,7 +1459,7 @@ class VoiceListener:
         self._sample_direction(audio_end)
         if self._vosk:
             self._partial(self._timed("asr_accept", self._asr.accept, ev.pre_roll), audio_end)
-        elif self._stream is not None and not self._held_gates():
+        elif self._stream is not None and self._stream.gate is None and not self._held_gates():
             self._stream_decide(audio_end)  # no gate needs the voice direction: decided now
 
     # ---- server turns (SPEC 8, Realtime speech route): live streams
@@ -1402,7 +1473,7 @@ class VoiceListener:
         if rt is None:
             return None
         if self._service():
-            return self._conv_stream(ev, rt) if not playback else None
+            return self._conv_stream(ev, rt, playback=playback)
         try:
             why = rt.stream_refusal(self._cfg, playback=playback)
         except Exception as exc:
@@ -1464,7 +1535,8 @@ class VoiceListener:
         from its start, and the wake gate decides at its end as without server turns. A segment
         of the voice service's open conversation is decided by ``CONVERSATION_GATES`` instead,
         and its sound up to ``upto`` (default: now) goes from the listener's buffer; one that
-        fails is decided on the robot at its end (``_conv_decide``)."""
+        fails is decided on the robot at its end (``_conv_decide``), except one over the
+        robot's reply (``playback``): withheld, nothing of it goes nor is decided."""
         s = self._stream
         assert s is not None
         if s.conv:
@@ -1472,11 +1544,17 @@ class VoiceListener:
             if gate is None and self._conv_owns(s):
                 s.held = []
                 s.job = self._conv_open_stream(s, now if upto is None else upto)
+                if s.playback:
+                    self._playback_job = s.job
                 return
             gate = gate or "conversation"  # closed meanwhile: decided as in the closed state
             if gate != "conversation":
                 self._count_audio(f"stream_gated_{gate}")
             s.gate = gate
+            if s.playback:  # over the reply: nothing goes, nor is it decided on the robot
+                s.held = []
+                self._playback_withheld()
+                return
             self._vosk = True
             self._timed("asr_start", self._asr.start, self._language)
             self._partial(self._timed("asr_accept", self._asr.accept, np.concatenate(s.held)), now)
@@ -1609,12 +1687,15 @@ class VoiceListener:
     def _cue(self, p: _Handoff) -> None:
         """Begin ``p``'s listening cue, once. A barge-in's stream (S2) waits until the server
         confirmed it and the robot's own speech stopped, and never begins once its answer was
-        taken (S3: the cue never shows over the robot's voice; ``poll_handoff`` asks again)."""
+        taken (S3: the cue never shows over the robot's voice; ``poll_handoff`` asks again).
+        A voice service's segment over the reply waits only for the robot's silence: the
+        service confirms nothing, it decides."""
         job = p.rt
         if p.cued:
             return
+        unconfirmed = not job.confirmed and not job.service
         if job.playback and (
-            not job.confirmed or job.answered or self._speech.speaking(self._clock())
+            unconfirmed or job.answered or self._speech.speaking(self._clock())
         ):
             return
         p.cued = True
@@ -1626,6 +1707,9 @@ class VoiceListener:
         s, self._stream = self._stream, None
         if s is not None and s.conv:
             self._conv_release(s)
+        if s is not None and s.playback and self._playback:  # the barge-in's segment is gone
+            self._playback_ended = True
+            self._playback_over()
         if s is not None and s.job is not None and self._realtime is not None:
             try:
                 self._realtime.cut_stream(s.job)
@@ -1703,6 +1787,7 @@ class VoiceListener:
         self._recording = self._hearing = False
         if self._playback:  # the barge-in's segment ended: back to dropping (_process)
             self._playback_ended = True
+            self._playback_over()
         s, self._stream = self._stream, None
         if s is not None and s.job is None and s.gate is None:
             self._stream = s  # shorter than the hold: the gates decide now
@@ -1710,6 +1795,15 @@ class VoiceListener:
             self._stream = None
         if s is not None and s.job is not None:
             self._stream_end(ev, s)
+            return
+        if s is not None and s.conv and s.playback:
+            # over the robot's reply, withheld by the conversation's checks: nothing went and
+            # nothing is decided on the robot; its interval goes as silence
+            self._conv_release(s)
+            with self._conv_lock:
+                self._conv_dropped += 1
+            self._fast.reset()
+            self._set_active(bool(self._queue))
             return
         # a conversation segment that failed its checks: decided on the robot at its end, its
         # interval waiting for that decision (``_conv_decide``)
@@ -2538,25 +2632,39 @@ class VoiceListener:
         tail = self._conv_frames(vad.end_silence_ms) + 1
         return max(onset, tail) * self._endpointer.frame_s
 
-    def _conv_stream(self, ev: SpeechStart, rt: Any) -> _Stream | None:
+    def _conv_stream(
+        self, ev: SpeechStart, rt: Any, *, playback: bool = False
+    ) -> _Stream | None:
         """A segment starts on a voice service route. With the conversation open it is held
         for ``CONVERSATION_GATES`` (``_stream_decide``), whatever ``server_gates`` lists; one
         that cannot stream at all now (the robot speaks, no session, the budget) is decided on
         the robot at its end. Closed, or a close waiting for its answers: None, the segment is
-        decided on the robot as with robot turns, and no sound leaves."""
+        decided on the robot as with robot turns, and no sound leaves. ``playback``: the
+        barge-in's segment over the robot's reply (``stream_playback``): the input's checks for
+        a stream over the reply, its sound from the barge-in's pre-roll; one that cannot
+        stream is withheld, never decided on the robot."""
         with self._conv_lock:
-            if not self._conv_live():
-                return None
+            live = self._conv_live()
             epoch = self._conv_epoch
-        s = _Stream(ev.stamp, [ev.pre_roll], conv=True, conv_epoch=epoch)
+        if not live and not playback:
+            return None
+        s = _Stream(ev.stamp, [ev.pre_roll], conv=True, conv_epoch=epoch, playback=playback)
+        if playback:
+            s.sound_from = ev.pre_roll_stamp
+        if not live:  # closed since the barge-in handed it over: nothing of it goes
+            s.gate = NO_PLAYBACK
+            self._playback_withheld()
+            return s
         try:
-            why = rt.stream_refusal(self._cfg)
+            why = rt.stream_refusal(self._cfg, playback=playback)
         except Exception as exc:
             log.warning("voice listener: realtime input: %s", type(exc).__name__)
             why = "error"
         if why is not None:
             self._count_audio("streams_refused")
             s.gate = why
+            if playback:
+                self._playback_withheld()
         return s
 
     def _conv_begin(self, s: _Stream, ev: SpeechStart) -> None:
@@ -2572,25 +2680,32 @@ class VoiceListener:
 
     def _conv_sound_start(self, s: _Stream) -> float:
         """Where the segment ``s``'s sound starts on the audio clock: its pre-roll (in whole VAD
-        frames) before its start."""
+        frames) before its start, never before the barge-in's for one over the robot's reply
+        (before that the robot's own voice is in the microphone)."""
         pre_roll_s = self._conv_frames(self._cfg.voice.vad.pre_roll_ms) * self._endpointer.frame_s
-        return s.start - pre_roll_s
+        return max(s.start - pre_roll_s, s.sound_from)
 
     def _conv_open_stream(self, s: _Stream, upto: float) -> Any:
         """A conversation segment passed its checks: its sound so far (from its pre-roll, the
         time before it as silence, also while the opening still waits for its session) opens
-        its stream; the rest follows on the audio clock (``_conv_tick``)."""
+        its stream; the rest follows on the audio clock (``_conv_tick``). One over the robot's
+        reply opens as the barge-in's stream (``playback``: its pieces go over the robot's
+        speech, and on this route also while a realtime turn holds the input)."""
         rate = self._cfg.voice.sample_rate_hz
         with self._conv_lock:
             self._conv_silence_to(self._conv_sound_start(s))
             audio = self._conv_take(max(upto, self._conv_at))
             s.sent = audio.size
-            return self._realtime.open_stream(audio, rate, clock=self._clock)
+            return self._realtime.open_stream(
+                audio, rate, clock=self._clock, playback=s.playback
+            )
 
     def _conv_end_stream(self, s: _Stream, ev: SpeechEnd) -> int | None:
         """A streamed conversation segment ended: its sound goes up to its last speech, then
-        the silence resumes. The samples of its sound, None when its conversation closed
+        the silence resumes. The samples of its sound up to its last speech (a segment over
+        the reply went live, its end silence included), None when its conversation closed
         meanwhile (its stream ended with it)."""
+        rate = self._cfg.voice.sample_rate_hz
         with self._conv_lock:
             if not self._conv_owns(s):
                 return None
@@ -2599,7 +2714,8 @@ class VoiceListener:
                 self._conv_piece(s, end)
             if self._conv_holder is s:
                 self._conv_holder = None
-            return s.sent
+            past = max(0, round((self._conv_at - end) * rate))
+            return max(0, s.sent - past)
 
     def _conv_piece(self, s: _Stream, upto: float) -> None:
         """(Conversation lock held.) The segment's sound up to ``upto``, to its stream."""
@@ -2681,7 +2797,9 @@ class VoiceListener:
     def _conv_tick(self, now: float) -> None:
         """(Conversation lock held.) Each interval of the audio clock goes once, ``_conv_lag_s``
         behind it: as the streamed segment's sound, else as silence; not while a segment's
-        interval waits for its decision, and nothing before the opening's sound went."""
+        interval waits for its decision, and nothing before the opening's sound went. A segment
+        over the robot's reply goes live (the service holds the reply while it streams); while
+        the robot speaks the silence also trails by the barge-in's reach (``_conv_reach_s``)."""
         first = self._conv_first
         if first is not None:
             if not first.sent:
@@ -2690,11 +2808,24 @@ class VoiceListener:
         upto = now - self._conv_lag_s()
         s = self._stream
         if s is not None and s.job is not None and self._conv_owns(s):
+            if s.playback:
+                upto = now
             if upto > self._conv_at:
                 self._conv_piece(s, upto)
             return
         if self._conv_holder is None:
+            if self._speech.speaking(now):
+                upto -= self._conv_reach_s()
             self._conv_silence_to(upto)
+
+    def _conv_reach_s(self) -> float:
+        """How far back a barge-in over the robot's reply may start its segment's sound when it
+        hands it over (``stream_playback``): its pre-roll before the onset, ``sustain_ms`` to
+        the cut-off point and a pause of up to ``sustain_gap_ms`` in it, one frame for the
+        rounding. The silence holds back that much more while the robot speaks."""
+        b = self._cfg.voice.barge_in
+        ms = b.pre_roll_ms + b.sustain_ms + b.sustain_gap_ms
+        return ms / MS_PER_S + self._endpointer.frame_s
 
     def _conv_send(self, p: _Handoff) -> bool:
         """The wake gate addressed ``p`` (closed: the conversation opens), or a failed segment
@@ -2787,6 +2918,11 @@ class VoiceListener:
         if not job.sent and p.opening:
             self._not_heard(p, "no_transcript")
             self._conv_close("unsent")
+            return None
+        if not job.sent and job.playback:
+            # over the robot's reply and its stream never opened: heard over the robot's
+            # voice, so never decoded nor answered (as a barge-in's, S2)
+            self._count_audio("playback_unsent")
             return None
         if not job.sent:
             p.rt, p.stream, p.conversation = None, False, False
