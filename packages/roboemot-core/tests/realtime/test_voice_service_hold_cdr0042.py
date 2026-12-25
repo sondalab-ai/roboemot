@@ -122,6 +122,33 @@ def test_a_held_reply_is_not_given_up_while_a_segment_waits_and_plays_to_its_end
     asyncio.run(stalls())
 
 
+@pytest.mark.parametrize("first_event", [False, True])
+def test_the_stall_wait_counts_from_the_moment_the_segment_was_settled(inrig, first_event):  # noqa: F811
+    """A segment that streams and is settled within the wait: the reply does not end as stalled
+    one stall wait after its last event, but one stall wait after the segment was settled."""
+    r = inrig(fast_cfg())
+    assert r.route.ready()
+    run = make_run(r)
+
+    async def scenario() -> None:
+        task = asyncio.ensure_future(run.run("be brief", None))
+        assert await until(lambda: protocol.RESPONSE_CREATE in types(r.made[0]))
+        if not first_event:
+            r.made[0].on_event(created())  # the reply's last event
+        last = time.monotonic()
+        talk_over(r, "streaming")
+        await asyncio.sleep(max(0.0, STALL / 2 - (time.monotonic() - last)))
+        settle(r, "streaming")  # settled within the wait that began at the last event
+        settled = time.monotonic()
+        await asyncio.sleep(0.75 * STALL)  # past the wait from the last event
+        assert not task.done(), "the stall wait counted from before the segment"
+        reply = await asyncio.wait_for(task, 3 * STALL)
+        assert reply.closed == "stall"  # with no segment waiting, it still ends as today
+        assert time.monotonic() - settled >= 0.8 * STALL
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("phase", ["streaming", "ended"])
 def test_wait_in_order_does_not_expire_while_a_segment_waits(inrig, phase):  # noqa: F811
     r = inrig(fast_cfg())

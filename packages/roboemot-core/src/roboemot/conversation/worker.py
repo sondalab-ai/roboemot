@@ -460,6 +460,9 @@ class ConversationWorker:
         # what _serve took off the queue and has not finished yet (a turn in service, before
         # it sets _active_turn): a server response then is refused as one while a turn runs
         self._serving: Any = None
+        # the _serving item whose turn the voice service cut (step 9c): while it still ends
+        # (also once its turn finished) the service's new answer is the next turn, no duplicate
+        self._cut_serving: Any = None
         self._after_tasks: set[asyncio.Task] = set()  # after_turn waits (kept from the GC)
         if realtime is not None:
             realtime.base_instructions = self._base_instructions
@@ -834,7 +837,7 @@ class ConversationWorker:
                 log.warning("conversation: turn failed (%s)", type(exc).__name__)
             finally:
                 with self._lock:
-                    self._serving = None
+                    self._serving = self._cut_serving = None
 
     # ----------------------------------------------------------------- one turn
 
@@ -1728,13 +1731,15 @@ class ConversationWorker:
             active, serving = self._active_turn, self._serving
             barge_in = offer.job.playback and queued is None
             # the voice service cut the turn's reply (whatever the stream's playback says)
-            cut = active is not None and active.service_cut and queued is None
+            cut = isinstance(active, _Turn) and active.service_cut and queued is None
             if (barge_in or cut) and active is not None and active.interrupted:
                 # a turn the barge-in (or the service's cut) cut is ending: the new answer is
                 # next (S2, step 9c)
                 active = serving = None
             if isinstance(serving, _ServerTurn) and serving.cut and queued is None:
                 serving = None
+            if serving is not None and serving is self._cut_serving and queued is None:
+                serving = None  # its turn the service cut finished, its service not yet
             host: _ServerTurn | None
             if active is not None or queued is not None or serving is not None:
                 if active is not None:  # a robot turn's words join it too
@@ -1774,26 +1779,41 @@ class ConversationWorker:
         a new spoken answer comes. The turn that follows that reply (and whose reply began, for
         None) is marked interrupted and stopped as by a barge-in, once, and the speech stops
         now: no sound of the old reply plays, and the new answer's sound, queued after this,
-        plays whole. History and the live transcript keep what played (``_finish``); nothing
-        is cancelled at the service. A server turn not running yet whose response was cut ends
+        plays whole. The turn then ends at once, as after a barge-in (its round in flight is
+        cancelled, a tool that still runs included: its late result does nothing), so the new
+        answer is not held back. History and the live transcript keep what played; nothing is
+        cancelled at the service. A server turn not running yet whose response was cut ends
         at once when it runs."""
         stop = False
         with self._lock:
             turn = self._active_turn
             if turn is not None and self._follows(turn, request):
-                if not turn.service_cut:
+                stop = not turn.service_cut
+                if stop:
                     turn.service_cut = True
                     turn.interrupted = turn.stopped = turn.speech_stopped = True
-                    stop = True
+                    self._cut_serving = self._serving
             elif request is not None:
                 waiting = [self._serving, *(u for u, _ in self._pending)]
                 for st in waiting:
-                    if isinstance(st, _ServerTurn) and st.offer is not None:
-                        if st.offer.request is request:
-                            st.cut = True
-        if stop:
-            self._counts["service_cuts"] += 1
-            self.speech.stop()
+                    offer = st.offer if isinstance(st, _ServerTurn) else None
+                    if offer is not None and offer.request is request:
+                        st.cut = True
+        if not stop or turn is None:
+            return
+        self._counts["service_cuts"] += 1
+        self.speech.stop()
+        loop = self._loop
+        if loop is not None:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(self._cancel_inner_of, turn)
+
+    def _cancel_inner_of(self, turn: _Turn) -> None:
+        """(The loop.) Cancel ``turn``'s round in flight, when it is still the active turn."""
+        with self._lock:
+            mine = self._active_turn is turn
+        if mine:
+            self._cancel_inner()
 
     @staticmethod
     def _follows(turn: _Turn, request: Any) -> bool:

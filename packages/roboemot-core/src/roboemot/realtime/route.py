@@ -1281,8 +1281,17 @@ class RealtimeRoute:
             sink, generation, token = self.input, self.generation, self._token
         if sink is None or token is None or not token.service:
             return False
-        waiting = getattr(sink, "service_waiting", None)
-        return bool(waiting(generation)) if callable(waiting) else False
+        return bool(sink.service_waiting(generation))
+
+    def segment_quiet_at(self) -> float | None:
+        """On a ``voice_service`` session: when (``time.monotonic``) a segment was last settled
+        (``RealtimeInput.service_quiet_at``), so a stall wait counts from then, also for a hold
+        that began and ended between two looks; None on any other session or before any."""
+        with self._lock:
+            sink, token = self.input, self._token
+        if sink is None or token is None or not token.service:
+            return None
+        return sink.service_quiet_at()
 
     def expire(self) -> None:
         """Abandoned requests with no event for the route's ``stall_timeout_s`` are given up:

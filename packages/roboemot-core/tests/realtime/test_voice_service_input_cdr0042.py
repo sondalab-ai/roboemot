@@ -6,11 +6,10 @@ checked; without ``playback`` nothing changes.
 
 from __future__ import annotations
 
-import pytest
 from realtime_helpers import wait_until
+from roboemot.realtime.input import RealtimeInput
 from test_voice_service_input_cdr0040 import RATE, SPEECH, InRig, inrig, pcm  # noqa: F401
 from test_voice_service_settle_cdr0039 import StubRoute, make_cfg
-from roboemot.realtime.input import RealtimeInput
 
 
 class HeldRoute(StubRoute):

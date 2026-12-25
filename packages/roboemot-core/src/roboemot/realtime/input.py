@@ -484,6 +484,9 @@ class RealtimeInput:
         # a voice_service route: the spoken turn since its speech_started, until its
         # response.created settles the session's streams (``claim``)
         self._turn: _ServiceTurn | None = None
+        # when (time.monotonic, as a run's stall watchdog) a voice_service stream was last
+        # settled: a reply's stall wait counts again from then (``service_quiet_at``)
+        self._service_quiet_at: float | None = None
         # the barge-in's confirmation (S2): called (client thread, no lock held) when the
         # server's VAD starts speech of a stream opened during the robot's speech
         self.on_confirm: Callable[[InputJob], None] | None = None
@@ -1348,6 +1351,12 @@ class RealtimeInput:
         self._expire_service(generation)
         return self._has_service(generation)
 
+    def service_quiet_at(self) -> float | None:
+        """When (``time.monotonic``) a voice_service stream was last settled, None before the
+        first: no segment has waited since then unless ``service_waiting`` says so."""
+        with self._lock:
+            return self._service_quiet_at
+
     def _waiting(self, generation: int) -> list[_Burst]:
         """(Lock held.) The voice_service streams of ``generation``'s session no turn settled
         yet, oldest first."""
@@ -1366,6 +1375,8 @@ class RealtimeInput:
             s.settled = s.closed = True
             s.holding, s.held_turn = False, None
             out.append((s.job, why, heard))
+        if any(s.service for s in streams):
+            self._service_quiet_at = time.monotonic()
         self._prune()
         return out
 

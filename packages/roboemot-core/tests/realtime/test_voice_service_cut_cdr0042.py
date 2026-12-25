@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -18,7 +19,7 @@ import pytest
 from realtime_helpers import wait_until
 from roboemot.bus import Bus
 from roboemot.config import ConfigStack
-from roboemot.config.schema import LinkPolicy, LLMRoute, StateEffects
+from roboemot.config.schema import LinkPolicy, LLMRoute
 from roboemot.conversation import ConversationWorker
 from roboemot.diag import TOPIC as DIAG_TOPIC
 from roboemot.diag import BusEvents
@@ -27,9 +28,10 @@ from roboemot.llm.hub import RouterHub
 from roboemot.realtime.input import RealtimeInput
 from roboemot.realtime.route import RealtimeRoute
 from roboemot.realtime.session import DirectSession
+from roboemot.skills.registry import ToolOutcome
 from roboemot.voice.bargein import PlaybackReference
 from roboemot.voice.speech import SpeechOutput
-from rt_rig import FakeCues, PacedSink, RtRig
+from rt_rig import PacedSink, RtRig
 from test_conversation_worker import LAN, FakeAffect, FakeResponder, Server, wait_for
 from test_speech import FakeBackend
 from test_voice_service_input_cdr0040 import SPEECH
@@ -40,6 +42,7 @@ PLAY_RATE = 24000
 QUIET = 400  # int16 amplitude of an old reply's sound
 LOUD = 12000  # of a new answer's sound
 ANSWER_SAMPLES = 4800  # 0.2 s
+TOOL_S = 3.0  # how long the old reply's tool runs
 
 
 class Voice(Svc):
@@ -168,9 +171,8 @@ class Flow:
             self.svc.say({"type": "end"})
 
     def loud_samples(self, threshold: float) -> int:
-        return sum(
-            p.size for p in list(self.rig.sink.pushed) if p.size and float(np.max(np.abs(p))) > threshold
-        )
+        pushed = list(self.rig.sink.pushed)
+        return sum(p.size for p in pushed if p.size and float(np.max(np.abs(p))) > threshold)
 
     def turns(self) -> int:
         return int(self.rig.worker.snapshot().get("turns", 0))
@@ -234,6 +236,56 @@ def test_a_cut_before_any_sound_gives_no_retry_or_fallback_and_the_new_answer_pl
     assert f.rig.events[-1]["outcome"] == "ok"
 
 
+def slow_tool(f: Flow, started: list[float], ended: list[float]) -> None:
+    """Every turn offers one tool, ``slow``, that runs ``TOOL_S`` on a thread (a cut cannot stop
+    it: its result comes late)."""
+    worker = f.rig.worker
+    tool = SimpleNamespace(name="slow")
+    worker._rt_tools = lambda turn, shown=None: ([tool], {}, [], [])  # type: ignore[method-assign]
+
+    async def call(turn: Any, call: Any, choices: Any, over_cap: bool) -> ToolOutcome:
+        def run() -> None:
+            started.append(time.monotonic())
+            time.sleep(TOOL_S)
+            ended.append(time.monotonic())
+
+        await asyncio.get_running_loop().run_in_executor(None, run)
+        return ToolOutcome('{"ok": true}', True, False, call.name)
+
+    worker._call = call  # type: ignore[method-assign]
+
+
+def test_a_cut_while_a_tool_of_the_old_reply_runs_lets_the_new_answer_start_at_once(voice):
+    """The service cuts the reply while its tool still runs (the cut is seen only through the
+    new spoken answer's start: the tool call ended the old response): the old turn ends at once,
+    as after a barge-in, so the new answer is not held back by the tool; the tool's late result
+    does no harm and nothing is cancelled at the service."""
+    f = voice()
+    started: list[float] = []
+    ended: list[float] = []
+    slow_tool(f, started, ended)
+    f.segment()
+    f.start()
+    f.svc.sound(pcm(QUIET, ANSWER_SAMPLES))
+    f.svc.say({"type": "tool_call", "call_id": "call-1", "name": "slow", "arguments": {}})
+    assert wait_until(lambda: bool(started), 10.0), "the tool never ran"
+    f.segment(playback=True)  # the person talks over the reply while the tool runs
+    at = time.monotonic()
+    f.cut_and_answer(ANSWER_SAMPLES, end=True)
+    assert wait_until(lambda: f.loud_samples(0.05) > 0, 10.0), "the new answer is silent"
+    late = time.monotonic() - at
+    assert not ended and late < TOOL_S / 2, f"the new answer started {late:.1f} s late"
+    assert wait_until(lambda: bool(ended), 2 * TOOL_S)  # the tool's late result
+    assert wait_for(lambda: f.turns() >= 2, 10.0)
+    assert wait_until(lambda: f.loud_samples(0.05) >= ANSWER_SAMPLES, 10.0)  # played whole
+    time.sleep(0.3)  # what the late result could still do
+    assert f.svc.stops() == []  # no response.cancel reached the service
+    snap = f.rig.route.snapshot()
+    assert snap.get("cut_mid_turn", 0) == 0 and snap.get("fallbacks_mid_turn", 0) == 0
+    assert snap.get("server_duplicates", 0) == 0
+    assert f.rig.events[-1]["outcome"] == "ok"
+
+
 def test_a_cut_and_a_new_answer_in_a_row_many_times_always_plays_the_new_answer_whole(voice):
     f = voice()
     f.segment()
@@ -256,7 +308,7 @@ def test_a_cut_and_a_new_answer_in_a_row_many_times_always_plays_the_new_answer_
         f.segment(playback=True)
         f.cut_and_answer(ANSWER_SAMPLES, end=k == cycles)
         want = 0.97 * ratio * ANSWER_SAMPLES * (k + 1)
-        assert wait_until(lambda: f.loud_samples(threshold) >= want, 10.0), (
+        assert wait_until(lambda w=want: f.loud_samples(threshold) >= w, 10.0), (
             f"cycle {k}: only {f.loud_samples(threshold)} of {want:.0f} samples of the new "
             "answers played"
         )
