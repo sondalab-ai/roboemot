@@ -1,0 +1,40 @@
+id: CDR-0042
+type: feature
+title: 'Voice service step 9c part 1: follow the service when a person talks over a reply'
+intent: On a `voice_service` session the service alone decides what happens to the robot's reply when a person talks over it. Change `_server_response` in `packages/roboemot-core/src/roboemot/conversation/worker.py` (and the turn-interruption code it uses) so that an unrequested `response.done` with status cancelled marks the old turn interrupted on the client thread before the following `response.created` is offered, whatever `job.playback` says. Change the reply watchdog and first-event wait in `packages/roboemot-core/src/roboemot/realtime/turn.py` (`wait_in_order`) and `packages/roboemot-core/src/roboemot/realtime/route.py` (stall expiry) so they do not run while a segment of the session streams or an ended one is unsettled. Change `RealtimeInput.stream_refusal` and the opening in `stream_audio`/`open_stream` in `packages/roboemot-core/src/roboemot/realtime/input.py` so `playback=True` may open while `route.input_held()` is true. Stop the route and codec (`realtime/voice_service_wire.py`) sending `response.cancel`/`stop` after a service cut. Send tool results at once while a segment is open. Update the design doc (rule 3 of "The shared decision", new step 9c section) and section 8 of `docs/specs/kickoff.md`. Do not touch `packages/roboemot-voice`, `CLAUDE.md`, any `conftest.py`, `pyproject.toml` or workflow files.
+rationale: Today `_server_response` refuses the `response.created` that follows a cut because the old turn is still active, so the route cancels the new answer. The stall timer runs during the service's hold and would reset a held reply. `stream_refusal` returns `turn` while a realtime turn holds the input, so no segment can stream over a reply.
+scope:
+  - packages/roboemot-core/src/roboemot/conversation/worker.py
+  - packages/roboemot-core/src/roboemot/realtime/**
+  - packages/roboemot-core/tests/realtime/**
+  - docs/specs/2026-12-18-voice-service-design.md
+  - docs/specs/kickoff.md
+constraints:
+  - Only a `voice_service` session changes; OpenAI, Gemini and platform routes behave as today and every existing test passes unchanged.
+  - No behaviour constant is a literal in the code; no new setting.
+  - No words, audio or ids in a log or a `repr`.
+  - Do not change anything in `packages/roboemot-voice`, `CLAUDE.md`, any `conftest.py`, any `pyproject.toml` or any workflow file.
+  - Tests set the provider with `model_copy(update=...)`; nobody can select the voice service yet.
+acceptance_criteria:
+  - While a segment of the session streams, or an ended one is not settled, the reply's stall watchdog and first-event wait do not expire it; they count again from the moment no segment waits. A reply that stalls with no segment waiting still ends as today.
+  - A hold longer than `stall_timeout_s` ended by `cut` then `start`, by `not_for_me` and the rest of the reply, or by the rest of the reply with no event, leaves the session intact.
+  - 'A held reply that goes on plays to its end as one turn: one history entry, not interrupted, no retry, no fallback line, no sorry clip; no `response.cancel` is sent during the hold.'
+  - An unrequested `response.done` cancelled on this session marks the old turn interrupted on the client thread, so the `response.created` right after is taken as the next turn and not cancelled, also when `job.playback` is false.
+  - After a cut no sound of the old reply plays and every sound of the new answer plays, including one that arrives at once; the order `heard`, `cut`, `start`, sound with no pause, repeated many times, always plays the new answer whole and the service receives no `stop`.
+  - History and live transcript hold only what played of the old reply, marked interrupted. A cut before any sound gives no retry, fallback line or clip and the old turn ends without a reply.
+  - After a cut, also during a tool run or for a reply asked for as a text, the robot sends no `response.cancel` with or without a response id; a waiting robot text still gets its answer.
+  - A cancel the robot asked for itself (stop word, skip) works as today.
+  - '`open_stream(..., playback=True)` opens while a realtime turn holds the input and while the robot speaks; both opt-ins, asleep, the gate, session and upload budget are still checked; without `playback` behaviour is unchanged.'
+  - A tool result goes to the service at once while a segment is open or unsettled; the request for the rest of the reply may wait (`wait_in_order`, `busy`) but never resets the session or makes the reply lost.
+  - A segment settled by `not_for_me` leaves the open reply alone.
+  - The design doc rule 3 says the service lowers and holds its reply while the person talks and `cut` comes with the new answer, has a step 9c section, and kickoff section 8 states the same facts briefly.
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#445
+side_effects:
+  - none
+rollback_plan: Revert the commit; the voice service route is not selectable yet (step 9d), so no user-visible path depends on it.
+author: assessor
+created_at: "2026-12-25T10:20:42.733Z"
