@@ -102,6 +102,15 @@ and keeps the forget open until ``forgotten`` comes from the session it was last
 older session's never closes it); each session stored meanwhile sends it first, before anything
 else. ``stream_silence`` sends the listener's silence beside ``stream_audio``: the stream gate
 but not the robot's speech nor a turn in flight, no upload budget, no ``session.update``.
+
+On a ``voice_service`` session the service alone decides what happens to a reply a person talks
+over (step 9c): it holds the reply while a segment streams, then sends ``cut`` with the new
+answer, or lets the reply go on. A barge-in's stream opening (``interrupt``) is not refused for
+a turn in flight. While a segment of the session waits (``segment_waits``) nothing expires. An
+unrequested cancelled ``response.done`` there marks its response interrupted (as Gemini's own
+cut) and tells the worker (``service_cut``) before the next event; so does a new spoken answer,
+for the turn whose reply began. The new answer is then the next turn, never a duplicate, and
+the robot sends no ``response.cancel`` for the cut reply.
 """
 
 from __future__ import annotations
@@ -565,6 +574,11 @@ class RealtimeRoute:
         # (``server_turn(ServerResponse) -> bool``: taken, or refused while a turn runs);
         # None (no worker) drops every such response
         self.server_turn: Callable[[ServerResponse], bool] | None = None
+        # voice_service (step 9c): the worker's entry for a reply the service cut (``service_cut
+        # (request)``: the route's request whose response ended cancelled unasked, or None for
+        # the reply of the turn running when a new spoken answer comes), on the client thread
+        # before the next event is handled; None (no worker): nothing to mark
+        self.service_cut: Callable[[Request | None], None] | None = None
         # responses held while their stream still streams, by the stream's job (``judged``)
         self._held: dict[Any, Request] = {}
         # S2: the interrupt_response last sent to a session, and whether its session.updated
@@ -1258,6 +1272,18 @@ class RealtimeRoute:
         wait = self.stack.effective().voice.realtime_route.server_answer_wait_s
         return bool(sink.unsettled(generation, wait))
 
+    def segment_waits(self) -> bool:
+        """On a ``voice_service`` session: a segment of the person's speech streams, or an ended
+        one is not settled yet (``RealtimeInput.service_waiting``). The service then holds the
+        robot's reply (step 9c), so no stall wait runs and nothing expires (``expire``,
+        ``turn.wait_in_order``, a run's watchdog). False on any other session."""
+        with self._lock:
+            sink, generation, token = self.input, self.generation, self._token
+        if sink is None or token is None or not token.service:
+            return False
+        waiting = getattr(sink, "service_waiting", None)
+        return bool(waiting(generation)) if callable(waiting) else False
+
     def expire(self) -> None:
         """Abandoned requests with no event for the route's ``stall_timeout_s`` are given up:
         charged once (their estimate), counted, their late events dropped. One that never got
@@ -1267,7 +1293,10 @@ class RealtimeRoute:
         further one waits the ``connectivity.network`` backoff before the next connect. With
         server turns, a session the server may still answer on its own (``unsettled``) after
         that wait is reset too (``unsettled_resets``): a request of the robot's sent now could
-        be taken for the server's own response, or the reverse."""
+        be taken for the server's own response, or the reverse. Nothing expires while a
+        segment of a ``voice_service`` session waits (``segment_waits``)."""
+        if self.segment_waits():
+            return
         _, stall = self.timeouts()
         now = self.clock()
         with self._lock:
@@ -1830,11 +1859,27 @@ class RealtimeRoute:
 
     def _take_answer(self, req: Request, generation: int, job: Any, items: Any) -> None:
         """A stream's whole answer: the worker's server turn takes it, or it is a duplicate
-        (a turn runs; its words join that turn) and dropped."""
+        (a turn runs; its words join that turn) and dropped. On a ``voice_service`` session a
+        new spoken answer ends the reply the service gave before (it has one reply at a time:
+        a ``start`` cuts the open one and drops a tool call's continuation), so the turn whose
+        reply began is marked cut first (``service_cut``) and the answer is the next turn."""
+        if req.token is not None and req.token.service:
+            self._cut_by_service(None)
         if self._offer(ServerResponse(req, generation, job, tuple(items))):
             self._count("server_responses")
         else:
             self._drop(req, DUPLICATE)
+
+    def _cut_by_service(self, req: Request | None) -> None:
+        """Tell the worker the voice service cut a reply (``service_cut``; client thread, no
+        lock held): ``req``'s, or (None) the one of the turn running now."""
+        cut = self.service_cut
+        if cut is None:
+            return
+        try:
+            cut(req)
+        except Exception as exc:
+            log.warning("realtime route: service cut: %s", type(exc).__name__)
 
     def _offer(self, offer: ServerResponse) -> bool:
         """Hand a server-created response to the worker; False when it is refused (a turn runs)
@@ -1997,13 +2042,18 @@ class RealtimeRoute:
                 done
                 and run is not None
                 and tok is not None
-                and tok.gemini
+                and (tok.gemini or tok.service)
                 and event.status == RESPONSE_CANCELLED
                 and not (req.cancel_sent or req.interrupted)
+                # a forget ends the open reply here: the robot asked for it
+                and not (tok.service and self._forget_open)
             )
-            if own_cut and req is not None:  # Gemini cut its answer: the turn asks no more
+            if own_cut and req is not None:  # the server cut its answer: the turn asks no more
                 req.interrupted = True
                 self._counts["server_interrupts"] += 1
+            # the voice service cut the reply (a person talked over it): the worker marks the
+            # turn interrupted before the next event (the new answer's response.created)
+            service_cut = own_cut and tok is not None and tok.service
             recorder = req.recorder if req is not None and run is None else None
             gone: list[str] = []
             if req is not None and req.dropped:
@@ -2012,6 +2062,8 @@ class RealtimeRoute:
                     req.items.append(item)
                 if done:
                     gone, req.items = list(req.items), []
+        if service_cut:
+            self._cut_by_service(req)
         if recorder is not None and isinstance(event, protocol.FunctionCall):
             recorder.note_call(event)  # a call after the cut still needs its output
         if done:
@@ -2289,7 +2341,9 @@ class RealtimeRoute:
         (``instructions`` given) goes first with a ``session.update`` carrying them (and
         ``tools``, None: left as they are; the server's own answer reads both), is refused
         while a realtime turn is in flight (``turn``) and keeps ``close_silence_ms`` of the
-        budget in reserve, so the stream's closing silence always fits; ``track(generation)``
+        budget in reserve, so the stream's closing silence always fits (on a ``voice_service``
+        session a barge-in's opening, ``interrupt``, is not refused for the turn: step 9c);
+        ``track(generation)``
         runs with it. A later piece names its stream's session (``generation``): on another
         one (a reconnect between pieces) it is refused ``no_session``. The day's count is saved
         with the opening and the closing piece. None when it was queued, else the reason it was
@@ -2308,6 +2362,10 @@ class RealtimeRoute:
             rate = cfg.voice.sample_rate_hz
             seconds = len(pcm) / PCM_SAMPLE_BYTES / rate
             opening = instructions is not None
+            # a barge-in's stream on a voice_service session (step 9c): a segment over the
+            # reply opens while a turn holds the input; the service decides about the reply
+            token = self._token
+            over_reply = interrupt and token is not None and token.service
             reserve = 0.0 if closing else close_samples(rate, cfg) / rate
             if not server_turns(cfg):
                 why: str | None = turns_fallback(cfg) or "turns"
@@ -2317,7 +2375,7 @@ class RealtimeRoute:
                 why = "gate"
             elif not closing and (held := hold()) is not None:
                 why = held
-            elif opening and self._input_holds > 0:
+            elif opening and self._input_holds > 0 and not over_reply:
                 why = "turn"
             elif self._uploaded() + seconds + reserve > rt.daily_upload_budget_s:
                 why = "upload_budget"

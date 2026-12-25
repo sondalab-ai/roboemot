@@ -113,7 +113,10 @@ provider although ``wants`` and ``would_want`` stay false (server turns).
 
 A barge-in's stream (``playback``, S2) is opened while the robot speaks: its pieces are not held
 for the robot's speech (every other check holds), and the server's ``speech_started`` for it
-calls ``on_confirm`` (the barge-in's confirmation), outside the lock.
+calls ``on_confirm`` (the barge-in's confirmation), outside the lock. On a ``voice_service``
+route such a stream (a segment over the reply, step 9c) also opens while a realtime turn holds
+the input: the service decides what happens to the reply. ``service_waiting`` says whether a
+stream of the session streams or waits for its turn (the route's stall waits then hold).
 """
 
 from __future__ import annotations
@@ -548,8 +551,9 @@ class RealtimeInput:
         ``no_unaddressed_opt_in``: robot turns run), ``audio_gate: server_gates``, the robot
         awake (always) and silent, a session open, no realtime turn in flight and upload
         budget left beyond the closing silence. ``playback``: a barge-in's stream during the
-        robot's speech (S2), the same checks but the robot's silence. The route's send gate
-        decides each piece for real."""
+        robot's speech (S2), the same checks but the robot's silence, and on a
+        ``voice_service`` route not the realtime turn in flight either (step 9c). The route's
+        send gate decides each piece for real."""
         rt, voice = cfg.voice.realtime_route, decide(cfg)
         if not voice.realtime:
             return "turns"
@@ -565,7 +569,9 @@ class RealtimeInput:
             return "speaking"
         if not self.route.connected:
             return "no_session"
-        if self.route.input_held():
+        # a segment over the reply on a voice_service route goes while a turn holds the input:
+        # the service, not the robot, decides what happens to that reply
+        if self.route.input_held() and not (playback and service_route(cfg)):
             return "turn"
         if self.route.upload_left_s(cfg) <= rt.close_silence_ms / MS_PER_S:
             return "upload_budget"
@@ -585,7 +591,8 @@ class RealtimeInput:
         transcript of the segment, or without one (refused, cut, cancelled, the session
         lost). ``playback``: a barge-in opened it during the robot's speech (S2): its pieces
         are not held while the robot speaks, and its server ``speech_started`` confirms the
-        barge-in (``on_confirm``). ``deadline`` (``clock``'s time): with no session, the
+        barge-in (``on_confirm``); on a ``voice_service`` route its opening is not refused for
+        a realtime turn in flight (step 9c). ``deadline`` (``clock``'s time): with no session, the
         opening waits for a connect in flight (``RealtimeRoute.pending_connect``) as a burst
         does, until the deadline less ``connect_wait_reserve_s``; a session that comes later,
         or no connect, refuses it with nothing sent (``late_session``, ``no_session``).
@@ -1333,6 +1340,13 @@ class RealtimeInput:
         """Whether ``generation``'s session has voice_service streams no turn settled yet."""
         with self._lock:
             return bool(self._waiting(generation))
+
+    def service_waiting(self, generation: int) -> bool:
+        """Whether a voice_service stream of ``generation``'s session streams, or ended and no
+        turn settled it yet (one past its wait ends unanswered first, ``_expire_service``):
+        the service then holds the robot's reply, so the route's stall waits do not run."""
+        self._expire_service(generation)
+        return self._has_service(generation)
 
     def _waiting(self, generation: int) -> list[_Burst]:
         """(Lock held.) The voice_service streams of ``generation``'s session no turn settled
