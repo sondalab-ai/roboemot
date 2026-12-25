@@ -1,0 +1,39 @@
+id: CDR-0043
+type: feature
+title: 'Voice service: stream a sentence said over the robot''s reply'
+intent: 'Today `Listener._playback_refusal` in `packages/roboemot-core/src/roboemot/voice/listener.py` returns `NO_PLAYBACK` whenever `_service()` is true, so `Listener.stream_playback` refuses, the barge-in in `packages/roboemot-core/src/roboemot/voice/bargein.py` cuts the robot on its own, and the sentence is lost. Change it so that, only while the decided voice is `voice_service` and its conversation is open, the barge-in (after the echo guard, own-sound check and `sustain_ms`) hands the speech over as a stream of the conversation (`open_stream(..., playback=True)` in `packages/roboemot-core/src/roboemot/realtime/input.py`) and lowers the robot''s voice without cutting it. `Listener._stream_start` returns None for a playback segment on the service route, and `_stream_decide` has the conversation branch (`_conv_open_stream`, `CONVERSATION_GATES`); these must run the segment like any other of the conversation: pre-roll goes late as the sound of a failed segment does, no sound twice, live sound in order. The check is `CONVERSATION_GATES` with the muted-direction rule (the attended face must look at the robot; no data fails). A failed segment sends nothing, the robot keeps speaking, and the same person does not cut it in that window. The duck stays low for the whole segment (past `duck.max_episode_s`) and is back at full gain when it ends. `duck.confirm_ms` and the end of the speaking window neither end nor restart it. The stop word still silences the robot at once and closes the conversation. A technical refusal (no session, no budget) cuts the robot as today. No listening cue starts over the robot''s voice; `not_for_me`, a murmur or a cough give no did-not-get-it cue; an answered segment counts for the conversation window. The barge-in report counts these streams apart. Other routes and the closed conversation stay as today. Update the design doc and `docs/specs/kickoff.md` sections 8 and 12.'
+rationale: Steps 9b and 9c part 1 are in place; the missing part is that the person's sentence over the reply is never sent, so the service cannot decide.
+scope:
+  - packages/roboemot-core/src/roboemot/voice/listener.py
+  - packages/roboemot-core/src/roboemot/voice/bargein.py
+  - packages/roboemot-core/src/roboemot/realtime/input.py
+  - packages/roboemot-core/src/roboemot/runtime/startup.py
+  - docs/specs/2026-12-18-voice-service-design.md
+  - docs/specs/kickoff.md
+constraints:
+  - Do not change CLAUDE.md, any conftest.py, any pyproject.toml, any workflow file or anything in packages/roboemot-voice.
+  - Selecting the voice service is step 9d and not part of this change.
+  - 'Owner decision 2026-12-25: when nobody looks at the robot, it keeps speaking, lowers its voice briefly, sends nothing, and the stop word still silences it at once.'
+acceptance_criteria:
+  - In an open voice_service conversation with the attended face looking at the robot, speech over the robot's reply after sustain_ms goes as a stream (open_stream with playback=True); the robot gets no prepare, stop, interrupt or response.cancel.
+  - A stand-in service that records every sample receives the sentence whole, from the pre-roll before its first word, exactly once and in order; the same when the reply falls silent in the middle of the sentence.
+  - The end of the robot's speaking window and duck.confirm_ms neither cut nor restart the stream, and the segment is not dropped as unconfirmed.
+  - A segment that fails a check of CONVERSATION_GATES (no attended face, a detector that is off, or no data) sends no microphone sound, the reply plays to its end, the voice returns to full gain, and the same person talking on does not cut the robot in that speaking window.
+  - The stop word before, during and after such a stream silences the robot at once, ends the stream and closes the conversation.
+  - With no session or no upload budget, the barge-in cuts the robot on the robot itself as today.
+  - The voice stays low while the segment is in progress, also longer than duck.max_episode_s, and is at full gain when it ends whatever the service decides; a murmur or cough waits for no service event.
+  - 'One run with one clock: reply, sentence over it, cut, and the new answer plays at full gain; and reply, talk over it, not_for_me, the rest of the reply plays at full gain.'
+  - The listening cue of such a segment does not start over the robot's voice, a murmur or cough with not_for_me gives no did-not-get-it cue, and an answered segment counts for the conversation's window.
+  - Music that starts during such a stream closes the conversation by the existing rule.
+  - With the conversation closed, and with local, cloud and every other route, a barge-in behaves as today; existing tests pass unchanged; no new setting or behaviour literal is added.
+  - The barge-in's report counts these streams apart from cuts and false barge-ins; no words, audio or ids appear in a log, report or repr.
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#449
+side_effects:
+  - external_call
+rollback_plan: 'Revert the commit: the voice service route returns to refusing playback streams (NO_PLAYBACK) and the barge-in cuts locally.'
+author: assessor
+created_at: "2026-12-25T20:21:20.267Z"
