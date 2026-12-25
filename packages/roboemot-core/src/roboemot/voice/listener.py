@@ -2675,9 +2675,7 @@ class VoiceListener:
             self._conv_silence_to(self._conv_sound_start(s))
             audio = self._conv_take(max(upto, self._conv_at))
             s.sent = audio.size
-            return self._realtime.open_stream(
-                audio, rate, clock=self._clock, playback=s.playback
-            )
+            return self._realtime.open_stream(audio, rate, clock=self._clock, playback=s.playback)
 
     def _conv_end_stream(self, s: _Stream, ev: SpeechEnd) -> int | None:
         """A streamed conversation segment ended: its sound goes up to its last speech, then
