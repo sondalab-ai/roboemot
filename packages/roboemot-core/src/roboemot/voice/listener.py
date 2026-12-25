@@ -86,9 +86,9 @@ lowered (the barge-in holds the duck until the segment ends, ``PlaybackSegment``
 decides about the reply, ``duck.confirm_ms`` and the robot's speech end neither end nor restart
 it, and its listening cue never starts over the robot's voice. Failed, nothing goes and nothing
 is decided on the robot (the robot plays on, the barge-in does not cut it while that talk goes
-on; after a pause that ends it, new speech over the reply is a new segment). While the robot speaks the silence trails the clock by the barge-in's reach
-as well (its pre-roll, ``sustain_ms`` and ``sustain_gap_ms``), so such a segment's sound has not
-gone as silence yet. Every interval of the audio clock goes once, as a segment's sound or
+on; after a pause that ends it, new speech over the reply is a new segment). While the robot
+speaks the silence trails the clock by the barge-in's reach as well (its pre-roll,
+``sustain_ms`` and ``sustain_gap_ms``), so such a segment's sound has not gone as silence yet. Every interval of the audio clock goes once, as a segment's sound or
 as silence (``RealtimeInput.silence``), ``_conv_lag_s`` behind the clock (the pre-roll plus the
 VAD's onset, or the end silence: a later segment still gets its whole pre-roll as sound, a
 segment's sound ends at its last speech); a segment's interval waits for its decision, then
