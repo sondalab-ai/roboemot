@@ -2753,9 +2753,7 @@ class VoiceListener:
             if seg is not None:
                 self._conv_release(seg)
             return self._deliver(p, heard)
-        kind = self._fast.wake_kind(
-            p.text, grammar_pass=p.grammar_pass, heard=heard, state=p.state
-        )
+        kind = self._fast.wake_kind(p.text, grammar_pass=p.grammar_pass, heard=heard, state=p.state)
         wake = kind == WAKE or (kind == NAME_FIRST and p.face != NO_FACE_AT_VOICE)
         if wake and p.text:
             ev = p.ev

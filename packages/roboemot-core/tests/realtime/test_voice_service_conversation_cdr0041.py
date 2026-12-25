@@ -828,9 +828,7 @@ def provider(c):
 def opt_in(c):
     cfg = c.cfg
     c.r.listener.apply_config(
-        cfg.model_copy(
-            update={"privacy": cfg.privacy.model_copy(update={"realtime_audio": False})}
-        )
+        cfg.model_copy(update={"privacy": cfg.privacy.model_copy(update={"realtime_audio": False})})
     )
 
 

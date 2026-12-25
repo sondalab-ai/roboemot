@@ -30,7 +30,7 @@ from roboemot.realtime.voice_service_wire import NOT_FOR_ME
 from roboemot.voice.direction import DirectionSample, VoiceDirection
 from roboemot.voice.facing import CpuLoad, FacingCheck
 from test_realtime_listener import DecodeASR
-from test_voice_listener import Rig
+from test_voice_listener import Rig, SpyMusic
 
 RATE = 16000
 GEN = 1
@@ -451,9 +451,11 @@ class Ear:
     """A listener on a fake clock bound to a real input over the stub route. Segments stream to
     the voice service only in an open conversation, with a face looking at the robot
     (CDR-0041): the face looks, and the conversation is opened by the wake phrase and answered
-    before any test counts."""
+    before any test counts. The room has no music (a stand-in detector): the test's steady tone can
+    read as music over a few seconds, and music closes the conversation (CDR-0041). ``one_clock``:
+    the input runs on the listener's clock from the start, the opening included."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, one_clock: bool = False) -> None:
         base = reachy_config()
         cfg = make_cfg(base)
         facing = cfg.voice.facing.model_copy(update={"enabled": True})
@@ -469,10 +471,11 @@ class Ear:
         self.r.asr = DecodeASR(["ciao"])
         self.r.asr.loaded = list(self.cfg.voice.asr.models)
         self.r.listener._asr = self.r.asr
+        self.r.listener.music = SpyMusic(False)
         self.route = StubRoute(self.cfg)
         self.inp = RealtimeInput(self.route)
         self.now = [5000.0]
-        self.inp._clock = lambda: self.now[0]
+        self.inp._clock = (lambda: self.r.now) if one_clock else (lambda: self.now[0])
         self.cues: list[tuple[str, float]] = []
         self.r.listener.bind_realtime(self.inp, on_audio=lambda e, k: self.cues.append((e, k)))
         self.wait_s = self.cfg.voice.realtime_route.server_answer_wait_s
@@ -544,8 +547,8 @@ class Ear:
 def ears():
     made: list[Ear] = []
 
-    def make() -> Ear:
-        e = Ear()
+    def make(**kw) -> Ear:
+        e = Ear(**kw)
         made.append(e)
         return e
 
@@ -641,8 +644,7 @@ def test_long_speech_of_many_segments_and_one_answer_ends_no_segment_unheard(ear
     input and the listener: the wait counts from the end of the newest stream of the session, not
     of each segment, so none of the early segments ends with the did-not-get-it cue or a local
     decode, and every older one ends joined."""
-    ear = ears()
-    ear.inp._clock = lambda: ear.r.now  # one clock for the input and the listener
+    ear = ears(one_clock=True)  # one clock for the input and the listener
     timeout = ear.cfg.voice.realtime_route.transcript_timeout_s
     n = 8
     start = ear.r.now

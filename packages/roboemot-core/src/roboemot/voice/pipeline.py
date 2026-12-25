@@ -228,6 +228,7 @@ def build_listener(
             cfg.voice.grammar, asr.grammar_words, asr.missing_words, cfg.voice.sample_rate_hz
         ),
     )
+
     def barge_emit(name: str, now: float, payload: dict[str, Any]) -> None:
         """The barge-in's events; its stop word over the robot's speech also closes the voice
         service's conversation (SPEC 8, Voice service conversation)."""
