@@ -2563,20 +2563,26 @@ class VoiceListener:
         """A conversation segment started: the silence catches up to its sound's start (the
         pre-roll before its first speech frame), never past it, and its interval waits for its
         decision (streamed, or decided on the robot at its end)."""
-        pre_roll_s = self._conv_frames(self._cfg.voice.vad.pre_roll_ms) * self._endpointer.frame_s
         with self._conv_lock:
             if not self._conv_owns(s):
                 return
             if self._conv_first is None:
-                self._conv_silence_to(ev.stamp - pre_roll_s)
+                self._conv_silence_to(self._conv_sound_start(s))
             self._conv_holder = s
 
+    def _conv_sound_start(self, s: _Stream) -> float:
+        """Where the segment ``s``'s sound starts on the audio clock: its pre-roll (in whole VAD
+        frames) before its start."""
+        pre_roll_s = self._conv_frames(self._cfg.voice.vad.pre_roll_ms) * self._endpointer.frame_s
+        return s.start - pre_roll_s
+
     def _conv_open_stream(self, s: _Stream, upto: float) -> Any:
-        """A conversation segment passed its checks: its sound so far (from where the audio
-        clock was sent up to, its pre-roll included) opens its stream; the rest follows on the
-        audio clock (``_conv_tick``)."""
+        """A conversation segment passed its checks: its sound so far (from its pre-roll, the
+        time before it as silence, also while the opening still waits for its session) opens
+        its stream; the rest follows on the audio clock (``_conv_tick``)."""
         rate = self._cfg.voice.sample_rate_hz
         with self._conv_lock:
+            self._conv_silence_to(self._conv_sound_start(s))
             audio = self._conv_take(max(upto, self._conv_at))
             s.sent = audio.size
             return self._realtime.open_stream(audio, rate, clock=self._clock)
@@ -2606,8 +2612,11 @@ class VoiceListener:
 
     def _conv_take(self, upto: float) -> np.ndarray:
         """(Conversation lock held.) The audio from where the audio clock was sent up to, to
-        ``upto`` (zeros where none was kept: a gap), now sent."""
+        ``upto`` (zeros where none was kept: a gap), now sent. Never past the newest chunk
+        kept: a segment decided inside a chunk (before ``_conv_chunk`` keeps it) sends the rest
+        at the next tick, with its real content."""
         rate = self._cfg.voice.sample_rate_hz
+        upto = min(upto, self._conv_buf_from + self._conv_buf.size / rate)
         n = max(0, round((upto - self._conv_at) * rate))
         first = round((self._conv_at - self._conv_buf_from) * rate)
         out = np.zeros(n, np.float32)
@@ -2708,6 +2717,9 @@ class VoiceListener:
             if fresh:
                 audio = self._speech_audio(p.ev)
             elif seg is not None and self._conv_holder is seg and end > self._conv_at:
+                # only its own sound: the time before it goes as silence (a failed segment's
+                # sound before it never goes, also when the opening's session came late)
+                self._conv_silence_to(self._conv_sound_start(seg))
                 audio = self._conv_take(end)
                 self._conv_holder = None
             else:
@@ -2822,7 +2834,8 @@ class VoiceListener:
     def _conv_music(self) -> None:
         """Music started or the robot's radio can be heard: no microphone sound goes from now
         (the segment in progress is cut, its interval goes as silence), an ended segment still
-        gets its answer with the silence going on, then the conversation closes."""
+        gets its answer with the silence going on, then the conversation closes once that
+        answer is over (``_conv_check``)."""
         with self._conv_lock:
             if not self._conv_live():
                 return
@@ -2834,7 +2847,7 @@ class VoiceListener:
 
     def _conv_check(self, now: float) -> None:
         """Close the conversation when it is due: a close that waited for its answers once none
-        waits; else after ``addressed_window_s`` from the later of the last answer (or the
+        waits, no realtime turn is held and the robot no longer speaks; else after ``addressed_window_s`` from the later of the last answer (or the
         opening) and the robot's speech end. Never while a segment, its answer, a realtime
         turn or the robot's speech is in progress or waiting (``window_max_s`` and the segments
         a turn settled with no answer of their own do not count)."""
@@ -2844,11 +2857,13 @@ class VoiceListener:
             closing = self._conv_closing
             since = max(self._conv_anchor, self._conv_robot_end)
         waiting = any(p.conversation or p.conv_local for p in tuple(self._queue))
+        # the forget ends the service's open reply: never while it is held or the robot speaks
+        answering = waiting or self._speech.speaking(now) or self._turn_held()
         if closing is not None:
-            if not waiting:
+            if not answering:
                 self._conv_close(closing)
             return
-        if waiting or self.voice_active() or self._speech.speaking(now) or self._turn_held():
+        if answering or self.voice_active():
             return
         if now - since >= self._cfg.voice.fastpath.addressed_window_s:
             self._conv_close("window")

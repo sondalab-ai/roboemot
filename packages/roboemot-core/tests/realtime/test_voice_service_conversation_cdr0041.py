@@ -1,6 +1,6 @@
-"""CDR-0041, voice service step 9b part 2: with the decided voice ``voice_service`` the listener keeps
-one conversation state. Closed: no microphone sound leaves, a segment is decided on the robot; when
-the wake gate addresses it the conversation opens and its buffered sound goes as one
+"""CDR-0041, voice service step 9b part 2: with the decided voice ``voice_service`` the listener
+keeps one conversation state. Closed: no microphone sound leaves, a segment is decided on the
+robot; when the wake gate addresses it the conversation opens and its buffered sound goes as one
 ``open_stream`` with a deadline. Open: segments stream only with a face looking at the robot and no
 music or robot radio, every audio-clock interval is sent once (as speech or as silence), and the
 conversation closes (``end_streams`` and one ``forget``, the wake window closed) after
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from types import SimpleNamespace
 
@@ -28,14 +29,15 @@ import pytest
 from reachy_config import reachy_config
 from realtime_helpers import wait_until
 from roboemot.realtime import protocol
-from roboemot.realtime.input import InputJob, RealtimeInput
+from roboemot.realtime.input import RealtimeInput
 from roboemot.realtime.route import ANSWER
 from roboemot.realtime.voice_service_wire import NOT_FOR_ME
+from roboemot.voice.asr import to_int16
 from roboemot.voice.direction import DirectionSample, VoiceDirection
 from roboemot.voice.facing import CpuLoad, FacingCheck
 from roboemot.voice.music import STARTED
 from test_realtime_listener import DecodeASR
-from test_voice_listener import CHUNK, RATE, Rig, SpyMusic, silence, voice
+from test_voice_listener import CHUNK, FRAME, RATE, Rig, SpyMusic, silence, voice
 from test_voice_service_settle_cdr0039 import GEN, WORDS, StubRoute, make_cfg
 
 FACE_RAD = 0.2
@@ -57,6 +59,9 @@ class Svc(StubRoute):
         self.connect_ok = False  # ``connect_on_speech`` brings the session up
         self.connects = 0
         self.budget = 3600.0
+        self.pcm: list[np.ndarray] = []  # every sound's samples (int16), silence as zeros
+        self.pending: str | None = None  # a connect in flight the opening waits for
+        self.held = False  # a realtime turn (the service's reply) is in flight
 
     def stream_audio(
         self,
@@ -80,6 +85,8 @@ class Svc(StubRoute):
             return "no_session"
         kind = "close" if closing else ("open" if instructions is not None else "audio")
         self.log.append((kind, len(pcm) // 2))
+        if not closing:
+            self.pcm.append(np.frombuffer(pcm, "<i2").copy())
         if track is not None:
             track(self.generation)
         return None
@@ -90,11 +97,18 @@ class Svc(StubRoute):
         if not self.connected:
             return "no_session"
         self.log.append(("silence", int(samples)))
+        self.pcm.append(np.zeros(int(samples), "<i2"))
         return None
 
     def send_audio(self, *args, **kwargs):
         self.bursts += 1
         return "no_session"
+
+    def pending_connect(self):
+        return None if self.connected else self.pending
+
+    def input_held(self):
+        return self.held
 
     def forget(self):
         self.forgets += 1
@@ -174,6 +188,14 @@ class Conv:
             facing=FacingCheck(cfg.voice.facing, CpuLoad(reader=lambda: (0.0, 1.0))),
         )
         self.r = Rig([text], cfg=cfg, direction=direction)
+        self.fed: list[np.ndarray] = []  # every chunk the listener got, in order
+        real_process = self.r.listener.process
+
+        def process(chunk):
+            self.fed.append(np.array(chunk.samples, np.float32))
+            real_process(chunk)
+
+        self.r.listener.process = process
         self.r.asr = DecodeASR([text])
         self.r.asr.loaded = list(cfg.voice.asr.models)
         self.r.listener._asr = self.r.asr
@@ -272,6 +294,24 @@ class Conv:
     def total(self) -> int:
         return sum(n for _, n in self.sounds())
 
+    def fed_samples(self) -> int:
+        return sum(a.size for a in self.fed)
+
+    def say_noise(self, seconds: float, seed: int) -> tuple[int, int]:
+        """Speech that, unlike the tone, can be found on the clock by its content: the samples
+        of the audio clock it spans (from the first chunk fed)."""
+        start = self.fed_samples()
+        self.r.feed(noise(seconds, seed))
+        return start, self.fed_samples()
+
+    def open_by_noise(self) -> None:
+        """Open by the wake word, said as noise (``aligned`` finds it on the clock)."""
+        self.text(LOCAL)
+        self.r.feed(silence(1.0))
+        self.say_noise(1.0, seed=1)
+        self.r.feed(silence(0.7))
+        assert self.pump(lambda: len(self.opens) == 1)
+
     def snap(self) -> dict:
         return self.r.listener.snapshot()
 
@@ -292,6 +332,28 @@ def convs():
     yield make
     for c in made:
         c.close()
+
+
+def noise(seconds: float, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    return (0.4 * rng.uniform(-1.0, 1.0, round(seconds * RATE))).astype(np.float32)
+
+
+def aligned(c: Conv) -> tuple[np.ndarray, np.ndarray, int]:
+    """(what the robot heard, what the service got, where the service's first sample is on
+    the robot's clock), both as the 16-bit samples that go: the opening's speech is found in
+    what was heard by its content."""
+    c.fence()
+    heard = np.frombuffer(to_int16(np.concatenate(c.fed)), "<i2")
+    sent = np.concatenate(c.route.pcm)
+    k = int(np.flatnonzero(sent)[0])  # the opening's first speech sample
+    w = sent[k : k + 256]
+    hits = []
+    for i in np.flatnonzero(heard == w[0]):
+        if np.array_equal(heard[i : i + w.size], w):
+            hits.append(int(i))
+    assert len(hits) == 1, hits
+    return heard, sent, hits[0] - k
 
 
 def leaves(value, path=()):
@@ -514,12 +576,54 @@ def test_the_sound_between_two_streamed_segments_matches_the_time_between_them(
     assert abs((offs[2] - offs[1]) - (t_b - t_a) * RATE) <= CHUNK
 
 
+def test_every_sample_of_a_streamed_segment_goes_with_its_real_content(convs):
+    """The segment is decided inside a chunk; that chunk's samples still go as heard, not as
+    zeros in the middle of its speech."""
+    c = convs(window_s=60.0)
+    c.open_by_noise()
+    c.turn(WORDS)
+    assert c.pump(lambda: len(c.r.utterances) == 1)
+    c.text("come stai")
+    c.r.feed(silence(0.6))
+    b0, b1 = c.say_noise(1.0, seed=2)
+    c.r.feed(silence(1.0))
+    assert c.pump(lambda: len(c.opens) == 2)
+    heard, sent, at = aligned(c)
+    hi = b1 - FRAME  # its speech, the last (partial) VAD frame aside
+    assert b0 - at >= 0 and hi - at <= sent.size
+    assert np.array_equal(sent[b0 - at : hi - at], heard[b0:hi])
+
+
+def test_a_segment_after_an_opening_that_waited_for_its_session_sends_only_its_own_sound(convs):
+    """The opening waits for a connect in flight while a failed segment and a wake word one are
+    said; once the session comes, the wake word's segment goes with only its own sound and the
+    time before it, the failed segment's included, goes as silence."""
+    c = convs(window_s=60.0, connected=False)
+    c.route.pending = "connecting"  # a speech start's connect: the opening waits for it
+    c.open_by_noise()
+    c.text("come stai")  # no session, no wake word: decided on the robot and dropped
+    c.r.feed(silence(0.6))
+    f0, f1 = c.say_noise(0.8, seed=2)
+    c.r.feed(silence(0.7))
+    c.text(LOCAL)  # the wake word: its sound goes as in the opening
+    c.r.feed(silence(0.6))
+    b0, b1 = c.say_noise(0.8, seed=3)
+    c.r.feed(silence(0.7))
+    c.route.pending, c.route.connected = None, True  # the session came: the opening goes
+    assert c.pump(lambda: bool(c.route.pcm))
+    c.turn(WORDS)
+    assert c.pump(lambda: len(c.opens) == 2)
+    heard, sent, at = aligned(c)
+    hi = b1 - FRAME
+    assert hi - at <= sent.size
+    assert not sent[max(0, f0 - at) : f1 - at].any()  # nothing of the failed segment
+    assert np.array_equal(sent[b0 - at : hi - at], heard[b0:hi])
+
+
 def test_silence_goes_for_the_robots_speech_and_never_runs_ahead_of_the_audio_clock(convs):
     c = convs(window_s=60.0)
     c.open_conversation()
-    first = c.offsets()[0]
-    started = c.r.t - 1.0 - 1.0 - c.pre_roll_s  # the wake word's pre-roll start: 1.0 s quiet + 1.0 s
-    del first
+    started = c.r.t - 1.0 - 1.0 - c.pre_roll_s  # the wake word's pre-roll start (1 s quiet, 1 s)
     c.r.speech.extend(c.r.t + 2.0)  # the robot speaks for two seconds
     c.r.feed(silence(3.5))
     c.fence()
@@ -644,6 +748,42 @@ def test_music_after_a_segment_ended_still_plays_its_answer_then_forgets(convs):
     c.turn("the answer")
     assert c.pump(lambda: [u.text for u in c.r.utterances][-1:] == ["the answer"])
     assert c.pump(lambda: c.route.forgets == 1)
+
+
+@pytest.mark.parametrize("how", ["music", "radio"])
+def test_the_forget_after_music_waits_for_the_reply_and_the_robots_speech(convs, how):
+    """A forget while the service's reply is open would end it cancelled: the close on music or
+    the robot's radio waits until no turn is held and the robot no longer speaks."""
+    c = convs(window_s=60.0)
+    c.open_conversation()
+    music = c.r.listener.music = FlipMusic()
+    radio_from = [math.inf]
+    c.r.listener.media_audible = lambda at: at >= radio_from[0]
+    c.text("come stai")
+    c.r.feed(silence(0.6))
+    c.r.say(0.8)  # the segment ended: it waits for the service
+    c.fence()
+    if how == "music":
+        music.playing = True
+    else:
+        radio_from[0] = c.r.t
+    c.r.feed(silence(0.5))
+    c.pump()
+    assert c.route.forgets == 0
+    c.route.held = True  # the service's reply is in flight
+    c.turn("the answer")
+    assert c.pump(lambda: [u.text for u in c.r.utterances][-1:] == ["the answer"])
+    c.r.feed(silence(0.5))
+    c.pump()
+    assert c.route.forgets == 0  # during the answer
+    c.r.speech.extend(c.r.t + 1.0)  # the robot speaks the reply
+    c.route.held = False
+    c.r.feed(silence(0.5))
+    c.pump()
+    assert c.route.forgets == 0  # while the robot speaks
+    c.r.feed(silence(2.5))
+    assert c.pump(lambda: c.route.forgets == 1)
+    assert report(c)[0] is False
 
 
 def test_a_stop_word_in_the_service_transcript_closes_the_conversation(convs):
