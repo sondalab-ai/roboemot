@@ -117,7 +117,10 @@ class ResponseRun:
     echoing its request). Every wait is bounded: an abandoned request still in flight for at
     most the route's ``stall_timeout_s``, the ``response.created`` for ``first_token_timeout_s``
     and each later event (its audio deltas included) for ``stall_timeout_s``; past them the run
-    abandons the request and ends ``closed: stall``."""
+    abandons the request and ends ``closed: stall``. While a segment of a ``voice_service``
+    session streams or an ended one is not settled (``segment_waits``: the service holds the
+    reply while the person talks over it) neither wait runs; each counts again, whole, from the
+    moment no segment waits."""
 
     def __init__(
         self,
@@ -142,6 +145,7 @@ class ResponseRun:
         self.mute_on = mute_on  # this tool as the response's first call mutes it (the skip)
         self.passive = passive  # calls that do not count as the first one (the tone tool)
         self._called = False  # a call of this response arrived (client thread)
+        self._began = False  # its response.created arrived (client thread)
         self.generation = generation  # the session that must hold the turn's words
         self.utterance, self.mood, self.volume_db, self.language = (
             utterance,
@@ -173,6 +177,16 @@ class ResponseRun:
     def in_flight(self) -> bool:
         """A request was sent and its run has not ended (a failure then cancels it)."""
         return self._request is not None and not self._finished
+
+    def owns(self, request: Any) -> bool:
+        """Whether ``request`` (the route's) is the one this run follows (any thread)."""
+        return request is not None and self._request is request
+
+    @property
+    def began(self) -> bool:
+        """The server created this run's response (its ``response.created`` came; any
+        thread)."""
+        return self._began
 
     async def run(self, instructions: str, tool_choice: str | None = None) -> Reply:
         """Request the response and follow it to its end (see the class docstring);
@@ -214,16 +228,18 @@ class ResponseRun:
         """Follow ``req``'s response to its end (``run`` and ``adopt``)."""
         assert self._queue is not None
         created = False
+        handled = time.monotonic()  # a wait counts from the last event handled, at least
         try:
             while True:
                 try:
                     # not wait_for: on 3.11 it swallows a cancel (barge-in) that lands in the
                     # same loop iteration as a queued event (SPEC 8)
-                    async with asyncio.timeout(stall if created else first):
+                    limit = self._wait_left(stall if created else first, handled, created)
+                    async with asyncio.timeout(max(limit, 0.0)):
                         event = await self._queue.get()
                 except TimeoutError:
-                    if created and time.monotonic() - self._heard_at < stall:
-                        continue  # audio (handled off this queue) kept coming: not a stall
+                    if self._wait_left(stall if created else first, handled, created) > 0:
+                        continue  # an event (audio off this queue) or a hold moved the wait
                     self.reply.closed = "stall"  # bounded: never hangs holding the turn
                     self._abandon()
                     break
@@ -245,6 +261,7 @@ class ResponseRun:
                     # counted and its usage charged by the route (once per response)
                     self.reply.status, self.reply.tokens = event.status, event.total_tokens
                     break
+                handled = time.monotonic()  # a call ran meanwhile: the wait starts after it
         except BaseException:  # a barge-in (cancel) or a failure: the response is abandoned
             self._abandon()
             raise
@@ -253,6 +270,20 @@ class ResponseRun:
             if not self.reply.abandoned:
                 self.route.finish(req)
         return self.reply
+
+    def _wait_left(self, wait: float, handled: float, created: bool) -> float:
+        """How long the run still waits for its next event: ``wait`` (``first_token_timeout_s``
+        for the ``response.created``, then ``stall_timeout_s``) from the last event it handled,
+        or, once created, from the last event of any kind (audio included) if later. While a
+        segment of a ``voice_service`` session waits it is the poll interval (nothing expires);
+        after one, the wait counts whole from the moment the last was settled at the earliest."""
+        if segment_waits(self.route):
+            return BUSY_POLL_S
+        since = max(handled, self._heard_at) if created else handled
+        quiet = segment_quiet_at(self.route)
+        if quiet is not None:
+            since = max(since, quiet)
+        return wait - (time.monotonic() - since)
 
     def _estimate(self) -> int:
         chars = len(self._instructions) + self.input_chars + len(self.reply.text())
@@ -305,7 +336,9 @@ class ResponseRun:
             if feed is not None:
                 feed.end()
             return
-        if isinstance(event, protocol.ResponseDone):
+        if isinstance(event, protocol.ResponseCreated):
+            self._began = True
+        elif isinstance(event, protocol.ResponseDone):
             self._end_feeds()
         elif isinstance(event, protocol.FunctionCall):
             if event.name == self.mute_on and not self._called:
@@ -466,14 +499,38 @@ class HeldResponse:
         self._pass("note_call", event)
 
 
+def _service_route(route: Any) -> bool:
+    """Whether ``route`` is the realtime route (a stand-in cannot hold a reply)."""
+    from .route import RealtimeRoute  # here: the route module imports this one
+
+    return isinstance(route, RealtimeRoute)
+
+
+def segment_waits(route: Any) -> bool:
+    """Whether a segment of the person's speech on a ``voice_service`` session streams, or an
+    ended one is not settled (``RealtimeRoute.segment_waits``): the service then holds the
+    robot's reply, so no stall timeout runs. False for any other route."""
+    return _service_route(route) and route.segment_waits()
+
+
+def segment_quiet_at(route: Any) -> float | None:
+    """When (``time.monotonic``) a segment of a ``voice_service`` session was last settled
+    (``RealtimeRoute.segment_quiet_at``): a stall wait counts from then at the earliest. None
+    for any other route."""
+    return route.segment_quiet_at() if _service_route(route) else None
+
+
 async def wait_in_order(route: Any, clock: Callable[[], float]) -> None:
     """Wait while an abandoned request is still in flight (correlation is by order), at most
     the route's ``stall_timeout_s``; past it the route expires it (and may reset the session:
-    the caller then needs ``ready()``)."""
+    the caller then needs ``ready()``). While a segment of a ``voice_service`` session waits
+    (``segment_waits``) nothing expires: the wait counts again from the moment none does."""
     _, stall = route.timeouts()
     waited = clock()
     while route.busy():
-        if clock() - waited >= stall:
+        if segment_waits(route):
+            waited = clock()
+        elif clock() - waited >= stall:
             route.expire()
             return
         await asyncio.sleep(BUSY_POLL_S)

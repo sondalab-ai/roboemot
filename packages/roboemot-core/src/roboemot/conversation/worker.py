@@ -235,6 +235,9 @@ class _Turn:
     done: bool = False  # the turn is over: a late skill callback does nothing
     exchange_spoken: int = 0  # queued sentences already in the exchange messages
     cut: bool = False  # stop_talking cut it
+    # the voice service cut its reply (a person talked over it, step 9c): interrupted and
+    # stopped like a barge-in, and the service's new answer is the next turn
+    service_cut: bool = False
     tool_calls: int = 0
     rounds: int = 0
     sentences: int = 0
@@ -320,6 +323,8 @@ class _ServerTurn:
     turn: _Turn | None = None
     words: list[Utterance] = field(default_factory=list, repr=False)
     adopted: bool = False  # its run follows the response: else it is released (stopped)
+    # the voice service cut its response before its turn ran (step 9c): the turn ends at once
+    cut: bool = False
 
 
 @dataclass
@@ -455,11 +460,15 @@ class ConversationWorker:
         # what _serve took off the queue and has not finished yet (a turn in service, before
         # it sets _active_turn): a server response then is refused as one while a turn runs
         self._serving: Any = None
+        # the _serving item whose turn the voice service cut (step 9c): while it still ends
+        # (also once its turn finished) the service's new answer is the next turn, no duplicate
+        self._cut_serving: Any = None
         self._after_tasks: set[asyncio.Task] = set()  # after_turn waits (kept from the GC)
         if realtime is not None:
             realtime.base_instructions = self._base_instructions
             realtime.burst_instructions = self._burst_instructions
             realtime.server_turn = self._server_response
+            realtime.service_cut = self._service_cut
             realtime.stream_session = self._stream_session
             realtime.connect_session = self._connect_session
             # the transcription hint is the name the prompt and the wake word use (SPEC 8)
@@ -828,7 +837,7 @@ class ConversationWorker:
                 log.warning("conversation: turn failed (%s)", type(exc).__name__)
             finally:
                 with self._lock:
-                    self._serving = None
+                    self._serving = self._cut_serving = None
 
     # ----------------------------------------------------------------- one turn
 
@@ -1559,7 +1568,9 @@ class ConversationWorker:
             # the server cancelled it on its own (interrupt_response: it heard the person, S2):
             # nothing more is asked and no fallback line is said over the person
             interrupted = reply.status == CANCELLED and run.interrupted
-            ended = turn.cut or interrupted or any(r.end_turn for r in results)
+            # the voice service cut the reply (step 9c), also during a tool run: the rest of
+            # it is never asked, and no fallback line is said over the person
+            ended = turn.cut or interrupted or turn.service_cut or any(r.end_turn for r in results)
             # note_tone is fire-and-forget: only a response of tone calls and no speech gets one
             # more response, once, without the tool (SPEC 8, Tone tool)
             noted = TONE_NOTED in tones.values()  # an invalid-only tone round is not retried
@@ -1702,7 +1713,9 @@ class ConversationWorker:
         """A response the server created on its own for a stream that ended whole (the client's
         thread; server turns, SPEC 8): taken as a turn of its own, queued first, or refused
         while a turn runs or one waits (a duplicate: the route cancels it, and its stream's
-        words join the server turn that runs or waits, if one does)."""
+        words join the server turn that runs or waits, if one does). A turn whose reply the
+        voice service cut (``_service_cut``) refuses nothing: the new answer is the next turn,
+        whatever the stream's ``playback`` says (step 9c)."""
         loop, wake = self._loop, self._wake
         if self._closed or loop is None or wake is None:
             return False
@@ -1710,11 +1723,23 @@ class ConversationWorker:
         cap = conv.history_turns + conv.pending_utterances
         with self._lock:
             queued = next((u for u, _ in self._pending if isinstance(u, _ServerTurn)), None)
+            # a server turn whose response the voice service cut before it ran: it ends at once
+            # and the new answer follows it (step 9c)
+            after = queued if queued is not None and queued.cut else None
+            if after is not None:
+                queued = None
             active, serving = self._active_turn, self._serving
             barge_in = offer.job.playback and queued is None
-            if barge_in and active is not None and active.interrupted:
-                # a turn the barge-in cut is ending: the barge-in's own answer is next (S2)
+            # the voice service cut the turn's reply (whatever the stream's playback says)
+            cut = isinstance(active, _Turn) and active.service_cut and queued is None
+            if (barge_in or cut) and active is not None and active.interrupted:
+                # a turn the barge-in (or the service's cut) cut is ending: the new answer is
+                # next (S2, step 9c)
                 active = serving = None
+            if isinstance(serving, _ServerTurn) and serving.cut and queued is None:
+                serving = None
+            if serving is not None and serving is self._cut_serving and queued is None:
+                serving = None  # its turn the service cut finished, its service not yet
             host: _ServerTurn | None
             if active is not None or queued is not None or serving is not None:
                 if active is not None:  # a robot turn's words join it too
@@ -1728,7 +1753,12 @@ class ConversationWorker:
             else:
                 host = _ServerTurn(offer)
                 words = self._claim(offer.job, host, cap)
-                self._pending.appendleft((host, NOT_RECORDED))  # type: ignore[arg-type]
+                entry = (host, NOT_RECORDED)
+                at = next((i for i, (u, _) in enumerate(self._pending) if u is after), None)
+                if at is not None:  # right behind the cut one, which ends at once
+                    self._pending.insert(at + 1, entry)  # type: ignore[arg-type]
+                else:
+                    self._pending.appendleft(entry)  # type: ignore[arg-type]
                 taken = True
             if host is not None:  # answered, or joined to a turn: its items leave with it
                 offer.job.answered = True
@@ -1740,6 +1770,62 @@ class ConversationWorker:
         elif offer.job.start_stamp is not None:  # no answer of its own: the cue ends now
             self.cues.listening_end(offer.job.start_stamp)
         return taken
+
+    def _service_cut(self, request: Any) -> None:
+        """The voice service cut a reply (a person talked over it, step 9c; the route calls
+        this on the client thread before it handles the next event, so the new answer's
+        ``response.created`` finds the old turn interrupted). ``request``: the route's request
+        whose response ended cancelled unasked; None: the reply of the turn running now, when
+        a new spoken answer comes. The turn that follows that reply (and whose reply began, for
+        None) is marked interrupted and stopped as by a barge-in, once, and the speech stops
+        now: no sound of the old reply plays, and the new answer's sound, queued after this,
+        plays whole. The turn then ends at once, as after a barge-in (its round in flight is
+        cancelled, a tool that still runs included: its late result does nothing), so the new
+        answer is not held back. History and the live transcript keep what played; nothing is
+        cancelled at the service. A server turn not running yet whose response was cut ends
+        at once when it runs."""
+        stop = False
+        with self._lock:
+            turn = self._active_turn
+            if turn is not None and self._follows(turn, request):
+                stop = not turn.service_cut
+                if stop:
+                    turn.service_cut = True
+                    turn.interrupted = turn.stopped = turn.speech_stopped = True
+                    self._cut_serving = self._serving
+            elif request is not None:
+                waiting = [self._serving, *(u for u, _ in self._pending)]
+                for st in waiting:
+                    offer = st.offer if isinstance(st, _ServerTurn) else None
+                    if offer is not None and offer.request is request:
+                        st.cut = True
+        if not stop or turn is None:
+            return
+        self._counts["service_cuts"] += 1
+        self.speech.stop()
+        loop = self._loop
+        if loop is not None:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(self._cancel_inner_of, turn)
+
+    def _cancel_inner_of(self, turn: _Turn) -> None:
+        """(The loop.) Cancel ``turn``'s round in flight, when it is still the active turn."""
+        with self._lock:
+            mine = self._active_turn is turn
+        if mine:
+            self._cancel_inner()
+
+    @staticmethod
+    def _follows(turn: _Turn, request: Any) -> bool:
+        """(Lock held.) Whether ``turn`` follows ``request``'s response (its run, or its server
+        response); for None, whether its realtime reply began."""
+        run = turn.rt_run
+        if request is None:
+            return turn.voice == "realtime" and run is not None and run.began
+        if run is not None and run.owns(request):
+            return True
+        st = turn.server
+        return st is not None and st.offer is not None and st.offer.request is request
 
     def _claim(self, job: Any, st: _ServerTurn, cap: int) -> Utterance | None:
         """``job``'s words join ``st`` (lock held); returns its utterance when it came already
@@ -1900,6 +1986,8 @@ class ConversationWorker:
             self._active_turn = turn
             st.turn = turn
             words, st.words = st.words, []
+            if st.cut:  # the voice service cut its response before it ran: nothing plays
+                turn.service_cut = turn.interrupted = turn.stopped = True
         self.affect.new_turn()
         self.cues.listening_end(start)  # the answer starts: the listening cue ends
         for u in words:
