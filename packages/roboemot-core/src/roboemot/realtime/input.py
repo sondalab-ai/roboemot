@@ -252,6 +252,13 @@ class InputJob:
         self.service = False
         # why a voice_service turn ended it without words of its own (``SETTLES``), None else
         self.settled: str | None = None
+        # a stream opened with a deadline: its opening may wait for a connect on the stream
+        # thread (``_await_connect``) until it ran; a close that comes meanwhile with no piece
+        # queued is kept here (its speech in ms) and runs right after the opening, so nothing
+        # queued waits behind it (``close_stream``)
+        self.opening = False
+        self.pieces = False  # a piece of it was queued (``stream``): its close keeps its turn
+        self.close_ms: float | None = None
 
     def __repr__(self) -> str:
         return f"InputJob(done={self.done}, refused={self.refused!r})"
@@ -585,17 +592,26 @@ class RealtimeInput:
         Without one nothing is waited for."""
         job = InputJob(np.zeros(0, np.float32), rate_hz, deadline, clock)
         job.stream, job.epoch, job.playback = True, self._epoch, playback
+        job.opening = deadline is not None
         return self._op("open", job, samples)
 
     def stream(self, job: InputJob, samples: np.ndarray) -> None:
         """One more piece of the stream's audio, as it was heard (never blocks)."""
+        with self._lock:
+            job.pieces = True
         self._op("audio", job, samples)
 
     def close_stream(self, job: InputJob, utt_ms: float, deadline: float | None) -> None:
         """The segment ended: ``utt_ms`` of it is speech (the pre-roll included, the end silence
         not); the closing silence goes and the job waits for its transcript, until ``deadline``
-        (the listener's clock) at most."""
+        (the listener's clock) at most. A close of an opening that has not run yet (one with a
+        deadline may wait for a connect) and has no piece queued is kept on the job and runs
+        right after the opening, in the same order, so nothing queued waits behind it."""
         job.deadline = deadline
+        with self._lock:
+            if job.opening and not job.pieces:
+                job.close_ms = float(utt_ms)
+                return
         self._op("close", job, utt_ms)
 
     def cut_stream(self, job: InputJob) -> None:
@@ -930,7 +946,14 @@ class RealtimeInput:
         cfg = self.route.stack.effective()
         if kind == "open":
             self._sweep(cfg)
-            self._open(job, arg, cfg)
+            try:
+                self._open(job, arg, cfg)
+            finally:
+                with self._lock:  # a close kept while it waited runs now (``close_stream``)
+                    job.opening = False
+                    utt_ms, job.close_ms = job.close_ms, None
+            if utt_ms is not None:
+                self._stream_op("close", job, utt_ms)
             return
         with self._lock:
             burst = next((s for s in self._streams if s.job is job), None)

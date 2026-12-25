@@ -2847,10 +2847,11 @@ class VoiceListener:
 
     def _conv_check(self, now: float) -> None:
         """Close the conversation when it is due: a close that waited for its answers once none
-        waits, no realtime turn is held and the robot no longer speaks; else after ``addressed_window_s`` from the later of the last answer (or the
-        opening) and the robot's speech end. Never while a segment, its answer, a realtime
-        turn or the robot's speech is in progress or waiting (``window_max_s`` and the segments
-        a turn settled with no answer of their own do not count)."""
+        waits, no realtime turn is held and the robot no longer speaks; else after
+        ``addressed_window_s`` from the later of the last answer (or the opening) and the
+        robot's speech end. Never while a segment, its answer, a realtime turn or the robot's
+        speech is in progress or waiting (``window_max_s`` and the segments a turn settled with
+        no answer of their own do not count)."""
         with self._conv_lock:
             if not self._conv_open:
                 return
