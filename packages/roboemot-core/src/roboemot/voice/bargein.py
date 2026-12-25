@@ -100,7 +100,11 @@ to the service as a segment of the conversation and the robot is not cut (no ``p
 ``duck.confirm_ms`` does not apply, and the duck stays down for the whole segment (past
 ``max_episode_s``) until the handle says it is ``over``, whatever the service decides. One the
 conversation's checks ``withheld`` (nobody looks at the robot) sends nothing: the voice comes
-back at once and that person does not cut the robot in this speaking window. The stop keyword
+back at once and that talk never cuts the robot while it goes on. A pause of
+``voice.vad.end_silence_ms`` (the one that ends the listener's segment) ends it: new speech over
+the reply is a new segment, with its own onset, ``sustain_ms`` and checks, any number of times
+in one reply (the robot cannot tell who talks, so a talk that failed must not block a person
+who looks at the robot later). The stop keyword
 cuts at any time and ends the segment's stream. ``barge_ins`` counts them as
 ``service_streams`` and ``service_withheld``, never as cuts or false barge-ins. A refusal (the
 conversation closed, no session, no budget) cuts locally as before.
@@ -189,6 +193,25 @@ MOTION_FIELDS = (
 )
 # Face offset lookup: radians from the sound direction to the nearest face at a stamp, or None.
 FaceOffset = Callable[[float], float | None]
+
+
+class PlaybackSegment:
+    """A segment over the robot's reply that the voice service's open conversation took
+    (the listener's ``stream_playback`` answer there, truthy): ``withheld`` once it failed
+    ``CONVERSATION_GATES`` (nothing goes, the robot plays on), ``over`` once it ended, was cut
+    or released. Written by the listener thread, read by the barge-in on the same thread."""
+
+    __slots__ = ("over", "withheld")
+
+    def __init__(self) -> None:
+        self.over = False
+        self.withheld = False
+
+    def __bool__(self) -> bool:
+        return True
+
+    def __repr__(self) -> str:
+        return f"PlaybackSegment(over={self.over}, withheld={self.withheld})"
 
 
 class VoiceChunkLike(Protocol):
@@ -342,10 +365,12 @@ class BargeIn:
         self._await: _Await | None = None  # a barge-in waiting for the server's confirmation
         self._released_here = False  # one was released in this speaking window
         # the voice service's open conversation took the cut-off point: its segment (the
-        # listener's handle, ``over``/``withheld``), and whether its checks withheld one in
-        # this speaking window (that person does not cut the robot in it)
-        self._segment: Any = None
+        # listener's handle, ``over``/``withheld``), and whether its checks withheld one whose
+        # talk goes on (it does not cut the robot until a pause ends it; ``_spared_last``: the
+        # end of its last speech frame)
+        self._segment: PlaybackSegment | None = None
         self._spared_here = False
+        self._spared_last = 0.0
         self._confirm_lock = threading.Lock()  # leaf: the client thread sets, this one takes
         self._confirmed_flag = False
         self._confirmed_job: Any = None
@@ -439,6 +464,8 @@ class BargeIn:
         self._release_frames = max(1, math.ceil(b.duck.release_ms / frame_ms))
         self._sustain_s = b.sustain_ms / MS_PER_S
         self._sustain_gap_s = b.sustain_gap_ms / MS_PER_S
+        # the pause that ends a withheld segment's talk: the one that ends the listener's segment
+        self._spared_gap_s = cfg.voice.vad.end_silence_ms / MS_PER_S
         self._confirm_s = b.duck.confirm_ms / MS_PER_S
         self.duck.apply_config(b.duck)  # built in __init__ before the first apply_config
         cut_frames = max(self._min_frames, self._onset_frames, math.ceil(b.sustain_ms / frame_ms))
@@ -642,9 +669,13 @@ class BargeIn:
         elif speech and b.onset_enabled and not weak:
             self._counts["onset_echo_frames"] += 1
         candidate = candidate and corr < b.keyword_echo_corr_max
-        if self._spared_here:  # the conversation withheld this person's segment: no duck, no cut
-            speech = weak = False
         end = stamp + self._frame_s
+        if self._spared_here:  # the conversation withheld this talk's segment: no duck, no cut
+            if speech or weak:
+                self._spared_last = end
+            elif end - self._spared_last >= self._spared_gap_s:
+                self._spared_here = False  # a pause ended that talk: new speech, a new segment
+            speech = weak = False
         quiet = not (speech or weak)
         if self._held_onset is not None and quiet and end - self._held_last >= self._sustain_gap_s:
             self._held_onset = None  # the pause ended the hold: the answer plays on
@@ -1163,9 +1194,9 @@ class BargeIn:
         The voice service's open conversation answers with its segment (``_segment``, a handle
         with ``over`` and ``withheld``): no confirmation is waited for and the robot is not cut;
         the duck stays down until the segment is over. One its checks withheld lets the robot
-        play on, and that person does not cut it in this speaking window (``_spared_here``)."""
+        play on, and its talk does not cut it until a pause ends that talk (``_spared_here``)."""
         if self._spared_here or self._segment is not None:
-            return True  # the conversation has this person's segment: no cut here
+            return True  # the conversation has this talk's segment: no cut here
         if self._playback is None or self._await is not None or self._released_here:
             return False
         try:
@@ -1178,7 +1209,7 @@ class BargeIn:
                 self._server["playback_refused"] += 1
             return False
         self._run = self._weak_run = 0
-        if not isinstance(taken, bool) and hasattr(taken, "over"):
+        if isinstance(taken, PlaybackSegment):
             self._segment = taken  # the voice service's conversation took it as its segment
             self._server["service_streams"] += 1
             self._poll_segment(detected)
@@ -1189,18 +1220,20 @@ class BargeIn:
 
     def _poll_segment(self, end: float) -> None:
         """The conversation's segment over the reply: withheld by its checks (the voice comes
-        back now, and this person does not cut the robot in this speaking window) or over
-        (ended, cut or released: the voice comes back from ``end``). Neither is a cut nor a
-        false barge-in; the record closes as released by it."""
+        back now, and the talk going on does not cut the robot until a pause of
+        ``voice.vad.end_silence_ms`` ends it) or over (ended, cut or released: the voice comes
+        back from ``end``). Neither is a cut nor a false barge-in; the record closes as
+        released by it."""
         seg = self._segment
         if seg is None:
             return
-        withheld = bool(getattr(seg, "withheld", False))
-        if not withheld and not getattr(seg, "over", False):
+        withheld = seg.withheld
+        if not withheld and not seg.over:
             return
         self._segment = None
         if withheld:
             self._spared_here = True
+            self._spared_last = end
             self._held_onset = None
             self._server["service_withheld"] += 1
         self._end_duck("released", end)

@@ -3,7 +3,9 @@ said over the robot's reply (after the barge-in's echo guard, own-sound check an
 goes to the service as a stream of the conversation (``open_stream(..., playback=True)``) while the
 robot keeps speaking with its voice lowered. The robot gets no ``prepare``, ``stop`` or
 ``interrupt``. A segment that fails ``CONVERSATION_GATES`` (nobody looks at the robot) sends no
-sound, the robot plays on and the same person talking does not cut it in that window.
+sound, the robot plays on and that talk does not cut it while it goes on; after a pause that
+ends it (``voice.vad.end_silence_ms``) new speech over the reply is a new segment with its own
+checks, so a person who looks at the robot can still interrupt the reply.
 
 The real barge-in is bound to the listener of the CDR-0041 rig (stand-in service, one audio clock);
 the robot's speaking window is the rig's ``SpeechActivity``. The barge-in report is read without
@@ -15,11 +17,13 @@ from __future__ import annotations
 import json
 
 import numpy as np
+import pytest
 from roboemot.voice.asr import to_int16
 from roboemot.voice.bargein import BargeIn
 from roboemot.voice.vad import EnergyVAD
 from test_voice_listener import FRAME, RATE, silence
 from test_voice_service_conversation_cdr0041 import (  # noqa: F401 (fixture)
+    FACE_RAD,
     LOCAL,
     NOT_FAILED,
     OFF_FACE_RAD,
@@ -35,15 +39,8 @@ class Rig43:
 
     def __init__(self, c: Conv) -> None:
         self.c = c
-        cfg = c.cfg.model_copy(
-            update={
-                "voice": c.cfg.voice.model_copy(
-                    update={
-                        "barge_in": c.cfg.voice.barge_in.model_copy(update={"keyword_enabled": False})
-                    }
-                )
-            }
-        )
+        b = c.cfg.voice.barge_in.model_copy(update={"keyword_enabled": False})
+        cfg = c.cfg.model_copy(update={"voice": c.cfg.voice.model_copy(update={"barge_in": b})})
         self.cfg = cfg
         self.calls: list[str] = []  # prepare / stop / interrupt, in order
         self.bi = BargeIn(
@@ -178,6 +175,49 @@ def test_a_segment_that_fails_the_gates_sends_nothing_and_does_not_cut_the_robot
     assert not rig.low(0.3), "the voice did not return to full gain"
     assert rig.calls == []
     assert not any(np.any(p) for p in c.route.pcm[mark:])
+
+
+@pytest.mark.parametrize(
+    ("failed", "pause_s"), [(1, 1.0), (1, 5.0), (2, 1.0)], ids=["once", "long_pause", "twice"]
+)
+def test_a_person_who_looks_interrupts_after_failed_talk(convs, failed, pause_s):  # noqa: F811
+    """Somebody who does not look at the robot (or a television) talks over the reply first:
+    that talk sends nothing and does not cut the robot, and after a pause that ends it a person
+    who looks at the robot says a sentence that goes to the service whole, once, first words
+    included, all in one reply."""
+    rig, mark = open_over_reply(conv=convs)
+    c = rig.c
+    rig.speak()
+    c.r.feed(silence(0.5))
+    talks = []
+    for i in range(failed):
+        c.look.bearing = OFF_FACE_RAD  # nobody looks at the robot
+        f0 = c.fed_samples()
+        c.r.feed(noise(2.0, seed=20 + i))
+        talks.append(f0)
+        c.r.feed(silence(pause_s))
+    c.look.bearing = FACE_RAD  # a person who looks at the robot
+    s0 = c.fed_samples()
+    c.r.feed(noise(2.5, seed=30))
+    s1 = c.fed_samples()
+    c.r.feed(silence(0.3))
+    c.pump()
+    heard = np.frombuffer(to_int16(np.concatenate(c.fed)), "<i2")
+    pre = round(min(c.pre_roll_s, rig.cfg.voice.barge_in.pre_roll_ms / 1000) / 2 * RATE)
+    sentence = heard[s0 - pre : s1]
+    sent = sent_since(c, mark)
+    assert len([o for o in c.opens[1:] if o.get("playback") is True]) == 1
+    hits = occurrences(sent, sentence)
+    assert len(hits) == 1, f"the sentence reached the service {len(hits)} times"
+    for f0 in talks:  # nothing of the failed talk left
+        piece = heard[f0 + RATE // 2 : f0 + RATE // 2 + RATE // 10]
+        assert occurrences(sent, piece) == []
+    assert rig.calls == []  # never cut: no prepare, no stop, no interrupt
+    assert rig.low(), "the robot's voice is not lowered while the sentence streams"
+    stats = rig.bi.snapshot()["barge_ins"]
+    assert stats["service_withheld"] == failed
+    assert stats["local_cuts"] == 0 and stats["false"] == {"robot": 0, "server": 0}
+    assert c.r.speech.until() > c.r.now  # the reply still plays: the service decides
 
 
 def test_the_voice_stays_low_for_the_whole_segment_and_returns_with_no_service_event(convs):  # noqa: F811

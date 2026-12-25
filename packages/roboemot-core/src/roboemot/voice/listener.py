@@ -85,8 +85,8 @@ barge-in's pre-roll, its sound live as heard, while the robot keeps speaking wit
 lowered (the barge-in holds the duck until the segment ends, ``PlaybackSegment``); the service
 decides about the reply, ``duck.confirm_ms`` and the robot's speech end neither end nor restart
 it, and its listening cue never starts over the robot's voice. Failed, nothing goes and nothing
-is decided on the robot (the robot plays on, the barge-in does not cut that person in that
-speaking window). While the robot speaks the silence trails the clock by the barge-in's reach
+is decided on the robot (the robot plays on, the barge-in does not cut it while that talk goes
+on; after a pause that ends it, new speech over the reply is a new segment). While the robot speaks the silence trails the clock by the barge-in's reach
 as well (its pre-roll, ``sustain_ms`` and ``sustain_gap_ms``), so such a segment's sound has not
 gone as silence yet. Every interval of the audio clock goes once, as a segment's sound or
 as silence (``RealtimeInput.silence``), ``_conv_lag_s`` behind the clock (the pre-roll plus the
@@ -226,6 +226,7 @@ from ..config.voice_provider import decide
 from ..diag import EventSink, no_events
 from .activity import SpeechActivity
 from .asr import ASRBackend, ASREvent, resolve_language
+from .bargein import PlaybackSegment
 from .clip_cache import ClipPlay
 from .decode_worker import DecodeJob, DecodeWorker
 from .direction import HEARD, VoiceDirection
@@ -425,25 +426,6 @@ class _Stream:
     sent: int = 0
     # a segment over the robot's reply: its sound starts no earlier than the barge-in's pre-roll
     sound_from: float = -math.inf
-
-
-class PlaybackSegment:
-    """A segment over the robot's reply that the voice service's open conversation took
-    (``stream_playback``'s answer there, truthy): ``withheld`` once it failed
-    ``CONVERSATION_GATES`` (nothing goes, the robot plays on), ``over`` once it ended, was cut
-    or released. Written by the listener thread, read by the barge-in on the same thread."""
-
-    __slots__ = ("over", "withheld")
-
-    def __init__(self) -> None:
-        self.over = False
-        self.withheld = False
-
-    def __bool__(self) -> bool:
-        return True
-
-    def __repr__(self) -> str:
-        return f"PlaybackSegment(over={self.over}, withheld={self.withheld})"
 
 
 class _DecodeProgress:
@@ -1694,9 +1676,7 @@ class VoiceListener:
         if p.cued:
             return
         unconfirmed = not job.confirmed and not job.service
-        if job.playback and (
-            unconfirmed or job.answered or self._speech.speaking(self._clock())
-        ):
+        if job.playback and (unconfirmed or job.answered or self._speech.speaking(self._clock())):
             return
         p.cued = True
         self._audio_event(AUDIO_SENT, p)
@@ -2632,9 +2612,7 @@ class VoiceListener:
         tail = self._conv_frames(vad.end_silence_ms) + 1
         return max(onset, tail) * self._endpointer.frame_s
 
-    def _conv_stream(
-        self, ev: SpeechStart, rt: Any, *, playback: bool = False
-    ) -> _Stream | None:
+    def _conv_stream(self, ev: SpeechStart, rt: Any, *, playback: bool = False) -> _Stream | None:
         """A segment starts on a voice service route. With the conversation open it is held
         for ``CONVERSATION_GATES`` (``_stream_decide``), whatever ``server_gates`` lists; one
         that cannot stream at all now (the robot speaks, no session, the budget) is decided on
