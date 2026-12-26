@@ -1128,6 +1128,10 @@ EN: dict[str, str] = {
     "live_code_send_stuck": "send stuck",
     "live_code_stall": "the answer stalled",
     "live_code_service_too_old": "the voice service is too old for this robot",
+    "live_code_character": (
+        "the robot's safety rules are too long for the voice service (or its persona is "
+        "empty): nothing was sent"
+    ),
     "live_code_certificate_refused": (
         "the voice service's certificate changed or is not trusted: nothing was sent"
     ),
@@ -2698,6 +2702,10 @@ IT: dict[str, str] = {
     "live_code_send_stuck": "invio bloccato",
     "live_code_stall": "la risposta si è fermata",
     "live_code_service_too_old": "il servizio voce è troppo vecchio per questo robot",
+    "live_code_character": (
+        "le regole di sicurezza del robot sono troppo lunghe per il servizio voce (o la sua "
+        "persona è vuota): non è stato inviato nulla"
+    ),
     "live_code_certificate_refused": (
         "il certificato del servizio voce è cambiato o non è fidato: non è stato inviato nulla"
     ),

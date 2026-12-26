@@ -118,6 +118,7 @@ from ..llm.prompt import (
     max_reply_sentences,
     max_story_sentences,
     realtime_instructions,
+    service_character,
     system_prompt,
 )
 from ..llm.pseudonyms import NameSource, Pseudonyms
@@ -466,6 +467,7 @@ class ConversationWorker:
         self._after_tasks: set[asyncio.Task] = set()  # after_turn waits (kept from the GC)
         if realtime is not None:
             realtime.base_instructions = self._base_instructions
+            realtime.character = self._service_character
             realtime.burst_instructions = self._burst_instructions
             realtime.server_turn = self._server_response
             realtime.service_cut = self._service_cut
@@ -1151,6 +1153,19 @@ class ConversationWorker:
                 extra_names=self._prompt_extra_names(cfg),
                 tone_rule=tone_rule,
             )
+        )
+
+    def _service_character(self) -> dict[str, str]:
+        """The robot's character for a ``voice_service`` session's ``hello`` (asked on the
+        client thread at each connect): persona, body and safety from the same parts as the
+        system prompt, for the persona-shaped active register and the robot's names
+        (``service_character``; raises ``CharacterBlocked`` when the route must be blocked)."""
+        cfg = self.stack.effective()
+        return service_character(
+            cfg,
+            self._register_for(cfg),
+            robot_name=self._prompt_name(cfg),
+            extra_names=self._prompt_extra_names(cfg),
         )
 
     def _burst_instructions(self, job: Any) -> str:

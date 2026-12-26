@@ -166,6 +166,9 @@ ROUTE_REASONS = (
     # a voice service whose certificate the TLS checks refused (not the stored one, expired,
     # not for the address, or not trusted by the system without a stored one)
     "certificate_refused",
+    # a voice service route whose character cannot be built (the safety block over the
+    # service's limit, an empty persona)
+    "character",
     # a response run's own (roboemot.realtime.turn)
     "no_session",
 )  # fmt: skip

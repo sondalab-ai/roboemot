@@ -18,7 +18,9 @@ reaches the owner before the ``response.created`` the codec made for it.
 A ``voice_service`` route (the voice service's ``/v1/live``) gets a new ``VoiceServiceWire`` per
 session with the client's conversation id (the owner's ``conversation``: the route's one id for
 all its clients; random per client when none is given, as for the route check; the same across
-its sessions, never logged, reported, in a repr or in the prompts ring). Its codec's
+its sessions, never logged, reported, in a repr or in the prompts ring) and the owner's
+``character`` (asked at each connect; one that cannot be built refuses the session with
+``character`` before the socket opens, so nothing is sent). Its codec's
 ``NOT_FOR_ME`` and ``FORGOTTEN`` events are handed out; every other ``Unknown`` is dropped. It
 always allocates through ``DirectSession``, never sends the platform identifier, and has no
 fallback or reopen update.
@@ -92,6 +94,7 @@ from ..config.schema import (
     realtime_connect_timeout_s,
     realtime_voice,
 )
+from ..llm.prompt import CharacterBlocked
 from ..llm.prompt_log import PromptRing
 from ..llm.pseudonyms import url_is_local
 from . import protocol
@@ -152,6 +155,8 @@ SERVICE_FEATURES_MAX = 32
 _DIRECT = DirectSession()  # a voice_service route's provider, whatever the client was given
 # the codec's wordless events a voice_service session hands out (every other Unknown is dropped)
 SERVICE_UNKNOWNS = (NOT_FOR_ME, FORGOTTEN)
+# a voice_service session whose character could not be built (the route's ``character`` block)
+CHARACTER_REFUSED = "character"
 
 
 class _NoRedirect(ws_connect):
@@ -197,6 +202,7 @@ class RealtimeClient:
         prompts: PromptRing | None = None,
         conversation: str | None = None,
         quiet: Callable[[str], bool] = lambda _reason: False,
+        character: Callable[[], dict[str, Any] | None] = lambda: None,
     ) -> None:
         self.route, self.settings, self.provider = route, settings, provider
         # whether the route already warned of the lasting refusal ``reason`` (its retries log
@@ -238,6 +244,11 @@ class RealtimeClient:
         # the route's one id for all its clients), else random per client; the same across the
         # client's sessions; never logged, reported or in a repr
         self._conversation = conversation or secrets.token_hex(CONVERSATION_ID_BYTES)
+        # voice_service: the robot's character for each session's ``hello`` (asked at each
+        # connect); one that cannot be built (it raises) refuses the session (``character``)
+        # before the socket opens. Never logged, reported or in a repr
+        self._character = character
+        self._character_refused = False
         # voice_service: what the last ``ready`` said (bounded), None before one or elsewhere
         self._service: dict[str, Any] | None = None
         # the stored certificate's SHA-256 for the report (never its text), None without one
@@ -493,11 +504,24 @@ class RealtimeClient:
         """The codec of one session: a new ``GeminiWire`` (the route's model, the message cap,
         its voice, a process-wide session number, the BCP-47 codes of the transcription
         language while ``transcription_language_hint`` is on) for a ``gemini_live`` route, a
-        new ``VoiceServiceWire`` (the message cap, the client's conversation id) for a
-        ``voice_service`` route, else the identity ``OpenAIWire``, which is stateless (a new
-        one changes nothing)."""
+        new ``VoiceServiceWire`` (the message cap, the client's conversation id, the owner's
+        ``character``) for a ``voice_service`` route, else the identity ``OpenAIWire``, which
+        is stateless (a new one changes nothing). A character that cannot be built marks the
+        session refused (``_open_gated`` ends it before the socket opens)."""
         if self.route.protocol == VOICE_SERVICE:
-            return VoiceServiceWire(self.settings.max_message_bytes, self._conversation)
+            self._character_refused = False
+            try:
+                character = self._character()
+            except Exception as exc:  # CharacterBlocked, or a broken builder: never the text
+                character, self._character_refused = None, True
+                log.warning(
+                    "realtime route %s: no character for the voice service (%s)",
+                    self.route.name,
+                    exc.reason if isinstance(exc, CharacterBlocked) else type(exc).__name__,
+                )
+            return VoiceServiceWire(
+                self.settings.max_message_bytes, self._conversation, character
+            )
         if self.route.protocol == GEMINI_LIVE:
             s = self.settings
             voice = realtime_voice(self.route, s) or None
@@ -515,7 +539,10 @@ class RealtimeClient:
     async def _open_gated(self, loop: asyncio.AbstractEventLoop, deadline: float) -> Any:
         """Open the socket, then ask the owner's gate right before the first data leaves (after
         the handshake): a reload meanwhile (pseudonyms on, the route changed) sends nothing
-        (SPEC 12)."""
+        (SPEC 12). A ``voice_service`` session without a character opens nothing
+        (``character``)."""
+        if self._character_refused:
+            raise _SessionRefused(CHARACTER_REFUSED)
         ws = await self._open(loop, deadline)
         self._ws = ws
         if self._local_only() and not ws_target_local(self._target):

@@ -148,7 +148,7 @@ from ..config.voice_provider import VOICE_SERVICE as SERVICE_PROVIDER
 from ..config.voice_provider import decide
 from ..diag import EventSink, no_events
 from ..health.network import route_endpoint
-from ..llm.prompt import CHARS_PER_TOKEN, CONVERSATION_STATES
+from ..llm.prompt import CHARS_PER_TOKEN, CONVERSATION_STATES, character_blocked
 from ..llm.prompt_log import PromptRing
 from ..llm.pseudonyms import url_is_local
 from ..stats import P50, P95, summarise
@@ -171,8 +171,11 @@ log = logging.getLogger(__name__)
 # "closed": the robot closed the session (conversation over, asleep); the next turn reopens it
 STATES = ("off", "blocked", "connecting", "connected", "closed", "fallback_local")
 # Reasons a route is blocked; the first ones hold until a restart or a config change.
+# ``character``: a ``voice_service`` route whose character cannot be built (the safety block
+# over the service's limit, an empty persona: ``llm.prompt.character_blocked``).
 BLOCKS = ("off", "no_route", "no_opt_in", "no_extra", "provider", "pseudonyms", "budget",
-          "unavailable")  # fmt: skip
+          "character", "unavailable")  # fmt: skip
+CHARACTER_BLOCK = "character"
 UNREACHABLE_STATE = ("blocked", "unavailable")  # waited for in the background (its link's checks)
 OWN_CLOSES = (
     "conversation_end",
@@ -536,6 +539,10 @@ class RealtimeRoute:
         self._retry_thread: threading.Thread | None = None  # the last worker (tests join it)
         self.events: EventSink = no_events  # the Live tab's decision events (wired at start)
         self.base_instructions: Callable[[], str] = lambda: ""
+        # voice_service: the robot's character for a new session's ``hello`` (``{"persona",
+        # "body", "safety"}``, ``llm.prompt.service_character``; set by the worker), asked on
+        # the client thread at each connect; never logged, reported or in a repr (SPEC 12)
+        self.character: Callable[[], dict[str, str] | None] = lambda: None
         # the robot's name as the wake word resolves it, sanitised and capped ('' without one):
         # the transcription hint (``voice.realtime_route.transcription_name_hint``, SPEC 8)
         self.transcription_name: Callable[[], str] = lambda: ""
@@ -742,6 +749,8 @@ class RealtimeRoute:
             return "provider"  # a runtime switch to Gemini keeps the platform's until a restart
         if cfg.privacy.pseudonyms_to_cloud and not url_is_local(route.base_url, route.locality):
             return "pseudonyms"  # the server would see real names (owner decision: block)
+        if route.protocol == VOICE_SERVICE and character_blocked(cfg) is not None:
+            return CHARACTER_BLOCK  # no hello without a character the service takes
         router = self._router()
         if router is None or router.realtime_route(route.name) is None:
             if router is not None and router.used(route.name) >= route.daily_token_budget:
@@ -999,8 +1008,9 @@ class RealtimeRoute:
                 why = self._refused(route, client)
                 self.events("session", "connect_failed", why=why)
                 client.close()
-                if client.reason == "pseudonyms":  # the allocated host is a cloud one
-                    self._set_state("blocked", "pseudonyms")
+                if client.reason in ("pseudonyms", CHARACTER_BLOCK):
+                    # the allocated host is a cloud one, or no character could be built
+                    self._set_state("blocked", client.reason)
                 elif client.reason == "reconfigured":  # the gate before session.update
                     with self._lock:
                         why = self._close_reason if self._closes != closes else "reconfigured"
@@ -1144,9 +1154,14 @@ class RealtimeRoute:
             platform_id=lambda: self.stack.effective().privacy.realtime_platform_id,
             may_send=lambda: bool(box) and self._may_send_update(token, closes, box[0]),
             prompts=self.prompts,
-            # one conversation for all of this route's sessions (the other protocols get none)
+            # one conversation for all of this route's sessions and the robot's character for
+            # each session's hello (the other protocols get neither)
             **(
-                {"conversation": self._conversation, "quiet": lambda why: self._warned(route, why)}
+                {
+                    "conversation": self._conversation,
+                    "quiet": lambda why: self._warned(route, why),
+                    "character": lambda: self.character(),
+                }
                 if token.service
                 else {}
             ),
