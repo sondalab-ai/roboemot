@@ -75,6 +75,14 @@ ahead of a person. When the loop takes it, and again after the realtime connect,
 quiet; nothing of it is then sent or kept. It has its own audio timeout and may leave out the
 profile summary (a greeting never recalls an earlier conversation).
 
+Voice service (step 10 part 1): on a ``voice_service`` route no instructions are built (the
+``hello``'s character takes their place, ``_service_character``). The situation of the moment
+(mood, quiet hours, the robot's radio, the person and scene summaries: ``service_situation``)
+is built on the loop for a stream's opening (``_stream_situation``, waited for at most
+``SITUATION_WAIT_S``: late or failed, the sound goes without it, counted) and right before a
+text the robot sends (``_send_situation``; a greeting with ``profile`` False leaves the person
+summary out). While idle, the loop lets the route renew its session for a changed character.
+
 Privacy (SPEC 12): neither logs nor the bus carry a transcript, prompt or reply, only ids,
 lengths and exception types.
 """
@@ -99,6 +107,7 @@ from .. import shutdown
 from ..bus import Bus
 from ..config.schema import (
     TONE_EVENT_PREFIX,
+    VOICE_SERVICE_PROTOCOL,
     RegisterParams,
     RoboEmotConfig,
     StateEffects,
@@ -119,6 +128,7 @@ from ..llm.prompt import (
     max_story_sentences,
     realtime_instructions,
     service_character,
+    service_situation,
     system_prompt,
 )
 from ..llm.pseudonyms import NameSource, Pseudonyms
@@ -174,6 +184,11 @@ JOIN_TIMEOUT_S = 2.0
 READY_TIMEOUT_S = 5.0
 AFTER_TURN_POLL_S = 0.05  # how often an after-turn wait looks whether the reply audio ended
 RETRY_POLL_S = 0.1  # how often a lost reply's retry asks again whether the route is ready
+# voice_service (step 10): how long a stream's opening waits for the situation built on the
+# loop (then its sound goes without a new one, counted ``situations_late``), and how often the
+# idle loop looks whether a changed character renews the session (``renew_character``)
+SITUATION_WAIT_S = 0.2
+CHARACTER_CHECK_S = 1.0
 # the lost reply retry's counts (SPEC 8, Lost reply retry; 12A), all in the report from the start
 RETRY_COUNTS = (
     "attempts", "recovered_1", "recovered_2", "gave_up", "skipped_played", "skipped_tool_ran",
@@ -390,8 +405,12 @@ class ConversationWorker:
         emit: Callable[[str, float, dict[str, Any]], None] | None = None,
         skill_packs: SkillPackSession | None = None,
         night: Callable[[], bool] = lambda: False,
+        media: Callable[[], str | None] = lambda: None,
     ) -> None:
         self.phase = phase if phase is not None else ConversationPhase()
+        # the name of the radio station the robot plays now, None when none (the situation of
+        # a voice_service route, step 10)
+        self._media = media
         # whether the quiet hours' night level applies now: realtime turns then ask the voice to
         # whisper (``circadian.quiet_hours_instructions``, SPEC 7A, 8)
         self.night = night
@@ -468,6 +487,7 @@ class ConversationWorker:
         if realtime is not None:
             realtime.base_instructions = self._base_instructions
             realtime.character = self._service_character
+            realtime.situation = self._stream_situation
             realtime.burst_instructions = self._burst_instructions
             realtime.server_turn = self._server_response
             realtime.service_cut = self._service_cut
@@ -822,7 +842,13 @@ class ConversationWorker:
                 item = self._pending.popleft() if self._pending else None
                 self._serving = item[0] if item is not None else None
             if item is None:
-                await self._wake.wait()
+                if not self._service_route(self.stack.effective()):
+                    await self._wake.wait()
+                else:  # an idle voice_service session takes a changed character (step 10)
+                    await self._renew_character()
+                    with contextlib.suppress(TimeoutError):
+                        async with asyncio.timeout(CHARACTER_CHECK_S):
+                            await self._wake.wait()
                 self._wake.clear()
                 continue
             try:
@@ -840,6 +866,90 @@ class ConversationWorker:
             finally:
                 with self._lock:
                     self._serving = self._cut_serving = None
+
+    async def _renew_character(self) -> None:
+        """(The loop, idle.) Let the ``voice_service`` route renew its session for a changed
+        character (``RealtimeRoute.renew_character``) while nothing waits for the worker, no
+        turn runs and no reply plays; the route checks its own side (no conversation open, no
+        request, no segment waiting) and that the character really changed."""
+        renew = getattr(self.realtime, "renew_character", None)  # a route stand-in has none
+        with self._lock:
+            busy = bool(self._pending) or self._active_turn is not None
+        if renew is None or busy:
+            return
+        try:
+            if self.speech.speaking_at(self.clock()):
+                return  # a reply still plays
+            await asyncio.get_running_loop().run_in_executor(None, renew)
+        except Exception as exc:
+            log.warning("conversation: character renewal: %s", type(exc).__name__)
+
+    @staticmethod
+    def _service_route(cfg: RoboEmotConfig) -> bool:
+        """Whether the decided voice's realtime route is a ``voice_service`` one (step 10: no
+        per-response instructions; the character and the situation carry what it needs)."""
+        route = active_realtime_route(cfg)
+        return route is not None and route.protocol == VOICE_SERVICE_PROTOCOL
+
+    def _build_situation(self, *, profile: bool = True) -> str:
+        """(The loop.) The ``situation`` of this moment for a ``voice_service`` session
+        (``service_situation``): the mood, the quiet hours, the radio the robot plays, the
+        person summary (left out with ``profile`` False: a greeting) and the scene summary,
+        under the conversation's caps. A summary source that raises raises here: no situation
+        rather than an old one."""
+        cfg = self.stack.effective()
+        conv = cfg.conversation
+        state = self.affect.state(self.clock())
+        return service_situation(
+            speaker=self._profile(conv.profile_summary_max_chars) if profile else None,
+            scene=self._scene(conv.scene_summary_max_chars),
+            mood=f"{state.label}, intensity {state.intensity:.1f}",
+            quiet=bool(self.night()),
+            playing=self._media(),
+            summary_max_chars=(conv.profile_summary_max_chars, conv.scene_summary_max_chars),
+        )
+
+    def _stream_situation(self) -> str | None:
+        """The situation for a stream's opening (the route asks on the stream thread, never the
+        audio thread): built on the loop for this moment, waited for at most
+        ``SITUATION_WAIT_S``. Late (``situations_late``) or failed (``situations_failed``, a
+        summary source raised): None, and the sound goes at once without a new one."""
+        loop = self._loop
+        if loop is None or self._closed:
+            self._counts["situations_late"] += 1
+            return None
+
+        async def build() -> str:
+            return self._build_situation()
+
+        future = asyncio.run_coroutine_threadsafe(build(), loop)
+        try:
+            text = future.result(SITUATION_WAIT_S)
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            self._counts["situations_late"] += 1
+            return None
+        except Exception as exc:
+            log.warning("conversation: situation unavailable (%s)", type(exc).__name__)
+            self._counts["situations_failed"] += 1
+            return None
+        self._counts["situations_built"] += 1
+        return text
+
+    def _send_situation(self, turn: _Turn) -> None:
+        """(The loop.) Right before a text the robot sends on a ``voice_service`` session: the
+        situation of this moment (without the person summary for a turn with ``profile``
+        False). One that fails to build is counted and the text goes without it."""
+        try:
+            text = self._build_situation(profile=turn.profile)
+        except Exception as exc:
+            log.warning("conversation: situation unavailable (%s)", type(exc).__name__)
+            self._counts["situations_failed"] += 1
+            return
+        self._counts["situations_built"] += 1
+        send = getattr(self.realtime, "send_situation", None)  # a route stand-in has none
+        if send is not None:
+            send(text)
 
     # ----------------------------------------------------------------- one turn
 
@@ -1140,11 +1250,14 @@ class ConversationWorker:
         """Parts 1 to 4 for the realtime route's ``session.update`` (no mood-tag rule). The tone
         tool's rule follows the tool: ``tone_rule`` says whether the update it goes with offers
         ``note_tone``; None (an update that leaves the tools as they are: the connect, an audio
-        burst) asks whether the session holds it now (``tools_offered``)."""
+        burst) asks whether the session holds it now (``tools_offered``). '' on a
+        ``voice_service`` route: none is built (its ``hello`` carries the character)."""
+        cfg = self.stack.effective()
+        if self._service_route(cfg):
+            return ""
         if tone_rule is None:
             route = self.realtime
             tone_rule = route is not None and TONE_TOOL in route.tools_offered
-        cfg = self.stack.effective()
         return self._with_skill_packs(
             realtime_instructions(
                 cfg,
@@ -1174,10 +1287,13 @@ class ConversationWorker:
         conversation hint of the burst's state: ``addressed`` when the local wake decision held
         for it (``job.wake_word``), else ``in_progress`` or ``none``. A server that answers the
         commit by itself (Gemini) reads only these; the mood, the summaries and the replay stay
-        in ``response.create``, so the text changes only with the state (SPEC 8)."""
+        in ``response.create``, so the text changes only with the state (SPEC 8). '' on a
+        ``voice_service`` route (step 10)."""
         route = self.realtime
         tone_rule = route is not None and TONE_TOOL in route.tools_offered
         cfg = self.stack.effective()
+        if self._service_route(cfg):
+            return ""
         state = None
         if cfg.voice.realtime_route.skip_tool:
             state = self._state_of(job.wake_word, cfg, self.clock())
@@ -1222,8 +1338,12 @@ class ConversationWorker:
         after the first. The ask rule (``expression.reactions.model_asks``, SPEC 8 Robot
         expression) goes with a turn clearly meant for the robot: the wake decision
         (``addressed``) or the voice-at-face rule; never with a fixed line or an event turn.
-        ``generation``: the session the replay is for (default: the current one)."""
+        ``generation``: the session the replay is for (default: the current one). On a
+        ``voice_service`` route none is built ('', step 10): the session's character and the
+        situation sent before the sound or text carry what the service reads."""
         cfg, conv = turn.cfg, turn.cfg.conversation
+        if self._service_route(cfg):
+            return ""
         state = self.affect.state(self.clock())
         meant = turn.conversation == ADDRESSED or turn.utterance.at_face
         ask = cfg.expression.reactions.model_asks and meant and not (line or turn.event)
@@ -1508,6 +1628,8 @@ class ConversationWorker:
                 turn.rt_items += list(audio[1])
                 turn.rt_audio = True
             else:  # text input, or the session that heard the audio is gone: the words as text
+                if self._service_route(turn.cfg):
+                    self._send_situation(turn)  # right before the text (step 10)
                 item = route.new_item_id()
                 if not route.send(rt_protocol.text_item(turn.utterance.text, item)):
                     return False

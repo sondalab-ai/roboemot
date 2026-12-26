@@ -230,6 +230,12 @@ def start_voice_output(
         transcript=host.transcript,
         realtime=realtime,
         night=night.active,
+        # the station the robot plays now (a voice_service route's situation, step 10)
+        media=lambda: (
+            station.name
+            if (media := host.media) is not None and (station := media.now_playing()) is not None
+            else None
+        ),
         cues=cues,
         emit=p.runner.on_event,  # the tone tool's speech.tone events, as the fast path's
         skill_packs=skill_packs,

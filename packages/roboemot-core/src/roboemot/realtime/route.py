@@ -115,6 +115,17 @@ unrequested cancelled ``response.done`` there marks its response interrupted (as
 cut) and tells the worker (``service_cut``) before the next event; so does a new spoken answer,
 for the turn whose reply began. The new answer is then the next turn, never a duplicate, and
 the robot sends no ``response.cancel`` for the cut reply.
+
+Step 10 part 1 (the robot's character and situation): each ``voice_service`` connect asks
+``character`` for its ``hello`` and the session is charged for it once, when it is stored. A
+stream's opening on such a session asks ``situation`` (the worker's, built for that moment
+and bounded: None when late or failed) before its gate, and sends it right before the
+segment's first sound; ``send_situation`` sends one right before a text the robot starts. Each
+goes through the send gate (none while blocked or closed) and is charged when its text changed
+on that session. ``renew_character`` (the idle worker calls it) opens a new session with the
+same conversation id when the robot's character changed, only while no conversation is open
+(a stream opened it, ``forget`` closes it), nothing is in flight or held and no segment waits.
+Neither the character nor the situation is logged, reported or in a repr.
 """
 
 from __future__ import annotations
@@ -177,6 +188,7 @@ BLOCKS = ("off", "no_route", "no_opt_in", "no_extra", "provider", "pseudonyms", 
           "character", "unavailable")  # fmt: skip
 CHARACTER_BLOCK = "character"
 UNREACHABLE_STATE = ("blocked", "unavailable")  # waited for in the background (its link's checks)
+CHARACTER_CHANGED = "character_changed"  # an idle voice_service session renewed (step 10)
 OWN_CLOSES = (
     "conversation_end",
     "asleep",
@@ -185,6 +197,7 @@ OWN_CLOSES = (
     "budget",
     "expired",
     "input_reset",
+    CHARACTER_CHANGED,
 )  # our closes, not failures
 LATENCY_LEVELS = {"p50": P50, "p95": P95}
 MS_PER_S = 1000.0
@@ -226,12 +239,17 @@ class _Token:
     ``detached``: the route let go of that client itself, so its close is expected.
     ``gemini``: its session speaks Gemini Live; ``service``: it speaks to the voice service;
     ``leaving``: its server said it will close it (``goAway``), so it is closed and reconnected
-    once nothing runs on it."""
+    once nothing runs on it. ``character``: the character its ``hello`` carried (voice service;
+    never logged, reported or in a repr)."""
 
     detached: bool = False
     gemini: bool = False
     service: bool = False
     leaving: bool = False
+    character: dict[str, str] | None = None
+
+    def __repr__(self) -> str:
+        return f"_Token(service={self.service}, detached={self.detached})"
 
 
 @dataclass
@@ -543,6 +561,16 @@ class RealtimeRoute:
         # "body", "safety"}``, ``llm.prompt.service_character``; set by the worker), asked on
         # the client thread at each connect; never logged, reported or in a repr (SPEC 12)
         self.character: Callable[[], dict[str, str] | None] = lambda: None
+        # voice_service: the situation built for this moment (the worker's, bounded: None when
+        # it is late or failed), asked on the stream thread right before a stream's opening
+        # piece; never logged, reported or in a repr (SPEC 12)
+        self.situation: Callable[[], str | None] = lambda: None
+        # voice_service: a conversation is open (a stream opened; ``forget`` closes it): a
+        # changed character waits for it to close (``renew_character``)
+        self._conversation_open = False
+        # voice_service: the session and text of the last situation sent: the codec sends a
+        # text only when it changed, and only then is it charged (``_situation_send``)
+        self._situation_last: tuple[_Token | None, str] = (None, "")
         # the robot's name as the wake word resolves it, sanitised and capped ('' without one):
         # the transcription hint (``voice.realtime_route.transcription_name_hint``, SPEC 8)
         self.transcription_name: Callable[[], str] = lambda: ""
@@ -1061,6 +1089,9 @@ class RealtimeRoute:
             self.network.report_realtime(True)
             if after and after[0] is not None:
                 self.events("session", "reconnected", after=after[0])
+            if token.service and token.character:
+                # the character its hello carried, once per session (step 10)
+                self.charge(sum(len(v) for v in token.character.values()) // CHARS_PER_TOKEN)
             return True
 
     def _refused(self, route: LLMRoute, client: Any) -> str | None:
@@ -1160,7 +1191,7 @@ class RealtimeRoute:
                 {
                     "conversation": self._conversation,
                     "quiet": lambda why: self._warned(route, why),
-                    "character": lambda: self.character(),
+                    "character": lambda: self._character_for(token),
                 }
                 if token.service
                 else {}
@@ -1168,6 +1199,16 @@ class RealtimeRoute:
         )
         box.append(client)
         return client
+
+    def _character_for(self, token: _Token) -> dict[str, str] | None:
+        """The character for the ``hello`` of ``token``'s session (``character``, asked on the
+        client thread at its connect), kept on the token: the session is charged for it once
+        when it is stored, and a changed character is told apart from it
+        (``renew_character``). ``CharacterBlocked`` passes on (the client refuses)."""
+        token.character = None
+        character = self.character()
+        token.character = dict(character) if character is not None else None
+        return character
 
     def session_update(
         self,
@@ -2471,6 +2512,11 @@ class RealtimeRoute:
                 if has_hint(update):
                     self._counts["hint_sent"] += 1
                 client.send(update)  # only queued: never blocks
+                if token is not None and token.service:
+                    self._conversation_open = True  # ``forget`` closes it
+                    if situation is not None:  # right before the segment's first sound
+                        charged.append(self._note_situation(situation))
+                        client.send(protocol.session_situation(situation))
             step = (
                 rt.max_message_bytes // APPEND_SHARE_OF_CAP // PCM_SAMPLE_BYTES * PCM_SAMPLE_BYTES
             )
@@ -2478,11 +2524,17 @@ class RealtimeRoute:
                 client.send(protocol.audio_append(pcm[start : start + step]))
             return None, (self._upload_day, self._upload_s) if opening or closing else None
 
+        # voice_service: the situation of this moment, built before the gate (never under
+        # _lock); None when it is late or failed: the sound goes without a new one
+        situation = self._opening_situation() if instructions is not None else None
+        charged: list[int] = []
         why, stale = self._with_config(piece)
         if why is None:
             if stale is not None:
                 self._save_upload(*stale)
             stale = None
+            if charged and charged[0]:
+                self.charge(charged[0])  # the situation, when sent (step 10)
         if stale is not None:
             client, orphans = stale
             self._settle(orphans, "reconfigured")
@@ -2569,12 +2621,110 @@ class RealtimeRoute:
         It carries no data and is not gated."""
         with self._lock:
             self._forget_open = True
+            self._conversation_open = False  # the conversation closed: a renewal may follow
+            self._situation_last = (None, "")  # the codec sends (and charges) the next again
             client, token = self._client, self._token
             up = client is not None and token is not None and token.service
             if up:
                 self._forget_on = token
         if up:
             client.send(protocol.session_forget())
+
+    def _opening_situation(self) -> str | None:
+        """The situation for a stream's opening on a ``voice_service`` session (``situation``,
+        the worker's: bounded, None when late or failed); None on any other session. Never
+        called under ``_lock``; a failure is logged by type only."""
+        with self._lock:
+            token = self._token
+        if token is None or not token.service:
+            return None
+        try:
+            return self.situation()
+        except Exception as exc:
+            log.warning("realtime route: situation: %s", type(exc).__name__)
+            return None
+
+    def _note_situation(self, text: str) -> int:
+        """(``_lock`` held, with the send of ``text``.) The tokens to charge for a situation:
+        its estimate when its text differs from the last one sent on this session (the codec
+        sends only a changed text), else 0."""
+        fresh = self._situation_last != (self._token, text)
+        self._situation_last = (self._token, text)
+        if not fresh:
+            return 0
+        self._counts["situations_sent"] += 1
+        return len(text) // CHARS_PER_TOKEN
+
+    def send_situation(self, text: str) -> bool:
+        """Send ``text`` as ``session.situation`` on the open ``voice_service`` session through
+        the send gate (right before a text the robot starts, step 10), charged when it changed.
+        False, nothing sent, on any other session, with none open or when the gate refuses."""
+        with self._lock:
+            token = self._token
+        if token is None or not token.service:
+            return False
+        charged: list[int] = []
+        sent = self._gated(
+            protocol.session_situation(text), lambda: charged.append(self._note_situation(text))
+        )
+        if sent and charged and charged[0]:
+            self.charge(charged[0])
+        return sent
+
+    def renew_character(self) -> bool:
+        """A changed robot character (persona, name, register or safety, step 10): when the open
+        ``voice_service`` session's ``hello`` carried another character, close it and open a
+        new one (the same conversation id, the new character) in the background, but only
+        while no conversation is open, no request is in flight or held, no turn holds the
+        input, no segment waits and no connect is in flight. Several changes before this call
+        give one new session; a character equal to the session's gives none. True when it
+        renewed. The worker calls it when it is idle; never blocks on the network."""
+        with self._lock:
+            token = self._token
+            if not (token is not None and token.service and self._idle_for_renewal()):
+                return False
+            sent = token.character
+        if self.segment_waits():
+            return False
+        try:
+            character = self.character()
+        except Exception:  # CharacterBlocked: the route's block closes the session instead
+            return False
+        if sent is None or character is None or dict(character) == sent:
+            return False  # (a session whose hello carried none is not renewed for one)
+        with self._lock:
+            if self._token is not token or not self._idle_for_renewal():
+                return False  # something started meanwhile: the next idle moment decides
+            self._counts["character_renewals"] += 1
+            self._closes += 1
+            self._close_reason = CHARACTER_CHANGED
+            client, orphans = self._detach()
+            closes = self._closes
+            self._reopens += 1
+        self._retry_wake.set()
+        self._settle(orphans, CHARACTER_CHANGED)
+        if client is not None:
+            self._close_client(client, CHARACTER_CHANGED)
+        threading.Thread(
+            target=self._reopen, args=(closes,), name="realtime-connect", daemon=True
+        ).start()
+        return True
+
+    def _idle_for_renewal(self) -> bool:
+        """(``_lock`` held.) The open session runs nothing a renewal would cut: no conversation,
+        no request in flight or held, no turn holding the input, no connect in flight."""
+        client = self._client
+        return (
+            client is not None
+            and client.state == "connected"
+            and not self._closed
+            and not self._conversation_open
+            and not self._pending
+            and not self._live
+            and not self._held
+            and self._input_holds == 0
+            and not self._in_flight()
+        )
 
     def _forgotten(self, token: _Token | None) -> None:
         """The voice service's ``forgotten`` (client thread): it closes the open forget only
@@ -2914,6 +3064,10 @@ COUNTERS = (
     "late_audio_dropped",
     "playback_confirms",  # speech_started of a barge-in's stream: the barge-in is confirmed
     "playback_unconfirmed_late",  # ... after the listener dropped it unconfirmed: ignored (S3)
+    # voice_service (step 10): situations sent with a changed text (charged), and sessions
+    # renewed once idle because the robot's character changed
+    "situations_sent",
+    "character_renewals",
 )
 
 # the server's confirmations of a delete and a truncate, and the counter each one moves
