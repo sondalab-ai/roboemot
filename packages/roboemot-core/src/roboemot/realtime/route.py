@@ -59,7 +59,8 @@ and that turn does not pay the connect. A loss counts in the reset streak, so a 
 dropping its sessions is reconnected ever more slowly. After a lasting refusal
 (``LASTING_REFUSALS``: ``certificate_refused``, ``service_too_old``) each next attempt waits the
 longest interval, ``probe_max_s``, and the worker never stops; the reason stays in the status and
-the report, the refusal is logged once, and a changed route (``apply_config``) is tried at once.
+the report, the refusal is logged once, and a changed route (``apply_config``; also only a new
+certificate or key on the same address) is tried at once: its ``realtime`` link starts afresh.
 
 A ``gemini_live`` session (SPEC 8, Gemini Live wire) starts with what a turn would send (the
 tools and the turn's instructions, with the replay of the history it lacks: ``connect_session``),
@@ -643,8 +644,13 @@ class RealtimeRoute:
         settings = (rt.transcription_name_hint, rt.transcription_model)
         language = (rt.transcription_language_hint, dict(rt.transcription_language_tags))
         with self._lock:
-            if self._lasting is not None and self._lasting[0] != route:
-                self._clear_refusal()  # a changed route is tried at once
+            # a changed route is tried at once: neither the longest wait of a lasting refusal
+            # nor the realtime link's network backoff holds it (the link starts afresh even on
+            # the same address, e.g. only a new certificate or key); another setting's save
+            # leaves both waits as they are
+            refused_changed = self._lasting is not None and self._lasting[0] != route
+            if refused_changed:
+                self._clear_refusal()
             if settings != self._hint_settings:  # a new switch or model: try the hint again
                 self._hint_refused.clear()
                 self._hint_settings = settings
@@ -652,7 +658,7 @@ class RealtimeRoute:
                 self._language_refused.clear()
                 self._language_streak.clear()
                 self._language_settings = language
-        self.network.set_realtime(reason is None, endpoint)
+        self.network.set_realtime(reason is None, endpoint, fresh=refused_changed)
         with self._lock:
             self._rev += 1
             stale = self._client is not None and not self._fits(cfg, self._client)

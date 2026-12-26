@@ -309,7 +309,10 @@ def test_a_switch_to_a_cloud_route_works_from_the_voice_service(tmp_path):
 
 # ------------------------------------------------------------------ the help texts and the docs
 
-NOT_YET = re.compile(r"not\s+(yet\s+)?selectable|selectable[^.\n]{0,40}\byet\b|\byet\b\s+selectable", re.I)
+NOT_YET = re.compile(
+    r"not\s+(yet\s+)?selectable|selectable[^.\n]{0,40}\byet\b|\byet\b\s+selectable", re.I
+)
+DOCS = ["docs/specs/2026-12-18-voice-service-design.md", "docs/specs/kickoff.md"]
 
 
 def test_the_help_texts_of_provider_and_route_say_a_restart_is_needed():
@@ -329,7 +332,7 @@ def test_no_help_text_of_the_voice_or_route_settings_says_not_selectable_yet():
             assert not NOT_YET.search(info.description or ""), f"{model.__name__}.{name}"
 
 
-@pytest.mark.parametrize("doc", ["docs/specs/2026-12-18-voice-service-design.md", "docs/specs/kickoff.md"])
+@pytest.mark.parametrize("doc", DOCS)
 def test_the_docs_do_not_say_the_provider_is_not_selectable_yet(doc):
     path = REPO / doc
     assert path.exists()

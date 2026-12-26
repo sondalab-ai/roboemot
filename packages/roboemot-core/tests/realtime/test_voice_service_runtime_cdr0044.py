@@ -2,7 +2,8 @@
 ``voice.provider: voice_service`` runs the route against the stand-in service (sound of two
 sentences, one conversation id across a lost session), either opt-in off blocks it ``no_opt_in``
 before any connection or sound, after ``certificate_refused`` or ``service_too_old`` the reconnect
-worker waits the longest backoff interval and never stops, and the clip recorder stays out of a
+worker waits the longest backoff interval and never stops (a changed route, also only a new
+certificate or key on the same address, is tried at once), and the clip recorder stays out of a
 ``voice_service`` route."""
 
 from __future__ import annotations
@@ -30,7 +31,6 @@ from test_voice_service_route_cdr0040 import (
     FakeClient,
     Rig,
     Router,
-    Svc,
     hellos,
     service_cfg,
     svc,  # noqa: F401 (fixture)
@@ -106,6 +106,64 @@ def test_after_a_refusal_each_next_attempt_waits_the_longest_interval_and_never_
         assert other.route._reconnect_step() == INITIAL_S
     finally:
         other.close()
+
+
+def with_route_field(cfg: RoboEmotConfig, field: str, value: str) -> RoboEmotConfig:
+    """``cfg`` whose only route has ``field`` changed (the address stays the same)."""
+    route = cfg.llm_routes[0].model_copy(update={field: value})
+    return cfg.model_copy(update={"llm_routes": [route]})
+
+
+def refuse(r: FailRig, refusals: int) -> None:
+    """``refusals`` connects in a row refused; the clock stays at the last refusal."""
+    assert r.route.ready() is False
+    for _ in range(refusals - 1):
+        r.now[0] += POLICY.probe_max_s
+        assert r.route._reconnect_step() == POLICY.probe_max_s
+    assert len(r.made) == refusals
+
+
+@pytest.mark.parametrize("refusals", [1, 4])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("certificate", "-----BEGIN CERTIFICATE-----\nnew\n-----END CERTIFICATE-----\n"),
+        ("api_key", "a-new-key"),
+    ],
+    ids=["certificate", "key"],
+)
+@pytest.mark.parametrize("code", ["certificate_refused", "service_too_old"])
+def test_a_new_certificate_or_key_on_the_same_address_is_tried_at_once(
+    code, field, value, refusals
+):
+    r = FailRig(code)
+    try:
+        refuse(r, refusals)
+        # control: the realtime link's own network backoff holds the next connect too
+        assert r.route.network.realtime_due_in() > 0
+        assert r.route._retry_wait() == POLICY.probe_max_s
+
+        r.set_cfg(with_route_field(r.cfg, field, value))
+        # neither the longest wait nor the network backoff holds the changed route
+        assert r.route._retry_wait() == 0.0
+        assert r.route._reconnect_step() is not None  # the worker attempts now: no clock step
+        assert len(r.made) == refusals + 1
+        assert r.route.reason == code
+    finally:
+        r.close()
+
+
+@pytest.mark.parametrize("refusals", [1, 4])
+def test_a_save_of_another_setting_does_not_end_the_wait(refusals):
+    r = FailRig("certificate_refused")
+    try:
+        refuse(r, refusals)
+        r.set_cfg(service_cfg(reserve=0.5))  # the same route, another setting
+        assert r.route._retry_wait() == POLICY.probe_max_s
+        assert r.route._reconnect_step() == POLICY.probe_max_s
+        assert len(r.made) == refusals  # no attempt before the interval
+    finally:
+        r.close()
 
 
 # ------------------------------------------------------------------ a configuration from files
@@ -252,7 +310,6 @@ def test_the_clip_recorder_records_nothing_and_no_clip_plays_through_a_service_r
     assert clips.key("thinking") is not None
     clips.record_next()
     assert calls
-
     clips, calls, played = clip_rig(service_cfg(), tmp_path / "service")
     for kind in ("retrying", "sorry", "thinking"):
         assert clips.key(kind) is None

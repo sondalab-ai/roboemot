@@ -1633,8 +1633,9 @@ class ConfigStack:
         """Set a parameter or a whole section. ``pair_rule`` (on a save; off for a load such as
         the web settings file's replay) refuses a change that leaves ``voice.provider`` with a
         route of the wrong protocol (``RoboEmotConfig.voice_pair_problem``); a wrong pair the
-        change leaves as it was is not judged again. ``must_exist`` refuses (``ConfigError``) a key the
-        effective configuration does not have yet, e.g. a language that was removed meanwhile.
+        change leaves as it was is not judged again. ``must_exist`` refuses (``ConfigError``) a
+        key the effective configuration does not have yet, e.g. a language that was removed
+        meanwhile.
         ``exempt`` lists violation paths that ``refuse`` does not block (one route's ``api_key``
         finding, for an acknowledged endpoint move); other paths keep every check.
         ``refuse`` names cross-field checks (``Violation.check``) that stay refused whatever
