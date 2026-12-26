@@ -134,13 +134,14 @@ def test_provider_and_route_are_in_the_schema_with_a_description_and_a_default()
         assert not info.is_required(), name
 
 
-def test_the_provider_takes_local_and_cloud_and_refuses_voice_service():
-    for value in ("local", "cloud"):
+def test_the_provider_takes_local_cloud_and_voice_service_and_refuses_anything_else():
+    for value in ("local", "cloud", "voice_service"):
         assert VoiceConfig.model_validate({"provider": value}).provider == value
+    assert build({"voice": {"provider": "voice_service"}}).voice.provider == "voice_service"
     with pytest.raises(ValidationError):
-        VoiceConfig.model_validate({"provider": "voice_service"})
+        VoiceConfig.model_validate({"provider": "elsewhere"})
     with pytest.raises(ConfigError):
-        build({"voice": {"provider": "voice_service"}})
+        build({"voice": {"provider": "elsewhere"}})
 
 
 def test_the_provider_module_imports_nothing_of_the_web_ui_the_installer_or_a_robot():
