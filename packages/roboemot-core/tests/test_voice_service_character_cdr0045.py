@@ -182,6 +182,21 @@ def test_a_body_over_the_limit_is_cut_at_a_line_end_with_one_warning_naming_the_
     assert "yyyyy" not in found[0].getMessage()
 
 
+def test_a_cut_warns_once_per_text_and_again_only_after_the_text_changed(caplog):
+    first = "\n".join(f"W{i:03d} " + "w" * 95 for i in range(60))  # 6000
+    second = "\n".join(f"V{i:03d} " + "v" * 95 for i in range(60))
+    with caplog.at_level(logging.WARNING):
+        for _ in range(5):  # the idle worker builds the same character each second
+            build(with_persona(RoboEmotConfig(), prompt=first))
+        assert len(warnings(caplog)) == 1
+        for _ in range(3):
+            build(with_persona(RoboEmotConfig(), prompt=second))
+    found = warnings(caplog)
+    assert len(found) == 2
+    assert all("persona.prompt" in r.getMessage() for r in found)
+    assert not any("wwwww" in r.getMessage() or "vvvvv" in r.getMessage() for r in found)
+
+
 def test_text_that_fits_is_not_cut_and_logs_nothing(caplog):
     with caplog.at_level(logging.DEBUG):
         out = build(with_persona(RoboEmotConfig(), prompt="Short.", body_prompt="Tiny."))

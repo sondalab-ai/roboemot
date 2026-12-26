@@ -1132,6 +1132,7 @@ EN: dict[str, str] = {
         "the robot's safety rules are too long for the voice service (or its persona is "
         "empty): nothing was sent"
     ),
+    "live_code_character_changed": "the robot's character changed",
     "live_code_certificate_refused": (
         "the voice service's certificate changed or is not trusted: nothing was sent"
     ),
@@ -2706,6 +2707,7 @@ IT: dict[str, str] = {
         "le regole di sicurezza del robot sono troppo lunghe per il servizio voce (o la sua "
         "persona è vuota): non è stato inviato nulla"
     ),
+    "live_code_character_changed": "il carattere del robot è cambiato",
     "live_code_certificate_refused": (
         "il certificato del servizio voce è cambiato o non è fidato: non è stato inviato nulla"
     ),

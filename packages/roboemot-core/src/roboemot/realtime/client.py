@@ -519,9 +519,7 @@ class RealtimeClient:
                     self.route.name,
                     exc.reason if isinstance(exc, CharacterBlocked) else type(exc).__name__,
                 )
-            return VoiceServiceWire(
-                self.settings.max_message_bytes, self._conversation, character
-            )
+            return VoiceServiceWire(self.settings.max_message_bytes, self._conversation, character)
         if self.route.protocol == GEMINI_LIVE:
             s = self.settings
             voice = realtime_voice(self.route, s) or None

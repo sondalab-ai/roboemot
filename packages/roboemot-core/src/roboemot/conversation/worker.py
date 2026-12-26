@@ -144,6 +144,7 @@ from ..llm.router import (
 )
 from ..persona import apply_to_register, effects
 from ..realtime import protocol as rt_protocol
+from ..realtime.route import RealtimeRoute
 from ..realtime.turn import (
     SKIP_TOOL,
     TONE_NOTED,
@@ -872,11 +873,12 @@ class ConversationWorker:
         character (``RealtimeRoute.renew_character``) while nothing waits for the worker, no
         turn runs and no reply plays; the route checks its own side (no conversation open, no
         request, no segment waiting) and that the character really changed."""
-        renew = getattr(self.realtime, "renew_character", None)  # a route stand-in has none
+        route = self.realtime
         with self._lock:
             busy = bool(self._pending) or self._active_turn is not None
-        if renew is None or busy:
+        if not isinstance(route, RealtimeRoute) or busy:  # a route stand-in renews nothing
             return
+        renew = route.renew_character
         try:
             if self.speech.speaking_at(self.clock()):
                 return  # a reply still plays
@@ -947,9 +949,9 @@ class ConversationWorker:
             self._counts["situations_failed"] += 1
             return
         self._counts["situations_built"] += 1
-        send = getattr(self.realtime, "send_situation", None)  # a route stand-in has none
-        if send is not None:
-            send(text)
+        route = self.realtime
+        if isinstance(route, RealtimeRoute):  # a route stand-in takes none
+            route.send_situation(text)
 
     # ----------------------------------------------------------------- one turn
 

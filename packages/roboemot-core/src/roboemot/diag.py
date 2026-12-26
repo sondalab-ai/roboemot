@@ -169,6 +169,8 @@ ROUTE_REASONS = (
     # a voice service route whose character cannot be built (the safety block over the
     # service's limit, an empty persona)
     "character",
+    # an idle voice service session renewed for a changed character (an own close)
+    "character_changed",
     # a response run's own (roboemot.realtime.turn)
     "no_session",
 )  # fmt: skip
