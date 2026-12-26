@@ -3,8 +3,8 @@ robot text or line that waits for its own ``response.created`` never costs a per
 
 The real worker, route, client and speech output against the stand-in service of the CDR-0042
 cut tests (the service says what the test tells it). Not covered here: the confirmation question
-of ``_speak_lines`` and the ``stop``/``forget`` drop of a waiting turn (they need worker internals
-no public call reaches); the realtime lock and ``_active_turn`` checks are covered through the
+of ``_speak_lines`` and the ``forget`` drop of a waiting turn (they need worker internals no
+public call reaches); the realtime lock and ``_active_turn`` checks are covered through the
 two-turns-never-at-once assertions below.
 """
 
@@ -18,7 +18,7 @@ from realtime_helpers import wait_until
 from test_voice_service_cut_cdr0042 import Flow, Voice, pcm
 
 LOUD = 12000  # the person's answer
-MID = 6000  # the waiting text
+MID = 5000  # the waiting text (the speech output raises the level by about a tenth)
 SAMPLES = 4800
 LINE = 'Ricordati: "tè" e caffè\nsubito, per favore'
 
@@ -43,9 +43,7 @@ def voice():
 
 
 def sent(f: Flow, kind: str) -> list[dict]:
-    return [
-        m for c in f.svc.conns for m in c if isinstance(m, dict) and m.get("type") == kind
-    ]
+    return [m for c in f.svc.conns for m in c if isinstance(m, dict) and m.get("type") == kind]
 
 
 def level(f: Flow, low: float, high: float) -> list[int]:
@@ -139,7 +137,8 @@ def test_a_second_and_third_spoken_turn_before_the_text_starts(voice):
         f.segment()
         answer(f, LOUD)
     assert wait_until(lambda: len(level(f, 0.2, 1.0)) >= 3, 10.0)
-    assert f.turns() >= 3 and not future.done()
+    assert wait_until(lambda: f.turns() >= 3, 10.0), "the third turn never ended"
+    assert not future.done()
     answer(f, MID, "text")
     assert future.result(timeout=10.0) is True
     assert sent(f, "stop") == [] and len(sent(f, "text")) == 1
@@ -177,3 +176,63 @@ def test_no_wait_runs_out_while_the_service_is_busy_with_the_person(voice):
     answer(f, MID, "text")
     assert future.result(timeout=10.0) is True
     assert sent(f, "stop") == []
+
+
+BUSY_S = 4.0  # longer than first_token_timeout_s (3), with nothing from the service meanwhile
+
+
+def test_no_clock_of_the_client_runs_out_while_an_event_text_waits(voice):
+    f = voice()
+    future = f.rig.worker.event_turn("Ricorda il tè", "it")
+    assert wait_until(lambda: bool(sent(f, "text")), 10.0)
+    f.segment()
+    time.sleep(BUSY_S)  # the segment waits: the service sends nothing
+    f.svc.say({"type": "not_for_me"})
+    answer(f, MID, "text")
+    assert future.result(timeout=10.0) is True
+    assert wait_until(lambda: bool(level(f, 0.05, 0.2)), 10.0), "the text never played"
+    assert len(f.svc.conns) == 1, "the connection closed while the text waited"
+    assert len(sent(f, "text")) == 1 and sent(f, "stop") == []
+
+
+def test_no_clock_of_the_client_runs_out_while_an_outside_line_waits(voice):
+    f = voice()
+    assert f.rig.worker.say_line(LINE, "it")
+    assert wait_until(lambda: bool(sent(f, "say")), 10.0)
+    f.segment()
+    time.sleep(BUSY_S)
+    f.svc.say({"type": "not_for_me"})
+    answer(f, MID, "say")
+    assert wait_until(lambda: bool(level(f, 0.05, 0.2)), 10.0), "the line never played"
+    assert len(f.svc.conns) == 1, "the connection closed while the line waited"
+    assert len(sent(f, "say")) == 1 and sent(f, "stop") == []
+
+
+# ------------------------------------------------------------------ the stop keyword
+
+
+def test_the_stop_keyword_drops_a_waiting_event_text(voice):
+    f = voice()
+    future = f.rig.worker.event_turn("Ricorda il tè", "it")
+    assert wait_until(lambda: bool(sent(f, "text")), 10.0)
+    time.sleep(0.3)  # it waits for its start: no turn is active
+    f.rig.worker.interrupt()
+    assert future.result(timeout=1.5) is False  # at once, well before first_token_timeout_s
+    assert wait_until(lambda: len(sent(f, "stop")) == 1, 5.0), "no stop reached the service"
+    f.segment()
+    answer(f, LOUD)  # the next person is answered
+    assert wait_until(lambda: bool(level(f, 0.2, 1.0)), 10.0), "the next answer is silent"
+    assert len(sent(f, "text")) == 1 and len(sent(f, "stop")) == 1
+
+
+def test_the_stop_keyword_drops_a_waiting_outside_line(voice):
+    f = voice()
+    assert f.rig.worker.say_line(LINE, "it")
+    assert wait_until(lambda: bool(sent(f, "say")), 10.0)
+    time.sleep(0.3)
+    f.rig.worker.interrupt()
+    assert wait_until(lambda: len(sent(f, "stop")) == 1, 1.5), "no stop reached the service"
+    f.segment()
+    answer(f, LOUD)
+    assert wait_until(lambda: bool(level(f, 0.2, 1.0)), 10.0), "the next answer is silent"
+    assert len(sent(f, "say")) == 1 and len(sent(f, "stop")) == 1

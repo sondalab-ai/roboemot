@@ -1122,7 +1122,9 @@ class ConversationWorker:
         stopped: cancel the answer in flight (its stream is closed and charged), or, when the
         stream already ended and only the speech was running, cut the turn's history entry back
         to the sentences that were heard. A question cut off before it finished is no longer
-        pending. Returns whether there was anything to cut."""
+        pending. With no turn active, every text or line that waits for its start on a
+        ``voice_service`` route is dropped (``_stop_waiting``). Returns whether there was
+        anything to cut."""
         with self._lock:
             self._barge_at = self.clock()
             turn = self._active_turn
@@ -1130,8 +1132,9 @@ class ConversationWorker:
                 turn.interrupted = turn.stopped = turn.speech_stopped = True
             self._drop_unheard_question()
         if turn is None:
+            dropped = self._stop_waiting()
             self._settle_reply()
-            return self._trim_tail()
+            return self._trim_tail() or dropped
         self._counts["interrupts"] += 1
         loop = self._loop
         if loop is not None:
@@ -2214,9 +2217,7 @@ class ConversationWorker:
             waits = [
                 w
                 for w in self._waits
-                if w.parked
-                and not w.dropped
-                and not (w.run is not None and w.run.reply.abandoned)
+                if w.parked and not w.dropped and not (w.run is not None and w.run.reply.abandoned)
             ]
             for w in waits:
                 w.dropped = True
@@ -2227,6 +2228,22 @@ class ConversationWorker:
             if loop is not None:
                 with contextlib.suppress(RuntimeError):
                     loop.call_soon_threadsafe(_settle, w.granted)
+
+    def _stop_waiting(self) -> bool:
+        """(Any thread: ``interrupt`` with no turn active.) The stop keyword drops every text
+        or line that waits for its start: ``stop`` goes to the service (the route's
+        ``service_stop`` then drops them, ``_drop_waiting``; the codec ends each one
+        cancelled, so its event's future is False and nothing of it plays). True when one
+        waited."""
+        with self._lock:
+            waiting = any(w.parked and not w.dropped for w in self._waits)
+        if not waiting:
+            return False
+        route = self.realtime
+        if isinstance(route, RealtimeRoute):
+            route.cancel_response()
+        self._drop_waiting()  # also without a session (its close ends their runs)
+        return True
 
     def _waiting_busy(self, turn: _Turn) -> bool:
         """Whether the service is busy with something else while ``turn``'s text or line

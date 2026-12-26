@@ -467,12 +467,6 @@ def streak_delay(n: int, policy: Any) -> float:
     return min(policy.probe_max_s, policy.probe_initial_s * policy.probe_backoff ** (n - 2))
 
 
-def _speaks_service(client: Any) -> bool:
-    """Whether ``client`` (a realtime client, or a test's stand-in) speaks to the voice
-    service."""
-    return getattr(getattr(client, "route", None), "protocol", None) == VOICE_SERVICE
-
-
 def realtime_extra() -> bool:
     """Whether the ``realtime`` extra (``websockets``) is installed."""
     return importlib.util.find_spec("websockets") is not None
@@ -2081,7 +2075,14 @@ class RealtimeRoute:
         event_id = f"{CANCEL_PREFIX}{next(self._ids)}"
         with self._lock:
             self._cancel_ids.append(event_id)
-        if _speaks_service(client):
+            if client is self._client:
+                tok = self._token
+            elif client is self._connecting:
+                tok = self._connecting_token
+            else:
+                tok = None
+            service = tok is not None and tok.service
+        if service:
             self._service_stopped()  # the codec's stop drops every waiting text and say
         client.send(protocol.response_cancel(response_id, event_id))
 
