@@ -337,4 +337,3 @@ def test_the_docs_do_not_say_the_provider_is_not_selectable_yet(doc):
     path = REPO / doc
     assert path.exists()
     assert not NOT_YET.search(path.read_text(encoding="utf-8")), doc
-

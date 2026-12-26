@@ -64,9 +64,7 @@ class FailRig(Rig):
 
 
 @pytest.mark.parametrize("code", ["certificate_refused", "service_too_old"])
-def test_after_a_refusal_each_next_attempt_waits_the_longest_interval_and_never_stops(
-    code, caplog
-):
+def test_after_a_refusal_each_next_attempt_waits_the_longest_interval_and_never_stops(code, caplog):
     longest = POLICY.probe_max_s
     assert longest > 4 * INITIAL_S  # the interval after a few failures would be shorter
     r = FailRig(code)
