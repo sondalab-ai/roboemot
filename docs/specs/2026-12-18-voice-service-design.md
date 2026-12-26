@@ -309,11 +309,34 @@ The listener and the barge-in use part 1 while the decided voice is `voice_servi
   | `provider` | No session provider for the route's mode |
   | `pseudonyms` | `privacy.pseudonyms_to_cloud` is on and the service is not local (its host, or `llm_local` not true) |
   | `budget` | The route's `daily_token_budget` is spent |
+  | `character` | The robot's character does not fit the service: the safety block is over 4000 characters, or the persona is empty (step 10, below) |
   | `unavailable` | The route's link is offline; the robot waits for it in the background |
 
 - **A refusal that a retry soon cannot fix.** After `certificate_refused` or `service_too_old` each next attempt waits the longest interval of the `connectivity.network` backoff (`probe_max_s`) and the retries never stop; a changed route (also only a new certificate or key on the same address), or a restart, is tried at once: neither that wait nor the network backoff holds it, while a save of another setting ends neither. The reason stays in the session status and the debug report, and the log warns once, not at each attempt.
 - **What leaves the robot.** Nothing while the route is blocked (no connection, no sound, no chat request), and no microphone sound while either opt-in is off. With the route up: `hello` (rates, language, the conversation id, the character, the skill packs and tools), `situation`, the robot's texts and lines, `forget`, tool results, and, only while a conversation is open, the sound of the segments that pass the robot's checks with silence in place of the others. The key goes as a bearer to the route's own origin only.
 - **With the route blocked, unreachable or lost**, recognized words reach no chat route and Piper stays silent; the cue of a cloud voice that cannot answer shows.
+
+### The robot's character and situation reach the service (step 10 part 1)
+
+A `voice_service` route speaks as the robot and knows its surroundings. OpenAI, Gemini, the platform route and local voice send what they sent before. No new setting.
+
+- **The character.** Each `hello` carries `character`, built by `llm.prompt.service_character` from the same parts as the system prompt:
+
+  | Field | Holds |
+  | --- | --- |
+  | `persona` | The persona prompt, the register fragment, the name line (with the extra names), the vocabulary rule and both sentence limits |
+  | `body` | `persona.body_prompt` |
+  | `safety` | `SAFETY_RULES` then `safety.extra_prompt_rules` |
+
+  No tone or skip rule, no mood tag rule and no language rule goes in: the service has its own language (fixed by `hello`) and its own tones.
+- **The service's limits.** `PERSONA_MAX_CHARS` (4000, at least 1), `BODY_MAX_CHARS` (2000) and `SAFETY_MAX_CHARS` (4000) sit next to the other wire limits in `realtime/voice_service_wire.py`. Chat template markers are removed from every part. A persona over its limit loses the end of its persona prompt only, cut at a line end, else at a sentence end: the register fragment, the name line, the vocabulary rule and the sentence limits stay whole after it. A body over its limit is cut the same way. Each cut logs one warning that names the setting (`persona.prompt`, `persona.body_prompt`) and the lengths, never the text. Every shipped personality preset with every register fits without a cut.
+- **Blocked, not cut.** A safety block over its limit, or a persona with nothing left, blocks the route (`character`, shown in the session status and the debug report): no connection opens and nothing is sent. Safety rules are never cut.
+- **The situation.** What is true now, as labelled, quoted data without any instruction (`llm.prompt.service_situation`): the mood, quiet hours while they apply, the robot's own radio station, the person summary and the scene summary, in the data form and caps of `build_messages`, at most 4000 characters. A part that does not fit has its value cut before it is quoted, so a quoted value is never split; a part with no room left is left out. The conversation worker builds it on its loop for that moment, never from an older one, so it never tells of a person who left.
+- **When it goes.** As `situation`, right before the sound or text it belongs to: at a stream's opening (the first segment of a conversation and each later one, also on a new session after a lost connection), sent by the route between the opening's `session.update` and its first sound, and right before a text the robot sends (`RealtimeRoute.send_situation`). Both go through the send gate: none while the route is blocked or closed, and at no other time. The codec sends a text only when it changed on that session. A greeting with `profile=False` leaves the person summary out; with `privacy.pseudonyms_to_cloud` the route is refused before any personal text goes, so `hello` holds no person summary.
+- **Never late audio.** A stream's opening waits for the situation at most `SITUATION_WAIT_S` (0.2 s, on the stream thread): when it is late or a summary source raises, the sound goes without a new situation and the worker's `situations_late` or `situations_failed` counts it. The audio thread never waits.
+- **A changed character waits for a closed conversation.** While idle, the worker asks the route (`RealtimeRoute.renew_character`) to compare the character with the one the session's `hello` carried. A change of persona, name, register or safety opens a new session with the same conversation id only when no conversation is open (a stream opened it, `forget` closed it), no reply plays, no turn holds the input, no request is in flight and no segment waits; it never interrupts an open conversation. Several changes give one new session; a change that gives the same character, or a register that changes and changes back, gives none (`character_renewals` counts the renewals).
+- **Token budget.** No per-response instructions are built for a `voice_service` turn (they are ''). The budget is charged for the character once per session (when the session is stored), for the situation when its text changed and it is sent (`situations_sent`), and for the text.
+- **Never shown.** Neither the character nor the situation is in a log line, a repr or the debug report (sizes and counts only). The Live tab's prompt list shows them only under the existing show-prompts switch.
 
 ### Privacy
 

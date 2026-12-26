@@ -1,0 +1,40 @@
+id: CDR-0045
+type: feature
+title: 'Voice service step 10 part 1: robot''s character and situation reach the service'
+intent: 'Make a `voice_service` route speak as the robot and know its surroundings. Today `VoiceServiceWire` in `realtime/voice_service_wire.py` can carry a `character` and handle `protocol.SESSION_SITUATION` (`_situation`), but `RealtimeClient._new_wire` in `realtime/client.py` passes no character and nothing sends a situation; `_prompt` and `realtime_instructions` in `llm/prompt.py` build the persona only as one string, and the worker (`conversation/worker.py`: `_base_instructions`, `_rt_instructions`, `_absorb`) builds per-response instructions the service never reads. Add a character builder in `llm/prompt.py` (persona, body, safety from the same parts as `_prompt`, no tone/skip rule, mood tag rule or language rule) with the service limits (persona 1..4000, body <=2000, safety <=4000, markers removed) kept next to the wire limits in `voice_service_wire.py`; cut persona/body at a line or sentence end with one warning naming the setting, and block the route with a visible reason when safety does not fit or the persona would be empty. The worker loop builds the situation (person summary, scene summary, mood, quiet hours, own radio/music, in `build_messages` data form and caps, no instruction, <=4000 chars, no split quoted value) and sends it on conversation open, on a later segment''s stream start, and before a robot-started text, before the sound/text, also after a lost connection; never while blocked or closed; honor `profile=False` and `privacy.pseudonyms_to_cloud`. A late or failed build never delays audio and is counted. A character change opens a new session with the same conversation id only when idle; several changes give one, an equal character none. Stop building per-response instructions for `voice_service` turns and charge the token budget for the character once per session, the situation when sent, and the text. Never log the character or situation or put them in a `repr` or debug report. Update the design doc and `docs/specs/kickoff.md` sections 8 and 12.'
+rationale: Requested in https://github.com/sondalab-ai/roboemot/issues/456
+scope:
+  - packages/roboemot-core/src/roboemot/realtime/**
+  - packages/roboemot-core/src/roboemot/llm/prompt.py
+  - packages/roboemot-core/src/roboemot/conversation/**
+  - packages/roboemot-core/src/roboemot/webui/**
+  - packages/roboemot-core/tests/**
+  - docs/specs/2026-12-18-voice-service-design.md
+  - docs/specs/kickoff.md
+constraints:
+  - Do not change CLAUDE.md, any conftest.py, any pyproject.toml, any workflow file or anything in packages/roboemot-voice.
+  - No behaviour constant is a literal in behaviour code; core names no robot.
+  - Part 2 (fixed lines through say, waiting robot text, lost reminder), step 11 tones and step 12 tools/skill packs are out of scope.
+acceptance_criteria:
+  - Each `hello` on a `voice_service` route carries `character` with `persona` (persona prompt, register fragment, name rule, vocabulary rule, both sentence limits), `body` (body prompt) and `safety` (SAFETY_RULES plus extra rules), and no tone/skip rule, mood tag rule or language rule.
+  - A persona over 4000 or body over 2000 characters is cut at a line or sentence end with one warning naming the setting and not the text; chat template markers are removed; safety over 4000 characters, or an empty persona, blocks the route with a visible reason and nothing is sent.
+  - Every shipped personality preset with every register gives a character that fits without a cut and passes the service's `Character` limits.
+  - A persona, name, register or safety change opens a new session with the same conversation id only when no conversation is open, no reply plays and nothing waits; never interrupts an open conversation; several changes give one session; a change giving the same character gives none; a register that changes and changes back gives none.
+  - The situation holds labelled quoted data (person summary, scene summary, mood, quiet hours, own radio/music), no instruction, at most 4000 characters, and a cut never splits a quoted value.
+  - On the socket the situation precedes the sound or text it belongs to when a conversation opens, when a later segment starts to stream, before a robot-started text, and on a new session after a lost connection; at other times, and while blocked or closed, none is sent.
+  - A greeting with `profile=False` leaves the person summary out of the situation; with `privacy.pseudonyms_to_cloud` the route is refused before personal text goes and `hello` holds no person summary.
+  - When building the situation is late or a summary source raises, the sound goes at once without a new situation and a counter increases; the audio thread never waits.
+  - Neither character nor situation appears in logs, `repr` or the debug report (only sizes and counts); the Live tab prompt list shows them only under the existing show-prompts switch.
+  - '`openai_realtime`, `gemini_live`, the platform route and local voice send exactly what they send today.'
+  - No per-response instructions are built for a `voice_service` turn; the token budget charge counts the character once per session, the situation when sent, and the text.
+  - No new setting is added, and the design doc and kickoff sections 8 and 12 describe the character, the situation, when they go, and that a changed character waits for a closed conversation.
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#456
+side_effects:
+  - external_call
+rollback_plan: Revert the commit; routes return to a `hello` without character and no situation, and per-response instructions are built again.
+author: assessor
+created_at: "2026-12-26T13:07:39.111Z"

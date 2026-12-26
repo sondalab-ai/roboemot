@@ -131,6 +131,12 @@ from roboemot.realtime import protocol
 INPUT_RATE_HZ = 16000  # the service's default ``rate`` (integration/SPEC.md section 3)
 PLAY_RATE_HZ = 24000  # the service's default ``play_rate`` (integration/SPEC.md section 3)
 SITUATION_MAX_CHARS = 4000  # integration/SPEC.md section 3, ``situation``
+# the service's ``Character`` limits (integration/SPEC.md section 3, ``character``): a persona
+# of 1 to 4000 characters, a body and a safety block of at most 2000 and 4000
+# (``llm.prompt.service_character`` builds the character to fit them)
+PERSONA_MAX_CHARS = 4000
+BODY_MAX_CHARS = 2000
+SAFETY_MAX_CHARS = 4000
 TEXT_MAX_CHARS = 2000  # integration/SPEC.md section 3, ``text``
 SAY_MAX_CHARS = 6000  # integration/SPEC.md section 3, ``say``
 TOOL_RESULT_MAX_CHARS = 16000  # the ``content`` of a ``tool_result`` (cut here)
