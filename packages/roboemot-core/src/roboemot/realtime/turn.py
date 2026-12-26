@@ -120,7 +120,18 @@ class ResponseRun:
     abandons the request and ends ``closed: stall``. While a segment of a ``voice_service``
     session streams or an ended one is not settled (``segment_waits``: the service holds the
     reply while the person talks over it) neither wait runs; each counts again, whole, from the
-    moment no segment waits."""
+    moment no segment waits.
+
+    ``say`` (``run``): the request asks the voice service to say exactly that line (no
+    instructions, no ``tool_choice``); its text counts in the estimate. ``waiter`` (a
+    ``voice_service`` robot text or line, CDR-0046): right after the request goes the run parks
+    (``waiter.park(run)``: the worker gives up what it holds while the text waits for its own
+    start); its ``response.created`` calls ``waiter.created()`` on the client's thread and the
+    run takes its events again only after ``await waiter.resume()``, which it also awaits when
+    the response ends before it started (closed, refused, stall). While ``waiter.busy()`` (the
+    service answers a person, the robot plays a reply) the ``response.created`` wait does not
+    run; it counts again, whole, from the moment it is not busy. A run cancelled while parked
+    tells ``waiter.left()``."""
 
     def __init__(
         self,
@@ -139,8 +150,13 @@ class ResponseRun:
         on_late: Callable[[list[str]], None] | None = None,
         passive: frozenset[str] = frozenset(),
         server_turn: bool = False,
+        waiter: Any = None,
     ) -> None:
         self.route, self.speech = route, speech
+        self.waiter = waiter  # a voice_service text or line that parks while it waits
+        self._parked = False  # parked: its response.created has not been taken back yet
+        self._busy_at = 0.0  # when the waiter was last seen busy (monotonic)
+        self._say = ""  # the line the request asks the service to say (``run``)
         self.server_turn = server_turn  # a server turn's request: a revoke stops it (route)
         self.mute_on = mute_on  # this tool as the response's first call mutes it (the skip)
         self.passive = passive  # calls that do not count as the first one (the tone tool)
@@ -188,14 +204,19 @@ class ResponseRun:
         thread)."""
         return self._began
 
-    async def run(self, instructions: str, tool_choice: str | None = None) -> Reply:
+    async def run(
+        self, instructions: str, tool_choice: str | None = None, *, say: str | None = None
+    ) -> Reply:
         """Request the response and follow it to its end (see the class docstring);
-        ``tool_choice`` ``auto`` or ``none``, or None without tools."""
+        ``tool_choice`` ``auto`` or ``none``, or None without tools. ``say``: the exact line
+        the voice service says (the request then carries no instructions)."""
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue()
         self._instructions = instructions
+        self._say = say or ""
         first, stall = self.route.timeouts()
         await wait_in_order(self.route, self.clock)
+        extra: dict[str, Any] = {"say": say} if say is not None else {}
         req = self._request = self.route.request(
             self,
             instructions,
@@ -203,11 +224,20 @@ class ResponseRun:
             input_chars=self.input_chars,
             generation=self.generation,
             server_turn=self.server_turn,
+            **extra,
         )
         if req is None:
             self.reply.closed = "no_session"
             return self.reply
+        if self.waiter is not None:
+            self.waiter.park(self)  # the text waits for its start: the worker goes on meanwhile
+            self._parked = True
         return await self._follow(req, first, stall)
+
+    async def _resume(self) -> None:
+        """Take this run's events again (it was parked, ``waiter``)."""
+        await self.waiter.resume()
+        self._parked = False
 
     async def adopt(self, request: Any) -> Reply:
         """Follow a response the server created on its own (server turns, SPEC 8): no
@@ -247,6 +277,8 @@ class ResponseRun:
                     self.reply.closed = event.reason
                     break
                 if isinstance(event, protocol.ResponseCreated):
+                    if self._parked:  # its start came: back in line before anything more
+                        await self._resume()
                     created = True
                     self.reply.response_id = event.response_id
                 elif isinstance(event, protocol.ServerError):
@@ -262,7 +294,12 @@ class ResponseRun:
                     self.reply.status, self.reply.tokens = event.status, event.total_tokens
                     break
                 handled = time.monotonic()  # a call ran meanwhile: the wait starts after it
+            if self._parked:  # it ended before its start (closed, refused, stall): back in line
+                await self._resume()
         except BaseException:  # a barge-in (cancel) or a failure: the response is abandoned
+            if self._parked:
+                self._parked = False
+                self.waiter.left()
             self._abandon()
             raise
         finally:
@@ -276,18 +313,28 @@ class ResponseRun:
         for the ``response.created``, then ``stall_timeout_s``) from the last event it handled,
         or, once created, from the last event of any kind (audio included) if later. While a
         segment of a ``voice_service`` session waits it is the poll interval (nothing expires);
-        after one, the wait counts whole from the moment the last was settled at the earliest."""
+        after one, the wait counts whole from the moment the last was settled at the earliest.
+        A run with a ``waiter`` waiting for its ``response.created`` looks every poll interval
+        whether the waiter is busy: while it is nothing runs out, after it the wait counts
+        whole."""
         if segment_waits(self.route):
+            return BUSY_POLL_S
+        watch = self.waiter is not None and not created
+        if watch and self.waiter.busy():
+            self._busy_at = time.monotonic()
             return BUSY_POLL_S
         since = max(handled, self._heard_at) if created else handled
         quiet = segment_quiet_at(self.route)
         if quiet is not None:
             since = max(since, quiet)
-        return wait - (time.monotonic() - since)
+        if watch:
+            since = max(since, self._busy_at)
+        left = wait - (time.monotonic() - since)
+        return min(left, BUSY_POLL_S) if watch and left > 0 else left
 
     def _estimate(self) -> int:
-        chars = len(self._instructions) + self.input_chars + len(self.reply.text())
-        return chars // CHARS_PER_TOKEN
+        chars = len(self._instructions) + len(self._say) + self.input_chars
+        return (chars + len(self.reply.text())) // CHARS_PER_TOKEN
 
     def _abandon(self) -> None:
         if self._request is not None and not self.reply.abandoned and self.reply.status is None:
@@ -338,6 +385,8 @@ class ResponseRun:
             return
         if isinstance(event, protocol.ResponseCreated):
             self._began = True
+            if self.waiter is not None:  # its start: it takes its place in line now
+                self.waiter.created()
         elif isinstance(event, protocol.ResponseDone):
             self._end_feeds()
         elif isinstance(event, protocol.FunctionCall):

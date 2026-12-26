@@ -83,6 +83,14 @@ is built on the loop for a stream's opening (``_stream_situation``, waited for a
 text the robot sends (``_send_situation``; a greeting with ``profile`` False leaves the person
 summary out). While idle, the loop lets the route renew its session for a changed character.
 
+Voice service, waiting texts (CDR-0046): a fixed line goes as ``say`` with exactly its text. A
+robot text (an event turn, from its start) or line that waits for its own ``response.created``
+holds nothing (``_Wait``: the realtime lock, the active turn, the ``_serve`` slot, the audio
+input are given up while it waits), so the service's answer to a person meanwhile is a turn of
+its own; its start puts it back in the queue as the next item (``_Resume``). No wait of it runs
+out while the service is busy (``_waiting_busy``); a ``stop`` or ``forget`` the route sends
+ends each waiting one at once (``_drop_waiting``).
+
 Privacy (SPEC 12): neither logs nor the bus carry a transcript, prompt or reply, only ids,
 lengths and exception types.
 """
@@ -309,6 +317,85 @@ class _Turn:
     # a status clip (thinking, retrying) played for it: no thinking clip plays again
     filled: bool = False
     rt_filler: asyncio.Task[None] | None = field(default=None, repr=False)  # the reply filler
+    # voice_service (CDR-0046): an event turn whose text has not started yet (from its start to
+    # its own response.created): a person's answer meanwhile is a turn of its own
+    rt_waiting: bool = False
+    rt_lock: Any = field(default=None, repr=False)  # its hold of _rt_lock (_LockHold)
+    rt_inner: asyncio.Future | None = field(default=None, repr=False)  # its own inner task
+
+
+class _LockHold:
+    """One turn's or line's hold of the realtime lock: a text that waits for its start gives
+    it up and takes it again (CDR-0046); released at the end only when held."""
+
+    def __init__(self, lock: asyncio.Lock) -> None:
+        self.lock, self.held = lock, False
+
+    async def __aenter__(self) -> _LockHold:
+        await self.acquire()
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        self.release()
+
+    async def acquire(self) -> None:
+        if not self.held:
+            await self.lock.acquire()
+            self.held = True
+
+    def release(self) -> None:
+        if self.held:
+            self.held = False
+            self.lock.release()
+
+
+class _Wait:
+    """A robot text or line on a ``voice_service`` route that waits for its own
+    ``response.created`` (CDR-0046; the ``waiter`` of its ``ResponseRun``). Parked, it holds
+    nothing: not the realtime lock, not the active turn, not the ``_serve`` slot, not the audio
+    input, so the service's answer to a person is a turn of its own meanwhile. Its start puts
+    it back in line (``_Resume``, first in the queue); a ``stop`` or ``forget`` ends it at once
+    (``dropped``). The worker's ``_lock`` guards its flags."""
+
+    def __init__(self, worker: ConversationWorker, turn: _Turn, hold: _LockHold) -> None:
+        self.worker, self.turn, self.hold = worker, turn, hold
+        self.run: Any = None
+        self.slot = False  # it held the _serve slot: it comes back through the queue
+        self.item: Any = None  # the _serve item it belongs to
+        self.task: asyncio.Task | None = None  # that item's task
+        self.input = False  # it held the audio input: taken again at its resume
+        self.parked = False
+        self.queued = False  # its _Resume is in the queue (or, with no slot, may go on)
+        self.dropped = False  # a stop or forget ended it: it never takes anything back
+        self.granted: asyncio.Future | None = None  # resolved when it may go on
+
+    def park(self, run: Any) -> None:
+        self.worker._park(self, run)
+
+    def created(self) -> None:
+        self.worker._wait_created(self)
+
+    async def resume(self) -> None:
+        await self.worker._resume_wait(self)
+
+    def left(self) -> None:
+        self.worker._wait_gone(self)
+
+    def busy(self) -> bool:
+        return self.worker._waiting_busy(self.turn)
+
+
+@dataclass
+class _Resume:
+    """A parked text or line whose start came, back in the ``_serve`` queue (CDR-0046)."""
+
+    wait: _Wait = field(repr=False)
+
+
+def _settle(future: asyncio.Future | None) -> None:
+    """Resolve a loop future once (the loop)."""
+    if future is not None and not future.done():
+        future.set_result(None)
 
 
 @dataclass
@@ -485,6 +572,11 @@ class ConversationWorker:
         # (also once its turn finished) the service's new answer is the next turn, no duplicate
         self._cut_serving: Any = None
         self._after_tasks: set[asyncio.Task] = set()  # after_turn waits (kept from the GC)
+        # voice_service (CDR-0046): the robot texts and lines parked while they wait for their
+        # start; the slot of the item _serve serves now (resolved when it parks) and its task
+        self._waits: set[_Wait] = set()
+        self._slot: asyncio.Future | None = None
+        self._item_task: asyncio.Task | None = None
         if realtime is not None:
             realtime.base_instructions = self._base_instructions
             realtime.character = self._service_character
@@ -492,6 +584,7 @@ class ConversationWorker:
             realtime.burst_instructions = self._burst_instructions
             realtime.server_turn = self._server_response
             realtime.service_cut = self._service_cut
+            realtime.service_stop = self._drop_waiting
             realtime.stream_session = self._stream_session
             realtime.connect_session = self._connect_session
             # the transcription hint is the name the prompt and the wake word use (SPEC 8)
@@ -522,6 +615,8 @@ class ConversationWorker:
             dropped = [u for u, _ in self._pending]
             self._pending.clear()
         for utterance in dropped:  # never answered: they no longer hold the listening cue
+            if isinstance(utterance, _Resume):  # its task ended with the loop
+                continue
             if isinstance(utterance, _EventTurn):  # never announced: the announcer falls back
                 _resolve(utterance.future, False)
                 continue
@@ -838,10 +933,18 @@ class ConversationWorker:
         self._wake = asyncio.Event()
         self._rt_lock = asyncio.Lock()
         self._ready.set()
+        loop = asyncio.get_running_loop()
         while not self._closed:
             with self._lock:
                 item = self._pending.popleft() if self._pending else None
-                self._serving = item[0] if item is not None else None
+                head: Any = item[0] if item is not None else None
+                back = head.wait if isinstance(head, _Resume) else None
+                if back is not None and (back.dropped or not back.parked or back.task is None):
+                    continue  # it ended meanwhile (a stop, a forget, a cancel)
+                self._serving = back.item if back is not None else head
+                # the slot: resolved when the item parks (a voice_service text waits for its
+                # start, CDR-0046), so the next item is served meanwhile
+                slot = self._slot = loop.create_future() if item is not None else None
             if item is None:
                 if not self._service_route(self.stack.effective()):
                     await self._wake.wait()
@@ -852,21 +955,43 @@ class ConversationWorker:
                             await self._wake.wait()
                 self._wake.clear()
                 continue
+            if back is not None:  # a parked text's start came: it goes on in this slot
+                task = back.task
+                assert task is not None
+                _settle(back.granted)
+            else:
+                task = loop.create_task(self._serve_item(item))
+            self._item_task = task
+            assert slot is not None
             try:
-                if isinstance(item[0], _ServerTurn):
-                    await self._answer_server(item[0])
-                elif isinstance(item[0], _EventTurn):
-                    await self._answer_event(item[0])
-                else:
-                    await self._answer(*item)
+                await asyncio.wait({task, slot}, return_when=asyncio.FIRST_COMPLETED)
             except asyncio.CancelledError:
+                task.cancel()
+                with self._lock:
+                    parked = [w.task for w in self._waits if w.task is not None]
+                for t in parked:
+                    t.cancel()
                 raise
-            except Exception as exc:  # one bad turn must not end the worker
-                self._counts["errors"] += 1
-                log.warning("conversation: turn failed (%s)", type(exc).__name__)
             finally:
                 with self._lock:
                     self._serving = self._cut_serving = None
+                    self._slot = self._item_task = None
+
+    async def _serve_item(self, item: tuple[Any, int]) -> None:
+        """One item of the queue (its own task: a voice_service text that waits for its start
+        parks it, CDR-0046); one bad turn must not end the worker."""
+        try:
+            if isinstance(item[0], _ServerTurn):
+                await self._answer_server(item[0])
+            elif isinstance(item[0], _EventTurn):
+                await self._answer_event(item[0])
+            else:
+                await self._answer(*item)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # one bad turn must not end the worker
+            self._counts["errors"] += 1
+            log.warning("conversation: turn failed (%s)", type(exc).__name__)
 
     async def _renew_character(self) -> None:
         """(The loop, idle.) Let the ``voice_service`` route renew its session for a changed
@@ -1156,8 +1281,7 @@ class ConversationWorker:
             self._abandon(turn, cancelled=isinstance(exc, asyncio.CancelledError))
             raise
         finally:
-            self._inner = None
-            self.phase.end_thinking()
+            self._end_inner(turn)
             if not (turn.rt_audio or turn.rt_force_text):  # a retry dropped them already
                 self._drop_audio(utterance)
         self._finish(turn)
@@ -1386,7 +1510,7 @@ class ConversationWorker:
     async def _realtime_turn(self, turn: _Turn) -> bool:
         """Answer through the realtime route; False when nothing played and the session was
         lost (or refused the response): the chat routes then answer this turn."""
-        inner = self._inner = asyncio.ensure_future(self._realtime_rounds(turn))
+        inner = self._inner = turn.rt_inner = asyncio.ensure_future(self._realtime_rounds(turn))
         if turn.interrupted:
             inner.cancel()
         try:
@@ -1567,7 +1691,8 @@ class ConversationWorker:
         tone tool is offered in the first round only."""
         route = self.realtime
         assert self._rt_lock is not None
-        async with self._rt_lock:
+        async with _LockHold(self._rt_lock) as lock:
+            turn.rt_lock = lock  # a voice_service text that waits for its start gives it up
             # no other utterance's audio lands between this turn's response.create calls; a
             # server turn holds it from its first one (a skill's follow-up): a stream that opens
             # while the server's own answer runs is a duplicate (SPEC 8, Server turns)
@@ -1667,6 +1792,9 @@ class ConversationWorker:
                 on_late=lambda items, t=turn: self._late_items(t, items),
                 passive=frozenset({TONE_TOOL}) if tone else frozenset(),
                 server_turn=server is not None,
+                # an event turn's text on a voice_service route waits for its start without
+                # holding the worker (CDR-0046): the request that carries it, the first one
+                waiter=self._text_waiter(turn) if server is None and not turn.rounds else None,
             )
             round_from = len(turn.spoken)
             turn.rt_round = (calls, results, round_from)
@@ -1868,6 +1996,10 @@ class ConversationWorker:
             if after is not None:
                 queued = None
             active, serving = self._active_turn, self._serving
+            if isinstance(active, _Turn) and active.rt_waiting:
+                # an event turn whose text has not started (voice_service, CDR-0046): the
+                # person's answer is a turn of its own, served while the text waits
+                active = serving = None
             barge_in = offer.job.playback and queued is None
             # the voice service cut the turn's reply (whatever the stream's playback says)
             cut = isinstance(active, _Turn) and active.service_cut and queued is None
@@ -1896,8 +2028,8 @@ class ConversationWorker:
                 at = next((i for i, (u, _) in enumerate(self._pending) if u is after), None)
                 if at is not None:  # right behind the cut one, which ends at once
                     self._pending.insert(at + 1, entry)  # type: ignore[arg-type]
-                else:
-                    self._pending.appendleft(entry)  # type: ignore[arg-type]
+                else:  # first, behind a parked text whose start came before (CDR-0046)
+                    self._pending.insert(self._queue_front(_Resume), entry)  # type: ignore[arg-type]
                 taken = True
             if host is not None:  # answered, or joined to a turn: its items leave with it
                 offer.job.answered = True
@@ -1938,6 +2070,17 @@ class ConversationWorker:
                     offer = st.offer if isinstance(st, _ServerTurn) else None
                     if offer is not None and offer.request is request:
                         st.cut = True
+                # a parked text or line the service ended (CDR-0046): its turn says no more,
+                # and its audio already queued never plays on
+                for w in self._waits:
+                    t = w.turn
+                    if w.dropped or t.service_cut:  # a stop's end is the robot's own
+                        continue
+                    if w.run is not None and w.run.owns(request):
+                        t.service_cut = t.interrupted = t.stopped = True
+                        if w.run.reply.jobs:
+                            t.speech_stopped = True
+                            turn, stop = t, True
         if not stop or turn is None:
             return
         self._counts["service_cuts"] += 1
@@ -1953,6 +2096,154 @@ class ConversationWorker:
             mine = self._active_turn is turn
         if mine:
             self._cancel_inner()
+
+    # ----------------------------------------------------------------- waiting texts (CDR-0046)
+
+    def _text_waiter(self, turn: _Turn) -> _Wait | None:
+        """The waiter of an event turn's text request on a ``voice_service`` route (the text
+        then waits for its start without holding the worker); None on any other route."""
+        if not (turn.event and turn.rt_lock is not None and self._service_route(turn.cfg)):
+            return None
+        return _Wait(self, turn, turn.rt_lock)
+
+    def _park(self, w: _Wait, run: Any) -> None:
+        """(The loop, right after ``w``'s request went.) The text or line waits for its start
+        holding nothing: the active turn and the ``_serve`` slot when it holds them (the loop
+        serves the next item meanwhile), the audio input and the realtime lock."""
+        loop = asyncio.get_running_loop()
+        turn = w.turn
+        slot = None
+        with self._lock:
+            w.run, w.granted, w.parked = run, loop.create_future(), True
+            if self._active_turn is turn and self._slot is not None:
+                self._active_turn = None
+                w.slot, w.item, w.task = True, self._serving, self._item_task
+                self._serving = None
+                slot, self._slot = self._slot, None
+                if self._inner is turn.rt_inner:  # a barge-in meanwhile cuts the turn that runs
+                    self._inner = None
+            self._waits.add(w)
+        if turn.rt_hold:
+            turn.rt_hold, w.input = False, True
+            self.realtime.release_input()
+        w.hold.release()
+        _settle(slot)
+
+    def _queue_front(self, *kinds: type) -> int:
+        """(Lock held.) How many items of ``kinds`` lead the queue."""
+        n = 0
+        for u, _ in self._pending:
+            if not isinstance(u, kinds):
+                break
+            n += 1
+        return n
+
+    def _requeue(self, w: _Wait) -> bool:
+        """(Lock held.) ``w`` goes back in line: one that held the ``_serve`` slot as the
+        queue's next item (behind the answers and texts whose start came first: they play
+        before it); True when the loop must wake."""
+        w.queued = True
+        if not w.slot:
+            return False
+        entry = (_Resume(w), NOT_RECORDED)
+        self._pending.insert(self._queue_front(_ServerTurn, _Resume), entry)  # type: ignore[arg-type]
+        return True
+
+    def _wake_loop(self) -> None:
+        """Wake the loop's queue wait (any thread)."""
+        loop, wake = self._loop, self._wake
+        if loop is not None and wake is not None:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(wake.set)
+
+    def _wait_created(self, w: _Wait) -> None:
+        """(The client's thread, at ``w``'s ``response.created``.) Its text started: no
+        person's answer is a turn of its own over it any more, and it goes back in line now
+        (its audio is kept meanwhile and plays after what plays)."""
+        with self._lock:
+            w.turn.rt_waiting = False
+            wake = w.parked and not (w.queued or w.dropped) and self._requeue(w)
+        if wake:
+            self._wake_loop()
+
+    async def _resume_wait(self, w: _Wait) -> None:
+        """(The loop.) ``w`` takes back what it gave up once the loop serves it again (it held
+        the slot) and the realtime lock is free; also when its response ended before it
+        started. One a stop or forget dropped takes nothing back: its turn ends at once."""
+        with self._lock:
+            if not w.parked:
+                return
+            wake = not (w.queued or w.dropped) and self._requeue(w)
+            wait = w.slot and not w.dropped
+        if wake and self._wake is not None:
+            self._wake.set()
+        try:
+            if wait and w.granted is not None:
+                await w.granted
+        except BaseException:
+            self._wait_gone(w)
+            raise
+        with self._lock:
+            w.parked = False
+            self._waits.discard(w)
+            back = not w.dropped
+            if back and w.slot and not w.turn.done:
+                self._active_turn = w.turn
+        if not back:
+            return
+        await w.hold.acquire()
+        if w.input:
+            w.input = False
+            self._hold(w.turn)
+        if w.slot and w.turn.rt_inner is not None:
+            self._inner = w.turn.rt_inner
+
+    def _wait_gone(self, w: _Wait) -> None:
+        """``w``'s run ended while parked (cancelled): it no longer waits; its place in the
+        queue, if any, is skipped."""
+        with self._lock:
+            w.parked, w.dropped = False, True
+            self._waits.discard(w)
+
+    def _drop_waiting(self) -> None:
+        """(Any thread: the route, right before it sends ``stop`` or ``forget`` on a
+        ``voice_service`` session.) Every parked text or line ends at once: its turn is
+        stopped, it takes nothing back, and its run follows the cancelled end the codec gives
+        it (nothing of it plays). One whose own run gave up its request is ending already."""
+        with self._lock:
+            waits = [
+                w
+                for w in self._waits
+                if w.parked
+                and not w.dropped
+                and not (w.run is not None and w.run.reply.abandoned)
+            ]
+            for w in waits:
+                w.dropped = True
+                w.turn.interrupted = w.turn.stopped = True
+                w.turn.rt_waiting = False
+        loop = self._loop
+        for w in waits:
+            if loop is not None:
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(_settle, w.granted)
+
+    def _waiting_busy(self, turn: _Turn) -> bool:
+        """Whether the service is busy with something else while ``turn``'s text or line
+        waits: another turn runs or waits in line (a person's answer, a text whose start came),
+        a segment of the person waits, or the robot plays a reply. No wait of ``turn`` runs out
+        meanwhile."""
+        with self._lock:
+            active = self._active_turn
+            other = active is not None and active is not turn
+            other = other or (self._serving is not None and active is not turn)
+            other = other or any(isinstance(u, (_ServerTurn, _Resume)) for u, _ in self._pending)
+        if other:
+            return True
+        route = self.realtime
+        if isinstance(route, RealtimeRoute) and route.segment_waits():
+            return True
+        return bool(self.speech.speaking_at(self.clock()))
 
     @staticmethod
     def _follows(turn: _Turn, request: Any) -> bool:
@@ -2144,8 +2435,7 @@ class ConversationWorker:
                     self._say_fallback(turn)
             await self._speak_lines(turn)  # a fixed line a round left (no_text), as _respond
         finally:
-            self._inner = None
-            self.phase.end_thinking()
+            self._end_inner(turn)
         self._finish(turn)
 
     def _fire_and_forget(self, calls: list[ToolCall], offered: Collection[str]) -> bool:
@@ -2420,13 +2710,16 @@ class ConversationWorker:
             text, ask, cue = turn.lines.pop(0)
             job = None
             if turn.voice == "realtime" and self.realtime.up():
-                inner = self._inner = asyncio.ensure_future(self._rt_line(turn, text))
+                inner = asyncio.ensure_future(self._rt_line(turn, text))
+                self._inner = turn.rt_inner = inner
                 try:
                     job = await inner
                 except asyncio.CancelledError:
                     if not (turn.interrupted and inner.cancelled()):
                         raise
                     return
+                if job is None and turn.stopped and self._service_route(turn.cfg):
+                    return  # a stop or forget ended the line while it waited (CDR-0046)
             if job is None:
                 if turn.voice == "realtime" and self.realtime.up() and ask is None:
                     continue  # the server spoke nothing: the line is not said twice
@@ -2447,17 +2740,23 @@ class ConversationWorker:
 
     async def _rt_line(self, turn: _Turn, text: str) -> int | None:
         """One fixed line in the server's voice; returns its first speech job (None when no
-        audio came)."""
+        audio came). On a ``voice_service`` route the line goes as ``say``, exactly its text
+        (no instructions, situation or emotion), and while it waits for its start it holds
+        nothing of the worker (CDR-0046)."""
         route = self.realtime
         assert self._rt_lock is not None
-        async with self._rt_lock:
+        async with _LockHold(self._rt_lock) as lock:
             if not route.up():
                 return None  # went down (or spent its budget) while the line waited
             delivery = self._delivery(turn)
-            language = LANGUAGE_NAMES.get(turn.language, turn.language)
-            instructions = line_instructions(
-                self._rt_instructions(turn, delivery, line=True), text, language
-            )
+            service = self._service_route(turn.cfg)
+            if service:
+                instructions = ""
+            else:
+                language = LANGUAGE_NAMES.get(turn.language, turn.language)
+                instructions = line_instructions(
+                    self._rt_instructions(turn, delivery, line=True), text, language
+                )
             run = ResponseRun(
                 route,
                 self.speech,
@@ -2466,9 +2765,13 @@ class ConversationWorker:
                 volume_db=delivery.volume_db,
                 language=turn.language,
                 clock=self.clock,
+                waiter=_Wait(self, turn, lock) if service else None,
             )
             try:
-                reply = await run.run(instructions, "none")
+                if service:
+                    reply = await run.run(instructions, None, say=text)
+                else:
+                    reply = await run.run(instructions, "none")
             except asyncio.CancelledError:
                 self._absorb(turn, run.reply, instructions)
                 self._cut_realtime(turn)
@@ -2543,9 +2846,11 @@ class ConversationWorker:
 
     def busy(self) -> bool:
         """Whether a turn is open, being served or waiting (a tool round included): the
-        announcer's idle check (SPEC 11, Voice tools). Any thread."""
+        announcer's idle check (SPEC 11, Voice tools). A voice_service text or line that waits
+        for its start counts (CDR-0046). Any thread."""
         with self._lock:
-            return self._active_turn is not None or self._serving is not None or bool(self._pending)
+            open_ = self._active_turn is not None or self._serving is not None
+            return open_ or bool(self._pending) or bool(self._waits)
 
     def event_turn(self, text: str, language: str) -> concurrent.futures.Future[bool]:
         """Queue a robot-initiated turn for ``text`` (an event text, SPEC 8, Conversation state)
@@ -2654,7 +2959,7 @@ class ConversationWorker:
             return True
         with self._lock:
             other = bool(self._pending) or self._active_turn is not None
-            other = other or self._confirm is not None
+            other = other or self._confirm is not None or bool(self._waits)
         if other:
             return True
         try:
@@ -2751,6 +3056,8 @@ class ConversationWorker:
         self.affect.new_turn()
         with self._lock:
             self._active_turn = turn
+            # voice_service: until its text starts a person's answer is a turn of its own
+            turn.rt_waiting = self._service_route(cfg)
         task = asyncio.get_running_loop().create_task(self._watch_event(turn, ev.future))
         self._after_tasks.add(task)
         task.add_done_callback(self._after_tasks.discard)
@@ -2760,9 +3067,18 @@ class ConversationWorker:
             self._abandon(turn, cancelled=isinstance(exc, asyncio.CancelledError))
             raise
         finally:
+            turn.rt_waiting = False
+            self._end_inner(turn)
+        self._finish(turn)
+
+    def _end_inner(self, turn: _Turn) -> None:
+        """A turn's code is over: its inner task and thinking phase go, unless another turn
+        runs now (one that waited for its start ended outside the slot, CDR-0046)."""
+        with self._lock:
+            mine = self._active_turn is None or self._active_turn is turn
+        if mine:
             self._inner = None
             self.phase.end_thinking()
-        self._finish(turn)
 
     async def _watch_event(self, turn: _Turn, future: concurrent.futures.Future[bool]) -> None:
         """Resolve an event turn's future: True at its first reply audio; False once the turn
@@ -2781,6 +3097,7 @@ class ConversationWorker:
         timeout = turn.event_timeout_s
         if timeout is None:
             timeout = turn.cfg.tools.scheduler.announce_timeout_s
+        busy_at: float | None = None  # a voice_service text waited while the service was busy
         while not future.done():
             if self.speech.first_audio_at(turn.speech_id) is not None:
                 _resolve(future, True)
@@ -2788,14 +3105,24 @@ class ConversationWorker:
             if turn.done and not turn.queued:
                 _resolve(future, False)
                 return
+            if self._service_route(turn.cfg) and self._waiting_busy(turn):
+                # the service answers a person or the robot plays another reply (CDR-0046):
+                # nothing runs out meanwhile, the wait counts whole after it
+                busy_at = self.clock()
             start = turn.event_from
+            if start is not None and busy_at is not None:
+                start = max(start, busy_at)
             if start is not None and self.clock() - start >= timeout:
                 self._counts["event_timeouts"] += 1
                 with self._lock:
                     turn.interrupted = turn.stopped = True
+                    parked = any(w.turn is turn for w in self._waits)
                 if turn.queued:
                     self.speech.stop()  # its sentences never started: none plays late
-                self._cancel_inner()
+                if parked and turn.rt_inner is not None:
+                    turn.rt_inner.cancel()  # its own, not the turn that runs meanwhile
+                else:
+                    self._cancel_inner()
                 _resolve(future, False)
                 return
             await asyncio.sleep(AFTER_TURN_POLL_S)
@@ -3349,7 +3676,8 @@ class ConversationWorker:
                 self._tail = None
             else:
                 self._tail = None
-            self._active_turn = None
+            if self._active_turn is turn or self._active_turn is None:
+                self._active_turn = None
             self._reply = None
             if turn.reply_seq is not None and self.transcript is not None:
                 if cut or turn.speech_stopped:  # the transcript keeps what was heard

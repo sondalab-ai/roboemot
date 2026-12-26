@@ -126,6 +126,11 @@ on that session. ``renew_character`` (the idle worker calls it) opens a new sess
 same conversation id when the robot's character changed, only while no conversation is open
 (a stream opened it, ``forget`` closes it), nothing is in flight or held and no segment waits.
 Neither the character nor the situation is logged, reported or in a repr.
+
+CDR-0046: a fixed line on a ``voice_service`` session goes as ``say`` (``request(say=...)``:
+exactly the line, no instructions), charged once for its text. Right before the robot sends a
+``response.cancel`` (the codec's ``stop``) or ``session.forget`` there, the worker is told
+(``service_stop``): every robot text or line that waits for its own start ends at once.
 """
 
 from __future__ import annotations
@@ -462,6 +467,12 @@ def streak_delay(n: int, policy: Any) -> float:
     return min(policy.probe_max_s, policy.probe_initial_s * policy.probe_backoff ** (n - 2))
 
 
+def _speaks_service(client: Any) -> bool:
+    """Whether ``client`` (a realtime client, or a test's stand-in) speaks to the voice
+    service."""
+    return getattr(getattr(client, "route", None), "protocol", None) == VOICE_SERVICE
+
+
 def realtime_extra() -> bool:
     """Whether the ``realtime`` extra (``websockets``) is installed."""
     return importlib.util.find_spec("websockets") is not None
@@ -625,6 +636,10 @@ class RealtimeRoute:
         # the reply of the turn running when a new spoken answer comes), on the client thread
         # before the next event is handled; None (no worker): nothing to mark
         self.service_cut: Callable[[Request | None], None] | None = None
+        # voice_service (CDR-0046): the worker's entry told right before the robot sends a
+        # ``response.cancel`` (the codec's ``stop``) or ``session.forget`` there: every robot
+        # text or line that waits for its start ends at once; None (no worker): nothing waits
+        self.service_stop: Callable[[], None] | None = None
         # responses held while their stream still streams, by the stream's job (``judged``)
         self._held: dict[Any, Request] = {}
         # S2: the interrupt_response last sent to a session, and whether its session.updated
@@ -1349,16 +1364,22 @@ class RealtimeRoute:
         input_chars: int = 0,
         generation: int | None = None,
         server_turn: bool = False,
+        say: str | None = None,
     ) -> Request | None:
         """Send ``response.create`` for ``run`` (its ``deliver``/``closed`` get the response's
         events) through the send gate; None when there is no session or the gate refuses it
         (nothing is sent). ``input_chars`` (the utterance) counts in its first estimate.
-        ``generation``: the session that holds the turn's words; another one is refused."""
+        ``generation``: the session that holds the turn's words; another one is refused.
+        ``say`` (a ``voice_service`` fixed line): the request asks for exactly that line and
+        carries nothing else (no instructions, no ``tool_choice``); its text is the estimate."""
         now = self.clock()
         event_id = f"{EVENT_PREFIX}{next(self._events)}"
-        estimate = (len(instructions) + input_chars) // CHARS_PER_TOKEN
+        estimate = (len(instructions) + len(say or "") + input_chars) // CHARS_PER_TOKEN
         req = Request(event_id, run, now, estimate, last_event=now, server_turn=server_turn)
-        event = protocol.response_create(instructions, tool_choice, event_id=event_id)  # type: ignore[arg-type]
+        if say is not None:
+            event = protocol.response_create(event_id=event_id, say=say)
+        else:
+            event = protocol.response_create(instructions, tool_choice, event_id=event_id)  # type: ignore[arg-type]
 
         def track() -> None:  # under _lock, with the send
             req.token = self._token
@@ -2060,7 +2081,20 @@ class RealtimeRoute:
         event_id = f"{CANCEL_PREFIX}{next(self._ids)}"
         with self._lock:
             self._cancel_ids.append(event_id)
+        if _speaks_service(client):
+            self._service_stopped()  # the codec's stop drops every waiting text and say
         client.send(protocol.response_cancel(response_id, event_id))
+
+    def _service_stopped(self) -> None:
+        """Tell the worker the robot sends ``stop`` or ``forget`` on a ``voice_service``
+        session (``service_stop``, no lock held): every text and say waiting there ends."""
+        hook = self.service_stop
+        if hook is None:
+            return
+        try:
+            hook()
+        except Exception as exc:
+            log.warning("realtime route: service stop: %s", type(exc).__name__)
 
     def cancel_response(self) -> bool:
         """Cancel the response in flight (a call that ends the turn), as ``send_control``
@@ -2628,6 +2662,7 @@ class RealtimeRoute:
             if up:
                 self._forget_on = token
         if up:
+            self._service_stopped()  # the forget ends every text and say that waits
             client.send(protocol.session_forget())
 
     def _opening_situation(self) -> str | None:
