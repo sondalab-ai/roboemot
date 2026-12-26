@@ -196,8 +196,12 @@ class RealtimeClient:
         http_client_factory: Callable[[], httpx.AsyncClient] | None = None,
         prompts: PromptRing | None = None,
         conversation: str | None = None,
+        quiet: Callable[[str], bool] = lambda _reason: False,
     ) -> None:
         self.route, self.settings, self.provider = route, settings, provider
+        # whether the route already warned of the lasting refusal ``reason`` (its retries log
+        # the refusal at debug, not again as a warning)
+        self._quiet = quiet
         self._prompts = prompts  # the Live tab's LLM prompts ring: each sent frame (``_tap``)
         self._auth_headers = auth_headers
         self._on_event = on_event
@@ -249,6 +253,15 @@ class RealtimeClient:
 
     def __repr__(self) -> str:
         return f"RealtimeClient(route={self.route.name!r}, state={self.state!r})"
+
+    def _log_refusal(self, reason: str) -> Callable[..., None]:
+        """The log call for a refusal ``reason``: a warning, or debug when the route already
+        warned of this lasting refusal (``quiet``), so its retries do not repeat it."""
+        try:
+            quiet = self._quiet(reason)
+        except Exception:
+            quiet = False
+        return log.debug if quiet else log.warning
 
     # ----------------------------------------------------------------- lifecycle
 
@@ -617,13 +630,15 @@ class RealtimeClient:
             log.warning("realtime route %s: no session within the connect timeout", self.route.name)
             self._fail("connect_timeout")
         except _SessionRefused as exc:
-            log.warning("realtime route %s: session refused (%s)", self.route.name, exc.reason)
+            self._log_refusal(exc.reason)(
+                "realtime route %s: session refused (%s)", self.route.name, exc.reason
+            )
             self._fail(exc.reason)
         except Exception as exc:  # a library error can embed the URL: the type only
             refused = isinstance(exc, ssl.SSLCertVerificationError)
             if refused and self.route.protocol == VOICE_SERVICE:
                 # the TLS checks refused the server before any HTTP request: nothing was sent
-                log.warning(
+                self._log_refusal("certificate_refused")(
                     "realtime route %s: the service's certificate was refused (%s)",
                     self.route.name,
                     "not the stored certificate, expired or not for this address"
@@ -789,7 +804,7 @@ class RealtimeClient:
             self._service = _service_facts(event)
         missing = [f for f in VOICE_SERVICE_FEATURES if f not in event.features]
         if missing:
-            log.warning(
+            self._log_refusal("service_too_old")(
                 "realtime route %s: the voice service lacks %s",
                 self.route.name,
                 ", ".join(missing),

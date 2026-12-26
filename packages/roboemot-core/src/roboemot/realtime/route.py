@@ -56,7 +56,10 @@ background by one reconnect worker (``_keep_connecting``), paced by the same bac
 session is up, the route is blocked or the robot closes it (sleep, shutdown, the budget; the
 conversation's end after a loss keeps it): the status clears without waiting for the next turn,
 and that turn does not pay the connect. A loss counts in the reset streak, so a server that keeps
-dropping its sessions is reconnected ever more slowly.
+dropping its sessions is reconnected ever more slowly. After a lasting refusal
+(``LASTING_REFUSALS``: ``certificate_refused``, ``service_too_old``) each next attempt waits the
+longest interval, ``probe_max_s``, and the worker never stops; the reason stays in the status and
+the report, the refusal is logged once, and a changed route (``apply_config``) is tried at once.
 
 A ``gemini_live`` session (SPEC 8, Gemini Live wire) starts with what a turn would send (the
 tools and the turn's instructions, with the replay of the history it lacks: ``connect_session``),
@@ -194,6 +197,10 @@ IDLE_CLOSE = "idle_close"  # a Gemini session its server closed while nothing ra
 # the closes a speech start may reopen (``connect_on_speech``): those a turn reopens on demand
 ON_DEMAND_CLOSES = ("conversation_end", IDLE_CLOSE)
 SERVER_REFUSED = "server_refused"  # refusals_to_report connects in a row refused with 1008
+# Connect failures a retry soon cannot fix (a refused certificate, a service without a feature
+# the robot needs): each next attempt waits the longest ``connectivity.network`` interval, never
+# stops, and the warning is logged once; a changed route (or a restart) is tried at once.
+LASTING_REFUSALS = ("certificate_refused", "service_too_old")
 SETUP_UNREADY = "setup_unready"  # a Gemini setup without the turn's tools: not connected
 # the server's refusal of a cancel with no response active (benign: it ended or the server's
 # own interrupt cancelled it first, S2)
@@ -514,6 +521,9 @@ class RealtimeRoute:
         self._resets_in_row = 0
         self._opened_at = 0.0  # when the current session was stored (clock)
         self._reopen_at = 0.0  # no reconnect before (clock) after a repeated reset
+        # a lasting refusal (``LASTING_REFUSALS``) of this route: no connect before (clock)
+        self._refused_until = 0.0
+        self._lasting: tuple[LLMRoute, str] | None = None  # (route, reason) it was refused for
         self._outputs: set[str] = set()  # event ids of the settling tool results on this session
         self._reopens = 0  # reconnects a reset started that have not returned yet
         self._speech_connects = 0  # connects a speech start began that have not returned yet
@@ -633,6 +643,8 @@ class RealtimeRoute:
         settings = (rt.transcription_name_hint, rt.transcription_model)
         language = (rt.transcription_language_hint, dict(rt.transcription_language_tags))
         with self._lock:
+            if self._lasting is not None and self._lasting[0] != route:
+                self._clear_refusal()  # a changed route is tried at once
             if settings != self._hint_settings:  # a new switch or model: try the hint again
                 self._hint_refused.clear()
                 self._hint_settings = settings
@@ -797,7 +809,7 @@ class RealtimeRoute:
         if self._closed:
             return False
         with self._lock:
-            backoff = self.clock() < self._reopen_at
+            backoff = self.clock() < max(self._reopen_at, self._refused_until)
         if backoff:
             return False  # the server keeps not answering: the reopen waits (expire)
         retry = self.state == "fallback_local" or self.reason == "pseudonyms"
@@ -988,6 +1000,8 @@ class RealtimeRoute:
                         why = self._close_reason if self._closes != closes else "reconfigured"
                     self._set_state("closed", why)
                 else:
+                    if why in LASTING_REFUSALS:
+                        self._hold_refusal(route, why)
                     self._set_state("fallback_local", why)
                     self._reconnect_soon(closes)  # retried in the background (the backoff)
                 return False
@@ -1012,6 +1026,7 @@ class RealtimeRoute:
                 self._reopen_after = None
                 self.state, self.reason = "connected", None
                 self._refusals = 0
+                self._clear_refusal()
                 if self._forget_open and token.service:
                     # an open forget goes first, before any audio, text, line or situation (the
                     # sends that follow take this lock); only queued: never blocks
@@ -1059,6 +1074,33 @@ class RealtimeRoute:
         self._reconnect_soon(closes)
         return False
 
+    def _hold_refusal(self, route: LLMRoute, why: str) -> None:
+        """``route``'s connect failed for a lasting reason ``why`` (``LASTING_REFUSALS``): the
+        next attempt waits the longest ``connectivity.network`` interval (``probe_max_s``), each
+        time; the refusal is logged once for the same route and reason (``_lock`` never held)."""
+        policy = self.stack.effective().connectivity.network
+        with self._lock:
+            again = self._lasting == (route, why)
+            self._lasting = (route, why)
+            self._refused_until = max(self._refused_until, self.clock() + policy.probe_max_s)
+        if not again:  # the client warned of the refusal itself (once: ``_warned``)
+            log.info(
+                "realtime route %s: connect refused (%s); retried every %g s",
+                route.name,
+                why,
+                policy.probe_max_s,
+            )
+
+    def _warned(self, route: LLMRoute, why: str) -> bool:
+        """Whether ``route``'s lasting refusal ``why`` was already warned of (the client's
+        retries then log it at debug)."""
+        with self._lock:
+            return self._lasting == (route, why)
+
+    def _clear_refusal(self) -> None:
+        """(``_lock`` held.) No lasting refusal holds the next connect any more."""
+        self._lasting, self._refused_until = None, 0.0
+
     def _may_send_update(self, token: _Token, closes: int, client: Any) -> bool:
         """The client's gate right before it sends ``session.update`` (after the handshake):
         the committed config still fits and nothing closed or reloaded the route meanwhile."""
@@ -1097,7 +1139,11 @@ class RealtimeRoute:
             may_send=lambda: bool(box) and self._may_send_update(token, closes, box[0]),
             prompts=self.prompts,
             # one conversation for all of this route's sessions (the other protocols get none)
-            **({"conversation": self._conversation} if token.service else {}),
+            **(
+                {"conversation": self._conversation, "quiet": lambda why: self._warned(route, why)}
+                if token.service
+                else {}
+            ),
         )
         box.append(client)
         return client
@@ -1449,7 +1495,7 @@ class RealtimeRoute:
     def _held_back(self) -> bool:
         """The backoff holds the next connect (``_lock`` held): a reset streak's ``_reopen_at``,
         or, after a failure, the ``realtime`` link's ``connectivity.network`` backoff."""
-        if self.clock() < self._reopen_at:
+        if self.clock() < max(self._reopen_at, self._refused_until):
             return True
         retry = self.state == "fallback_local" or self.reason == "pseudonyms"
         return retry and not self.network.realtime_due()
@@ -1537,7 +1583,7 @@ class RealtimeRoute:
         route = self.route()
         with self._lock:
             state, reason = self.state, self.reason
-            reopen_in = self._reopen_at - self.clock()
+            reopen_in = max(self._reopen_at, self._refused_until) - self.clock()
         due_in = 0.0
         if state == "fallback_local":
             due_in = self.network.realtime_due_in()

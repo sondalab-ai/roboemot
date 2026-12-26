@@ -32,7 +32,7 @@ GEMINI_SCHEMES = ("wss",)  # a gemini_live route's base_url is its WebSocket URL
 CONNECT_TIMEOUT_MIN_S = 1.0  # range of the shared and the per-route connect_timeout_s
 CONNECT_TIMEOUT_MAX_S = 30.0
 DEFAULT_ROUTE_PROTOCOL = "openai_realtime"
-# the voice service's /v1/live (SPEC 8): its route is not selectable as the robot's voice yet
+# the voice service's /v1/live (SPEC 8): its route is the voice of voice.provider: voice_service
 VOICE_SERVICE_PROTOCOL = "voice_service"
 # a route's stored certificate (SPEC 8): one PEM certificate; a self-signed one with many names
 # stays far below this, and a longer text is refused before it is parsed
@@ -5448,17 +5448,22 @@ class VoiceConfig(Strict):
         "speaker is created (SPEC 8)",
         restart=True,
     )
-    provider: Literal["local", "cloud"] = param(
+    provider: Literal["local", "cloud", "voice_service"] = param(
         "local",
         "How the robot speaks. local: voice.backend on the robot; cloud: the realtime route "
         "named by voice.route, which sends the utterance's audio while privacy.realtime_audio "
-        "allows it. It never turns on a privacy opt-in",
+        "allows it; voice_service: the RoboEmot voice service route named by voice.route, which "
+        "hears every segment the server gates let through and ends the turns itself, only while "
+        "privacy.realtime_audio and privacy.realtime_audio_unaddressed are both on. It never "
+        "turns on a privacy opt-in. A change needs a restart",
         restart=True,
     )
     route: str = param(
         "",
-        "Name of the llm_routes entry (kind: realtime) the cloud voice provider speaks through; "
-        "used only when voice.provider is cloud",
+        "Name of the llm_routes entry (kind: realtime) the voice speaks through: a route of "
+        "protocol voice_service for voice.provider voice_service, any other realtime route for "
+        "cloud; a save that names a route of the wrong protocol is refused, empty is always "
+        "accepted. Not used when voice.provider is local. A change needs a restart",
         restart=True,
     )
     echo_tail_ms: float = param(
@@ -6942,8 +6947,8 @@ class LLMRoute(Strict):
         "at base_url + /realtime. gemini_live: Google Gemini Live at base_url as written (a "
         "wss:// URL), the key in the x-goog-api-key header; it needs voice.realtime_route mode: "
         "direct and turns: robot. voice_service: the RoboEmot voice service at base_url + "
-        "/v1/live (http becomes ws, https wss), the key as a bearer to that origin only; not "
-        "yet selectable as the robot's voice",
+        "/v1/live (http becomes ws, https wss), the key as a bearer to that origin only; it is "
+        "the robot's voice with voice.provider: voice_service",
     )
     certificate: str = param(
         "",
@@ -8389,6 +8394,15 @@ with warnings.catch_warnings():
                     "the speech backend needs a chat route"
                 )
             return self
+
+        def voice_pair_problem(self) -> str | None:
+            """The pair rule of ``voice.provider`` and ``voice.route`` (``voice_provider.fits``):
+            why a non-empty route of the wrong protocol does not fit the provider, or None. Not a
+            validator: a load lets a wrong pair through, blocked ``no_route`` (``decide``), and a
+            save refuses it (``ConfigStack.set``, ``set_many``)."""
+            from .voice_provider import pair_problem  # lazy: it imports this module
+
+            return pair_problem(self)
 
         @model_validator(mode="after")
         def _gemini_route_fits(self) -> RoboEmotConfig:

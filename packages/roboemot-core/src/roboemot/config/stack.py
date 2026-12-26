@@ -1628,8 +1628,12 @@ class ConfigStack:
         refuse: frozenset[str] = frozenset(),
         drop_runtime: bool = False,
         exempt: frozenset[str] = frozenset(),
+        pair_rule: bool = True,
     ) -> RoboEmotConfig:
-        """Set a parameter or a whole section. ``must_exist`` refuses (``ConfigError``) a key the
+        """Set a parameter or a whole section. ``pair_rule`` (on a save; off for a load such as
+        the web settings file's replay) refuses a change that leaves ``voice.provider`` with a
+        route of the wrong protocol (``RoboEmotConfig.voice_pair_problem``); a wrong pair the
+        change leaves as it was is not judged again. ``must_exist`` refuses (``ConfigError``) a key the
         effective configuration does not have yet, e.g. a language that was removed meanwhile.
         ``exempt`` lists violation paths that ``refuse`` does not block (one route's ``api_key``
         finding, for an acknowledged endpoint move); other paths keep every check.
@@ -1647,6 +1651,7 @@ class ConfigStack:
         with self._lock:
             self._check_key(key, must_exist)
             old = self._safe_get(key)
+            pair = self._pair_before() if pair_rule else None
             persist = None
             runtime_keys: list[str] = []
             if layer == "runtime":
@@ -1677,7 +1682,9 @@ class ConfigStack:
                 allow = set()
             else:
                 raise ConfigError(f"layer {layer!r} is not writable")
-            cfg = self._commit(undo, allow, source, runtime_keys, refuse, persist, exempt=exempt)
+            cfg = self._commit(
+                undo, allow, source, runtime_keys, refuse, persist, exempt=exempt, pair=pair
+            )
             self._record(source, key, old, value)
             self._notify(cfg)
             return cfg
@@ -1692,13 +1699,16 @@ class ConfigStack:
         must_exist: bool = False,
         refuse: frozenset[str] = frozenset(),
         exempt: frozenset[str] = frozenset(),
+        pair_rule: bool = True,
     ) -> RoboEmotConfig:
         """Set several runtime overrides as one change: validated and guarded once on the final
-        state, so a rule that spans fields does not depend on their order. All or nothing."""
+        state, so a rule that spans fields does not depend on their order. All or nothing.
+        ``pair_rule``: as in ``set``, judged on the final state."""
         with self._lock:
             for key in changes:
                 self._check_key(key, must_exist)
             before = {k: self._safe_get(k) for k in changes}
+            pair = self._pair_before() if pair_rule else None
             slots: list[str] = []
             undos: list[Callable[[], None]] = []
             try:
@@ -1716,7 +1726,7 @@ class ConfigStack:
                     undo()
 
             allow = {"privacy", "admin"} if admin else set()
-            cfg = self._commit(undo_all, allow, source, slots, refuse, exempt=exempt)
+            cfg = self._commit(undo_all, allow, source, slots, refuse, exempt=exempt, pair=pair)
             for key, value in changes.items():
                 self._record(source, key, before[key], value)
             self._notify(cfg)
@@ -1833,11 +1843,13 @@ class ConfigStack:
         persist: Callable[[], None] | None = None,
         lenient: bool = False,
         exempt: frozenset[str] = frozenset(),
+        pair: tuple[Any, ...] | None = None,
     ) -> RoboEmotConfig | None:
         """Validate the tentative state and check guardrails; roll back with ``undo`` on
         failure. ``lenient`` (a clear from a state that was already invalid) skips only the
         validation: the guardrails still run on what can be built (``_buildable``), and the result
-        is ``None`` when nothing could.
+        is ``None`` when nothing could. ``pair`` (a save, ``_pair_before``): the voice pair rule
+        refuses a state whose provider and route do not fit, unless the pair is the one before.
 
         Two configurations are checked against the approved baseline: the layers without
         runtime overrides (``base``) and the effective one. An admin-approved loosening of a
@@ -1855,6 +1867,8 @@ class ConfigStack:
                 else RoboEmotConfig.model_validate(self._base_tree())
             )
             self._check_route_budgets(cfg)
+            if pair is not None and cfg is not None:
+                self._check_voice_pair(cfg, pair)
         except (ConfigError, ValidationError) as exc:
             if not lenient:
                 undo()
@@ -1930,6 +1944,28 @@ class ConfigStack:
             check_route_budgets(cfg)
         except ValueError as exc:
             raise ConfigError(str(exc)) from exc
+
+    def _pair_before(self) -> tuple[Any, ...]:
+        """What the voice pair rule judges now (``voice_provider.pair_key``), before a save; an
+        empty tuple when the current state does not build (any wrong pair is then judged)."""
+        from .voice_provider import pair_key  # lazy: it imports the schema
+
+        try:
+            return pair_key(self.effective())
+        except ConfigError:
+            return ()
+
+    @staticmethod
+    def _check_voice_pair(cfg: RoboEmotConfig, before: tuple[Any, ...]) -> None:
+        """A save's check of the voice pair rule (SPEC 8, 11A): ``ConfigError`` when ``cfg``'s
+        ``voice.provider`` and ``voice.route`` do not fit (``voice_pair_problem``) and the save
+        changed them, or the route's protocol, from ``before``. A wrong pair loaded from a file
+        is blocked at runtime instead, and a save of another setting keeps it."""
+        from .voice_provider import pair_key  # lazy: it imports the schema
+
+        problem = cfg.voice_pair_problem()
+        if problem is not None and pair_key(cfg) != before:
+            raise ConfigError(problem)
 
     def subscribe(self, fn: Callable[[ConfigChange], None]) -> Callable[[], None]:
         """Call ``fn`` on every change; subscribing the same ``fn`` twice keeps one entry.

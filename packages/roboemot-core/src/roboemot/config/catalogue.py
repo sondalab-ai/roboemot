@@ -136,8 +136,9 @@ def _routes(kind: str) -> Callable[[RoboEmotConfig], list[str]]:
 
 
 def _voice_routes(cfg: RoboEmotConfig) -> list[str]:
-    """``""`` (unset) plus the routes that can be the robot's voice (``selectable``: a
-    ``voice_service`` route cannot yet, so a save that names it is refused)."""
+    """``""`` (unset) plus the routes that can be the robot's voice (``selectable``: every
+    realtime route, ``voice_service`` ones too). Which provider takes which route is the pair
+    rule a save checks (``voice_provider.fits``)."""
     from .voice_provider import selectable  # lazy: keeps the import order of the package
 
     return ["", *(r.name for r in cfg.llm_routes if selectable(r))]

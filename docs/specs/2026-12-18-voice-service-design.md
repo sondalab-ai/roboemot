@@ -65,13 +65,12 @@ The robot can speak through the standalone voice service (`packages/roboemot-voi
   | --- | --- |
   | `realtime_route.enabled: false` | `local` |
   | `enabled: true`, `mode: platform` | `cloud`, `route` = `realtime_route.route` |
-  | `enabled: true`, `mode: direct`, a route with `protocol: voice_service` | `voice_service`, that route |
-  | `enabled: true`, `mode: direct`, any other route | `cloud`, that route |
+  | `enabled: true`, `mode: direct`, a route | `cloud`, that route |
 
   The mode, input, turns and audio gate then follow from the provider and the route's protocol. The log names each converted key once, never a value. When the old keys and the new ones are both set and disagree, the new ones win and the log says so.
 - **The robot always starts.** The old keys are listed under `dropped` in `config/moved_settings.yaml`, so after the conversion they are ignored wherever they are found and never make the load fail.
 - The other keys of the switch (timeouts, tools, wake policy, sound direction) stay tuning keys.
-- A `voice.route` that names no `kind: realtime` route, or a route of the wrong protocol for the provider, is refused when the web UI or the installer saves it. Found at load, it does not stop the robot: the route is blocked with `no_route`, the log says so, and the robot shows the cues below. Both keys need a restart.
+- A `voice.route` that names no `kind: realtime` route, or a route of the wrong protocol for the provider (a `voice_service` route with `cloud`, any other route with `voice_service`), is refused when the web UI, the installer or any other save writes it: one key, a batch, or a change of the route's protocol; the batch is judged on its final state, so both keys can be changed in either order. An empty route is always accepted, and `local` accepts any route. Found at load (`app.yaml`, the saved web settings, an old file converted to `cloud` on a `voice_service` route), it does not stop the robot: the route is blocked with `no_route`, the log says so once, and the robot shows the cues below; a save of another setting keeps the pair. Both keys need a restart.
 - The provider never sets `privacy.*`. When the choice needs an opt-in that is off, the route is blocked with `no_opt_in` and the robot shows the cues below.
 
 ### The robot never switches by itself
@@ -88,6 +87,7 @@ Owner decision: with `voice_service`, the `retrying` and `sorry` clips of the lo
 - The robot records them with `say` while it is idle. The sound is captured and not played.
 - `ready` names the service's active voice, which is part of the clip's key. After a voice change the robot records the clips again.
 - The `thinking` clip is off with this provider: the service has its own thinking sounds (`filler`).
+- **Built (step 9d).** The clip recorder records nothing through a `voice_service` route and no clip plays there, the `thinking` clip included; a reply the service cannot give shows the cue. Recording the `retrying` and `sorry` clips with `say` is a later step.
 
 ### The shared decision
 
@@ -106,7 +106,7 @@ While a conversation is open, the robot and the service decide together what is 
 A voice service is an `llm_routes` entry with `kind: realtime` and a new value `protocol: voice_service`:
 
 ```yaml
-# planned, not accepted by the schema yet
+# accepted by the schema since step 9d
 voice:
   provider: voice_service
   route: home-voice
@@ -218,7 +218,7 @@ All of them are optional. A client that sends none of them gets today's behaviou
 - **One codec per session.** Each session gets a new `VoiceServiceWire` with the conversation id the client was given (since step 9b the route's, below; a client given none, as the route check, makes a random one of its own), the same across that client's sessions, never logged, reported, in a repr or in the prompts ring. Binary messages and audio never enter the prompts ring. There is no fallback or reopen update, and an `error` before `ready` ends the connect at once (`server_error`).
 - **Checks on `ready`, before the owner hears of it and before any audio.** All six features above, else `service_too_old`; with `privacy.pseudonyms_to_cloud` on, `llm_local: true`, else `pseudonyms`. Either closes the socket with only `hello` sent. A service whose `llm_local` is not true counts as not local from then on, whatever its host.
 - **The snapshot** holds the audio bytes sent and received, the codec's counts and the service's `version`, `voice`, `features` and `llm_local`: texts cut to 64 characters, at most 32 features; None or empty for the other protocols.
-- **Not a voice yet.** Until step 9 `decide()` gives no route for it (`no_route`, the robot starts), the web UI's voice switch and `voice.route` choices leave it out, the installer never writes it, and the voice preview refuses it before anything is sent. The realtime check has its own form (step 8c, below).
+- **The voice of `voice.provider: voice_service`.** Since step 9d the route is the robot's voice with that provider (below); with `cloud` it is a wrong pair (`no_route`). The `voice.route` choices list it, the web UI's voice switch offers no choice for it and shows `custom` while it is the voice, and the voice preview refuses it before anything is sent. The realtime check has its own form (step 8c, below).
 - The service reports no token count, so the route charges its estimate, as for any server without usage.
 
 ### The certificate of a `voice_service` route (step 8b)
@@ -240,7 +240,7 @@ All of them are optional. A client that sends none of them gets today's behaviou
 
 The robot streams each speech segment that passes its gates. With other servers each segment is owed one server turn; the service instead joins segments, answers `not_for_me` and then nothing, and says nothing for a cough. So on a `voice_service` route the robot's bookkeeping follows the service's turns (`RealtimeInput`), and the Gemini and OpenAI routes keep theirs.
 
-- **The provider.** `decide()` knows `voice_service` (the schema still refuses it until step 9d selects it): realtime on, direct mode, audio input, server turns, the `server_gates` gate, no local voice, no fallback, through `voice.route` only when its protocol is `voice_service`, else no route. The route is blocked `no_opt_in` while either audio opt-in is off, also one turned off while the session is open; it never falls back to robot turns.
+- **The provider.** `decide()` knows `voice_service` (selectable since step 9d): realtime on, direct mode, audio input, server turns, the `server_gates` gate, no local voice, no fallback, through `voice.route` only when its protocol is `voice_service`, else no route. The route is blocked `no_opt_in` while either audio opt-in is off, also one turned off while the session is open; it never falls back to robot turns.
 - **No closing silence.** A close or a cut sends none: the service ends its turns itself, and a fixed silence split sentences the person went on with.
 - **A turn settles every ended segment.** The `response.created` of a spoken turn goes to all ended segments of the session that no turn settled yet: the newest gets the transcript and the answer; each older one ends joined, its words are in that turn and handed off once. When the newest was cut or cancelled, the answer is a fragment and nobody gets it. A segment still streaming waits for the next turn; when it is the only one waiting, the answer is held and judged when it ends.
 - **`not_for_me` and errors.** `not_for_me` ends the ended segments with no answer. A server error that names no event, while no reply is open, ends them as not answered, and the did-not-get-it cue shows.
@@ -293,6 +293,27 @@ The listener and the barge-in use part 1 while the decided voice is `voice_servi
 - **The stop word** before, during and after such a segment silences the robot at once, ends the segment's stream and closes the conversation.
 - **Cues.** The listening cue of such a segment never starts over the robot's voice. `not_for_me`, a murmur or a cough give no did-not-get-it cue. An answered segment counts for the conversation's window.
 - **Report.** The barge-in's `barge_ins` counts these segments as `service_streams`, and those the checks withheld as `service_withheld`, apart from the cuts and the false barge-ins. No words, audio or ids.
+
+### Select the voice service (step 9d)
+
+`voice.provider: voice_service` is a setting like `local` and `cloud`; both keys need a restart. The pair rules are those of the settings section above. Saved settings of the web UI keep the provider across a restart.
+
+- **What each blocked reason means** (the Routes tab's session status and the debug report):
+
+  | Reason | Meaning |
+  | --- | --- |
+  | `off` | The provider is `local`: no realtime route runs |
+  | `no_route` | `voice.route` is empty, names no `kind: realtime` route, or names a route of the wrong protocol for the provider |
+  | `no_opt_in` | `privacy.realtime_audio` or, for `voice_service`, `privacy.realtime_audio_unaddressed` is off; the service never runs as robot turns in its place |
+  | `no_extra` | The `realtime` extra (`websockets`) is not installed |
+  | `provider` | No session provider for the route's mode |
+  | `pseudonyms` | `privacy.pseudonyms_to_cloud` is on and the service is not local (its host, or `llm_local` not true) |
+  | `budget` | The route's `daily_token_budget` is spent |
+  | `unavailable` | The route's link is offline; the robot waits for it in the background |
+
+- **A refusal that a retry soon cannot fix.** After `certificate_refused` or `service_too_old` each next attempt waits the longest interval of the `connectivity.network` backoff (`probe_max_s`) and the retries never stop; a changed route, or a restart, is tried at once. The reason stays in the session status and the debug report, and the log warns once, not at each attempt.
+- **What leaves the robot.** Nothing while the route is blocked (no connection, no sound, no chat request), and no microphone sound while either opt-in is off. With the route up: `hello` (rates, language, the conversation id, the character, the skill packs and tools), `situation`, the robot's texts and lines, `forget`, tool results, and, only while a conversation is open, the sound of the segments that pass the robot's checks with silence in place of the others. The key goes as a bearer to the route's own origin only.
+- **With the route blocked, unreachable or lost**, recognized words reach no chat route and Piper stays silent; the cue of a cloud voice that cannot answer shows.
 
 ### Privacy
 
