@@ -1626,6 +1626,7 @@ class SettingsEditor:
                 source=RESTORE_SOURCE,
                 admin=True,
                 refuse=REFUSED_CHECKS,
+                pair_rule=False,  # a load: a wrong voice pair is blocked (no_route), not dropped
             )
             done = {k: file_value(k) for k in cleaned}
             return done, standing(done)
@@ -1643,6 +1644,7 @@ class SettingsEditor:
                     exempt=frozenset({f"llm_routes.{route['name']}.api_key"})
                     if route
                     else frozenset(),
+                    pair_rule=False,
                 )
             except (GuardrailError, ConfigError):
                 log.warning("web UI setting %s dropped: no longer acceptable", _shown(key))

@@ -25,6 +25,7 @@ keeps its old keys until the next write of the app layer.
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
@@ -91,9 +92,9 @@ CLOUD_VOICE: dict[str, Any] = {
     "fallback": NO_VOICE,
 }
 # The voice service (``voice_service``): its own route only, which ends the turns itself and
-# hears every segment the server gates let stream. The schema still refuses this provider:
-# only ``model_copy`` sets it until the step that selects the service.
+# hears every segment the server gates let stream.
 VOICE_SERVICE = VOICE_SERVICE_PROTOCOL
+PROVIDERS = (LOCAL, CLOUD, VOICE_SERVICE)  # what voice.provider takes
 SERVICE_VOICE: dict[str, Any] = {
     "realtime": True,
     "mode": "direct",
@@ -122,7 +123,7 @@ class DecidedVoice:
     ``privacy.*`` opt-ins that can still block a route, or turn server turns into robot turns,
     are the realtime route's to check (``realtime.route``)."""
 
-    provider: str  # LOCAL, CLOUD or VOICE_SERVICE (not selectable yet)
+    provider: str  # LOCAL, CLOUD or VOICE_SERVICE
     route: str  # the realtime route's name, "" for none
     entry: LLMRoute | None = field(repr=False)  # its llm_routes entry (it may hold a key)
     realtime: bool  # the realtime route runs
@@ -137,30 +138,22 @@ class DecidedVoice:
 
 def decide(cfg: RoboEmotConfig) -> DecidedVoice:
     """The voice the effective configuration ``cfg`` amounts to (cheap: no I/O, no lock): the
-    local voice through ``voice.backend``, or the cloud voice through ``voice.route``, its
-    ``llm_routes`` entry and, for the robot platform's own route, the platform's mode. A cloud
-    route that names no realtime entry gives an empty route, so the route is blocked with
-    ``no_route``; so does a ``voice_service`` route (``selectable``): it cannot be the robot's
-    voice yet, and the robot still starts. The ``voice_service`` provider (only set past the
-    schema, ``model_copy``) runs ``voice.route`` when that entry's protocol is
-    ``voice_service``, with server turns and the server gates; any other gives no route."""
+    local voice through ``voice.backend``, the cloud voice through ``voice.route``, its
+    ``llm_routes`` entry and, for the robot platform's own route, the platform's mode, or the
+    voice service through ``voice.route`` with server turns and the server gates. A route that
+    names no realtime entry gives an empty route, so the route is blocked with ``no_route``; so
+    does a route of the wrong protocol for the provider (``fits``: a save refuses that pair,
+    ``pair_problem``, but one found at load must not stop the robot), logged once."""
     voice = cfg.voice
     if voice.provider == LOCAL:
         return _decided(LOCAL, "", None, {**LOCAL_VOICE, "backend": voice.backend})
+    entry = next((r for r in cfg.llm_routes if r.name == voice.route and selectable(r)), None)
+    if entry is not None and not fits(voice.provider, entry):
+        _say_wrong_pair(voice.provider, entry)
+        entry = None
     if voice.provider == VOICE_SERVICE:
-        entry = next(
-            (
-                r
-                for r in cfg.llm_routes
-                if r.name == voice.route
-                and r.kind == REALTIME_KIND
-                and r.protocol == VOICE_SERVICE_PROTOCOL
-            ),
-            None,
-        )
         name = entry.name if entry is not None else ""
         return _decided(VOICE_SERVICE, name, entry, SERVICE_VOICE)
-    entry = next((r for r in cfg.llm_routes if r.name == voice.route and selectable(r)), None)
     if entry is None:
         return _decided(CLOUD, "", None, CLOUD_VOICE)
     found = _platform_keys({"name": entry.name, "base_url": entry.base_url})
@@ -168,9 +161,67 @@ def decide(cfg: RoboEmotConfig) -> DecidedVoice:
 
 
 def selectable(route: LLMRoute) -> bool:
-    """Whether ``route`` can be the robot's cloud voice: a realtime route whose protocol is not
-    ``voice_service`` (that one waits for its own provider setting)."""
-    return route.kind == REALTIME_KIND and route.protocol != VOICE_SERVICE_PROTOCOL
+    """Whether ``route`` can be the route of a voice (a choice of ``voice.route``): a realtime
+    route. Which provider takes it is ``fits``."""
+    return route.kind == REALTIME_KIND
+
+
+def fits(provider: str, route: LLMRoute) -> bool:
+    """The pair rule: whether ``provider`` speaks through ``route``. The voice service takes only
+    a ``voice_service`` route, the cloud voice any other; the local voice ignores the route, so
+    it takes any."""
+    if provider == LOCAL:
+        return True
+    return (route.protocol == VOICE_SERVICE_PROTOCOL) == (provider == VOICE_SERVICE)
+
+
+def pair_problem(cfg: RoboEmotConfig) -> str | None:
+    """Why ``cfg``'s ``voice.provider`` and ``voice.route`` do not fit (``fits``), or None: a
+    non-empty route of the wrong protocol for the provider. An empty route, an unknown name (the
+    route choices refuse it) and the local voice always fit. A save refuses a pair that does not
+    fit (``ConfigStack``); a load lets it through as ``no_route`` (``decide``)."""
+    voice = cfg.voice
+    entry = next((r for r in cfg.llm_routes if r.name == voice.route), None)
+    if not voice.route or entry is None or fits(voice.provider, entry):
+        return None
+    wanted = (
+        f"a route of protocol {VOICE_SERVICE_PROTOCOL}"
+        if voice.provider == VOICE_SERVICE
+        else f"a realtime route that is not of protocol {VOICE_SERVICE_PROTOCOL}"
+    )
+    return (
+        f"voice.route {voice.route!r} is a {entry.protocol} route: voice.provider "
+        f"{voice.provider} needs {wanted}, or an empty route"
+    )
+
+
+def pair_key(cfg: RoboEmotConfig) -> tuple[str, str, str | None]:
+    """What the pair rule judges in ``cfg``: the provider, the route and that route's protocol
+    (None for no such route). A save that leaves it as it was is not judged again."""
+    voice = cfg.voice
+    entry = next((r for r in cfg.llm_routes if r.name == voice.route), None)
+    return voice.provider, voice.route, entry.protocol if entry is not None else None
+
+
+_said: set[tuple[str, str, str]] = set()  # the wrong pairs already logged (``_say_wrong_pair``)
+_said_lock = threading.Lock()
+
+
+def _say_wrong_pair(provider: str, entry: LLMRoute) -> None:
+    """Log once per pair that ``provider`` does not take the route ``entry`` (blocked
+    ``no_route``); the route's name and protocol only, never its address or key."""
+    key = (provider, entry.name, entry.protocol)
+    with _said_lock:
+        if key in _said:
+            return
+        _said.add(key)
+    log.warning(
+        "voice.provider %s does not take voice.route %r (a %s route): the voice route is "
+        "blocked (no_route) until one of them changes",
+        provider,
+        entry.name,
+        entry.protocol,
+    )
 
 
 def _decided(
@@ -267,7 +318,7 @@ def take_old_settings(stored: dict[str, Any]) -> dict[str, Any]:
         value = stored[key]
         if key in OLD_KEYS or (key == BACKEND and not _backend_ok(value)):
             found[key] = stored.pop(key)
-        elif key == PROVIDER_KEY and value not in (LOCAL, CLOUD):
+        elif key == PROVIDER_KEY and value not in PROVIDERS:
             del stored[key]  # null meant "derived"; an invalid one must not hide the old keys
     return found
 

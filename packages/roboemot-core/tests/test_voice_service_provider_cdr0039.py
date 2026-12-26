@@ -44,10 +44,10 @@ def cfg_with(
     validate), as the step that selects the service will."""
     base = RoboEmotConfig(
         llm_routes=[vroute()] if routes is None else routes,
-        voice={"provider": "cloud", "route": route},
         privacy={"realtime_audio": audio, "realtime_audio_unaddressed": unaddressed},
     )
-    voice = base.voice.model_copy(update={"provider": provider})
+    # past the pair rules of the schema (a wrong pair is built on purpose): model_copy
+    voice = base.voice.model_copy(update={"provider": provider, "route": route})
     return base.model_copy(update={"voice": voice})
 
 
@@ -105,11 +105,12 @@ def test_the_local_provider_still_gives_what_it_gave():
     assert voice.input == "text" and voice.fallback == "piper"
 
 
-def test_the_schema_still_refuses_the_voice_service_provider():
+def test_the_schema_takes_the_voice_service_provider_since_cdr0044():
+    assert VoiceConfig.model_validate({"provider": "voice_service"}).provider == "voice_service"
+    cfg = RoboEmotConfig.model_validate({"voice": {"provider": "voice_service"}})
+    assert cfg.voice.provider == "voice_service"
     with pytest.raises(ValidationError):
-        VoiceConfig.model_validate({"provider": "voice_service"})
-    with pytest.raises(ValidationError):
-        RoboEmotConfig.model_validate({"voice": {"provider": "voice_service"}})
+        VoiceConfig.model_validate({"provider": "elsewhere"})
 
 
 def test_the_route_choices_still_leave_a_voice_service_route_out():

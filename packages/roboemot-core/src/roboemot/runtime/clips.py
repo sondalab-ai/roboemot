@@ -25,7 +25,7 @@ plays within ``RECORD_POLL_S`` and an old key's never.
 The key is the provider host and model of the configured realtime route, the voice
 ``session.update`` asks for (``realtime_voice``), ``conversation.language`` and the line: all
 from the configuration, so a clip plays also while the session is down. A language with no line
-has no clip.
+has no clip, and neither has a ``voice_service`` route: nothing is recorded through it.
 
 Privacy (SPEC 12): the report and the logs hold kinds, states and counts, never a line.
 """
@@ -44,7 +44,7 @@ from urllib.parse import urlsplit
 import numpy as np
 
 from .. import shutdown
-from ..config.schema import RetryConfig, RoboEmotConfig, realtime_voice
+from ..config.schema import VOICE_SERVICE_PROTOCOL, RetryConfig, RoboEmotConfig, realtime_voice
 from ..config.voice_provider import decide
 from ..voice.clip_cache import CLIP_KINDS, Clip, ClipCache, ClipKey, ClipKind, ClipPlay
 from ..voice.speech import StreamFeed
@@ -171,13 +171,14 @@ class VoiceClips:
 
     def key(self, kind: ClipKind) -> ClipKey | None:
         """What a clip of ``kind`` is recorded with now (see the module docstring); None with no
-        realtime route, or no line for ``conversation.language``."""
+        realtime route, a ``voice_service`` route (the service speaks its own lines: nothing is
+        recorded through it and no clip plays there), or no line for ``conversation.language``."""
         route = self.host.realtime_route
         if route is None:
             return None
         cfg = self.cfg()
         llm = decide(cfg).entry
-        if llm is None:
+        if llm is None or llm.protocol == VOICE_SERVICE_PROTOCOL:
             return None
         settings = route.settings(cfg)
         language = cfg.conversation.language

@@ -67,7 +67,11 @@ def test_other_routes_are_rejected(url, kw):
 
 
 def cfg_for(route: LLMRoute) -> RoboEmotConfig:
-    return RoboEmotConfig(llm_routes=[route], voice={"provider": "cloud", "route": route.name})
+    base = RoboEmotConfig(llm_routes=[route])
+    # a cloud provider on a voice_service route is a wrong pair the schema refuses on a save: it
+    # is built past the schema (model_copy) to see what decide does with it
+    voice = base.voice.model_copy(update={"provider": "cloud", "route": route.name})
+    return base.model_copy(update={"voice": voice})
 
 
 def test_decide_gives_no_route_for_a_voice_service_route():
