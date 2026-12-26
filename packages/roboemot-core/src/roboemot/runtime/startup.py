@@ -552,7 +552,9 @@ def bind_barge_in(
     and a cut-off stops the speech first, then the stream, then the listener restarts on the
     user's audio. Over the robot's own sounds alone, ``cut_own`` cuts them instead. With server
     turns (S2) the cut-off point streams the speech over the robot's voice instead, and the
-    server's ``speech_started`` for that stream (the realtime input's ``on_confirm``) stops it."""
+    server's ``speech_started`` for that stream (the realtime input's ``on_confirm``) stops it.
+    In the voice service's open conversation the listener takes it as a segment of the
+    conversation (step 9c): the robot is not cut there, the service decides about the reply."""
     output.duck = bargein.duck
     audio_in = listener.realtime_input
     route = audio_in.route if audio_in is not None else None  # each stop by mode (SPEC 13)
