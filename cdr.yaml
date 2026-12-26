@@ -1,0 +1,51 @@
+id: CDR-0044
+type: feature
+title: 'Voice service step 9d: select the voice service as the robot''s voice'
+intent: 'Open `voice.provider: voice_service`. In `packages/roboemot-core/src/roboemot/config/schema.py`, `VoiceConfig.provider` takes `voice_service` (today `Literal["local", "cloud"]`) and the help texts of `provider` and `route` say both need a restart. Pair rules go in `RoboEmotConfig` validators (near `_route_kinds_fit`) and apply on a save (one key, a batch, the CLI, through `SettingsEditor` in `webui/settings.py`): a non-empty `voice.route` of the wrong protocol is refused (a `voice_service` route with `cloud`, any other route with `voice_service`); an empty route is accepted, and `local` accepts any route. At load the same wrong pair must not stop the robot: `decide` in `config/voice_provider.py` gives an empty route (`no_route` in `RealtimeRoute.blocked` in `realtime/route.py`) and logs once. `take_old_settings` in `config/voice_provider.py` keeps a saved `voice_service` provider. `_voice_routes` in `config/catalogue.py` and `selectable` in `config/voice_provider.py` stop excluding `voice_service` routes from the choices of `voice.route`; the voice switch in `webui/voice_switch.py` offers no choice for them and shows `custom`. After `certificate_refused` or `service_too_old` the reconnect worker in `realtime/route.py` waits the longest interval of the `connectivity.network` backoff before each next attempt, never stops, tries a changed route or restart at once, keeps the reason code visible in the session status and debug report, and logs the warning once. The clip recorder records nothing through a `voice_service` route and the `thinking` clip does not play there. Remove every "not selectable yet" from the code, help texts, `docs/specs/2026-12-18-voice-service-design.md` and `docs/specs/kickoff.md` (sections 8, 11A, 12), which also say what each blocked reason means and what leaves the robot; delete the design-table row about old files holding a `voice_service` route.'
+rationale: '`decide()` and the runtime for the conversation already handle `voice_service` (only `model_copy` reaches them), but the schema Literal refuses it and `take_old_settings` deletes it. This step opens the setting and closes the unreached paths.'
+scope:
+  - packages/roboemot-core/src/roboemot/config/**
+  - packages/roboemot-core/src/roboemot/realtime/**
+  - packages/roboemot-core/src/roboemot/voice/**
+  - packages/roboemot-core/src/roboemot/webui/**
+  - packages/roboemot-core/src/roboemot/cli.py
+  - packages/roboemot-core/src/roboemot/cloud_voice.py
+  - packages/roboemot-core/src/roboemot/diag.py
+  - packages/roboemot-core/tests/**
+  - docs/specs/2026-12-18-voice-service-design.md
+  - docs/specs/kickoff.md
+constraints:
+  - '`local`, `cloud` and the platform''s own route behave as today'
+  - 'No microphone sound leaves with either `privacy.realtime_audio` or `privacy.realtime_audio_unaddressed` off: blocked `no_opt_in`, never robot turns in its place'
+  - The provider never sets a `privacy.*` key
+  - With the route blocked, unreachable or lost, recognized words go to no chat route and Piper does not speak; the existing cue for a cloud voice that cannot answer shows
+  - No behaviour constant is a literal in the code; no new setting; core names no robot
+  - The voice preview of the Routes tab still refuses a voice_service route
+  - Do not change CLAUDE.md, any conftest.py, any pyproject.toml, any workflow file or anything in packages/roboemot-voice
+  - The conversion of old files (`convert`) does not change
+  - Existing tests that assert the schema refuses the provider, or that the route is not a choice, change to the new rule
+acceptance_criteria:
+  - 'A configuration loaded from files with `voice.provider: voice_service`, a `voice_service` route and both opt-ins on starts the runtime against the stand-in service: the session opens in direct mode, one conversation runs (wake word, answer, a second sentence without the wake word) and the service receives the sound of both sentences'
+  - 'With either opt-in off the route is blocked `no_opt_in`: no connection, no sound, no chat request, no Piper'
+  - 'The service stops in the middle of an answer and comes back: the cue shows, then a new session opens with the same conversation id'
+  - A save (one key, a batch, CLI) that ends with a non-empty wrong-protocol `voice.route` for the provider is refused with a clear reason; an empty route and any realtime route with `local` are accepted; both orders of changing the two keys one at a time work
+  - '`voice.route` choices include `voice_service` routes; the Settings voice switch shows `custom` for them and a switch to another choice works'
+  - 'A wrong pair found at load does not stop the robot: the route is blocked `no_route` and the log says so once'
+  - '`take_old_settings` keeps `voice.provider: voice_service`; after a restart and a save of another setting the provider and route are kept'
+  - With the route blocked, unreachable or lost, recognized words reach no chat route and Piper stays silent
+  - The clip recorder records nothing through a `voice_service` route and the `thinking` clip does not play there
+  - The voice preview refuses a `voice_service` route as today
+  - After `certificate_refused` or `service_too_old` each next attempt waits the longest backoff interval, never stops, and a changed route or restart is tried at once; the reason code stays in the Routes session status and debug report; the log does not repeat the warning at each attempt
+  - The schema help texts of `voice.provider` and `voice.route` say a restart is needed and contain no "not selectable yet"
+  - The design doc and kickoff sections 8, 11A, 12 say the provider is selectable, what each blocked reason means and what leaves the robot
+  - Every existing test for `local`, `cloud` and the platform route still passes
+risk:
+  declared: medium
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#452
+side_effects:
+  - config
+rollback_plan: 'Revert the change: the schema returns to `local` and `cloud`, and a saved `voice_service` provider is dropped at load again by `take_old_settings`.'
+author: assessor
+created_at: "2026-12-26T08:53:36.526Z"
