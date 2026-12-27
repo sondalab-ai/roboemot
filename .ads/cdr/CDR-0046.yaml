@@ -1,0 +1,45 @@
+id: CDR-0046
+type: feature
+title: 'Voice service: fixed lines go as say, and a waiting text or line never costs a person their answer'
+intent: 'On a `voice_service` route, make `ConversationWorker._rt_line` in `packages/roboemot-core/src/roboemot/conversation/worker.py` send each fixed line as `protocol.response_create(say=text)` (exact text, no instructions, no situation, no emotion), by letting `RealtimeRoute.request` (`realtime/route.py`) and `ResponseRun.run` (`realtime/turn.py`) pass a `say`. The audio job, barge-in cut, pending confirmation question, token charge (text once) and refusal handling stay as they are. Second, a robot text or line (`_EventTurn` through `_answer_event`/`_answer_event_turn`, a fixed line through `_rt_line`/`say_line`, a spoken fallback inside a turn) that waits for its own `response.created` stops blocking the worker: the waiting turn gives up the `_rt_lock`, `_active_turn` and the `_serve` loop slot, and `_server_response` accepts the person''s answer as a turn of its own instead of refusing it as a duplicate, so the route sends no `stop`. The waiting turn is parked outside the `_serve` loop and re-enters the queue as its next item when its `start` arrives. No wait times out while the service is busy with something else; `stop`/`forget` end each waiting turn at once. `openai_realtime`, `gemini_live`, the platform route and the local voice stay unchanged. The design doc and `docs/specs/kickoff.md` (section 8) are updated.'
+rationale: Today `_rt_line` sends instructions with no text, which the codec refuses with `no_text`, so fixed lines are silent. And the event turn is the active turn while it waits, so `_server_response` refuses the person's answer and the route sends a global `stop` that also drops the waiting text on the service.
+scope:
+  - packages/roboemot-core/src/roboemot/conversation/worker.py
+  - packages/roboemot-core/src/roboemot/realtime/route.py
+  - packages/roboemot-core/src/roboemot/realtime/turn.py
+  - packages/roboemot-core/src/roboemot/realtime/voice_service_wire.py
+  - packages/roboemot-core/tests/**
+  - docs/specs/2026-12-18-voice-service-design.md
+  - docs/specs/kickoff.md
+constraints:
+  - 'Fixed line on a voice_service route: say equals exactly the line text; no instructions, quotes, language rule, situation or emotion.'
+  - openai_realtime, gemini_live, the platform route and the local voice behave exactly as today, also for fixed lines and server answers during a robot turn.
+  - No new setting; no behaviour constant as a literal in behaviour code; core names no robot; no line, person or reply text is logged.
+  - record_line and the saved-clip recorder stay unchanged.
+  - Do not change CLAUDE.md, any conftest.py, any pyproject.toml, any workflow file or anything in packages/roboemot-voice.
+  - '`stop` is global on the wire: giving up a waiting text or line never sends stop while a person''s answer is made or plays.'
+acceptance_criteria:
+  - On a voice_service route each fixed line (offline line via say_line, spoken fallback, confirmation question via _speak_lines) reaches the socket as say with exactly its text, including quotes, a line break and accents, with no instructions, situation or emotion; the line's audio job is returned and a barge-in or "stop" cuts it.
+  - A confirmation question is pending only once its line's audio plays; when the service refuses the line or sends no audio, no question is pending and no line is spoken twice; the token budget is charged once for the line text.
+  - An event text waits from the start of its turn until its own response.created. A person who speaks in that time, or whose segment ended just before with no start yet, gets their answer played whole as a turn of its own with its words in history; this answer starts to play at once, measured before the start of the text arrives; the robot sends no stop and no second request.
+  - 'The same holds while an outside line from say_line waits: the answer of the person starts at once, before the start of the line arrives, and is not delayed by the realtime lock.'
+  - After the person's answer the waiting text or line plays, its turn ends as usual, the future of an event is True at its first audio, and it was sent once; history holds the turns in spoken order. If its start arrives while the robot still plays the person's answer, its audio is kept and plays after it, nothing lost.
+  - A second and a third spoken turn before the text starts work the same way.
+  - 'A person who talks over their answer while the text waits: cut ends only that answer, never the waiting robot turn; the new answer plays, then the text.'
+  - 'A segment ending in not_for_me while the text waits: the text then plays and its wait counts whole from there.'
+  - 'While the service is busy (a segment waits, an answer is made or plays, the robot plays a reply) no wait runs out: not first_token_timeout_s, the stall wait, announce_timeout_s or expire, including a busy time longer than first_token_timeout_s and announce_timeout_s. After that the wait counts whole: a service that never starts the text ends the turn, and the announcer uses its fallback.'
+  - 'A text or line whose own response has started works as today: a person who talks over it cuts it and the new answer is the next turn.'
+  - '"Stop" and forget drop what waits: its turn ends at once, the future of an event is False, nothing plays later. Whenever the robot sends stop, each waiting turn ends at once.'
+  - A lost connection while a text waits ends its turn as today; a late start never gives its audio to another turn.
+  - When the person's answer and the start of the text arrive at the same moment, in either order, the realtime lock, _active_turn and the queue stay consistent and two turns never play at the same time.
+  - The other routes send and do exactly what they do today for a fixed line and for a server answer during an active robot turn.
+risk:
+  declared: high
+requires: []
+relates_to:
+  - github:sondalab-ai/roboemot#460
+side_effects:
+  - none
+rollback_plan: Revert the commit; the change is code, tests and docs only, with no setting, data or migration.
+author: assessor
+created_at: "2026-12-26T21:35:41.008Z"

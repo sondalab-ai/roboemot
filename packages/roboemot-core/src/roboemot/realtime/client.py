@@ -57,7 +57,10 @@ Transport rules:
   while a write is blocked (the keepalive gave up first) is ``send_stuck`` too;
 - after ``response.create`` the first server event must come within the route's
   ``first_token_timeout_s``, and every later one, until ``response.done``, within its
-  ``stall_timeout_s``; otherwise the socket is closed (``stall``).
+  ``stall_timeout_s``; otherwise the socket is closed (``stall``). Not on a ``voice_service``
+  session: a text or say there waits for its ``start`` behind what the service is busy with (a
+  segment, a person's answer), and the worker's response run bounds that wait and the reply's
+  stalls (paused while the service is busy), so no clock of the client runs out meanwhile.
 
 Nothing here logs or reports a key, the URL's path or query, audio, text or an identifier: the
 library's own logger is silenced, exceptions are logged by type, and ``snapshot`` holds states,
@@ -966,7 +969,8 @@ class RealtimeClient:
             if "event_id" not in event:  # every client event carries one
                 event = {**event, "event_id": f"{EVENT_PREFIX}{next(self._event_ids)}"}
             self._note_sent(event)
-            if event.get("type") == protocol.RESPONSE_CREATE:
+            service = self.route.protocol == VOICE_SERVICE  # its run bounds the wait (above)
+            if event.get("type") == protocol.RESPONSE_CREATE and not service:
                 # armed before the write: a fast server may answer while the send still drains
                 self._awaiting, self._awaiting_id = True, event["event_id"]
                 self._arm(self.route.first_token_timeout_s)
