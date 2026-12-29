@@ -85,7 +85,7 @@ Text messages are events:
 
 | Event | Meaning |
 |---|---|
-| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.19.0`. `features` lists the optional messages and fields it understands: `["character", "situation", "say", "text", "forget", "not_for_me"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`; any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
+| `{"type": "ready", "session", "rate", "play_rate", "context"?, "version", "features", "llm_local", "voice"}` | Start sending sound. `context` when there is one. `version` is the service's, such as `1.19.0`. `features` lists the optional messages and fields it understands: `["character", "situation", "say", "text", "forget", "not_for_me"]`. `llm_local` is true when every language model of this connection (`LLM_URL`, `INFO_LLM_URL`, a `helper_model`) has a loopback, private or link-local address, or a name ending in `.local`. Enabling web search, page reading or MCP for this connection forces `llm_local` to false. For model addresses, any other name gives false, and no name is looked up. `voice` is the voice for the fixed language, or for English when it is not fixed, with ` (human)` after it when Higgs imitates human recordings |
 | `{"type": "state", "state"}` | `listening`, `hearing`, `thinking` or `speaking`. For a light or a text |
 | `{"type": "heard", "text", "language", "emotions"}` | Only with `not_for_me` in `hello`, for a spoken turn: it understood this, and the model now decides whether it is for the robot. A second `heard` without a `start` between them replaces the first: the person went on talking, or the turn was stopped. Never for a `text` or a `say` |
 | `{"type": "not_for_me"}` | Only with `not_for_me` in `hello`: the turn of the last `heard` was not for the robot. Nothing of it is answered or remembered. No `start`, `filler`, `passage`, `end` or `cut` follows for it, and a reply that played or waited goes on and ends as usual |
@@ -380,6 +380,25 @@ tools, and returns plain facts. Meanwhile the voice says a few words only where 
 the wait. Then it speaks the facts in its own tone. The helper is the service's model (or `INFO_LLM_URL`), or with `helper: "client"`
 your own agent.
 
+### Service tools and caller tools
+
+The operator selects [worker tools](../README.md#optional-tool-worker) with `VOICE_TOOL_CONFIG`.
+The server reads this file at startup. Clients cannot grant these permissions in `hello` or `POST /v1/context`.
+
+| Tool source | Live and streaming replies | WAV and JSON replies | Who executes the call |
+|---|---|---|---|
+| Built-in clock and calculator | Enabled groups | Enabled groups | Voice service |
+| Web, documents and MCP | Configured permissions | Configured permissions | Voice service worker |
+| Functions registered by the caller | Registered functions | Unavailable | Calling program |
+
+This table assumes the service manages the helper. A caller-supplied `helper_model` excludes worker tools.
+With `helper: "client"`, the caller handles the lookup through `ask` on an event channel.
+When a caller function and a service tool share a name, the caller wins only where its function is available.
+Each lookup sends the helper the question, current transcript, up to two previous turns, local time and answer language.
+Those turns can include conversation unrelated to the lookup. This applies to both helper models and delegated `ask` calls.
+
+A worker call never requires the caller to send `tool_result`. Only caller functions produce `tool_call` events.
+
 ### Register once
 
 ```http
@@ -411,7 +430,7 @@ POST /v1/context
 
 ### Tools that your program runs
 
-The service never runs your tools. It asks your program, which keeps its data and secrets:
+Your program runs its own tools. Keep credentials there. Return only data that the voice and helper models may receive.
 
 | Direction | Message |
 |---|---|
@@ -423,10 +442,10 @@ The service never runs your tools. It asks your program, which keeps its data an
 - `content` is a string or any JSON value, up to 16 KB. Set `error` to true when the tool failed, and say why in `content`.
 - Answer within 20 seconds (`TOOL_TIMEOUT`), but the faster the better: the listener hears at most a few words and two thinking sounds meanwhile.
 - Calls come one at a time. At most 4 rounds of calls per answer (`MAX_TOOL_ROUNDS`).
-- `format=wav` and `json` cannot carry events. There your tools are left out of the menu, and only skills and the built-in tools work.
+- `format=wav` and `json` cannot carry events. The helper can still use skills, built-ins and permitted [worker tools](#service-tools-and-caller-tools).
 - **Built in:** see [Built-in tools](#built-in-tools) below. A tool of yours with the same name is used instead.
-- **`helper: "client"`:** no model looks things up. Your program gets a `tool_call` named `ask`, with `{"find_out", "said", "answer_in"}`,
-  and answers with the facts as `content`. Use this when your program has its own agent.
+- **`helper: "client"`** delegates the lookup to your program. It receives a `tool_call` named `ask` with
+  `find_out`, `said`, `earlier`, `local_time` and `answer_in`. Return the facts as `content`. Use this when your program has its own agent.
 
 A live conversation with one tool, in Python, inside the loop of section 3:
 
@@ -439,17 +458,17 @@ elif event["type"] == "tool_call":
 ### Built-in tools
 
 Language models count days and do sums badly: Gemma once said 14 days to Christmas when it was 8. So the service runs a few exact
-tools itself, in every conversation, even without a registered context. They never leave the service and need nothing from you.
+tools itself when enabled, even without a registered context. Short results can go directly to the voice. Otherwise the helper model summarizes them.
 
 | Group (`BUILT_IN_TOOLS`) | Tools the helper gets | For questions such as |
 |---|---|---|
 | `clock` | `clock` (now), `date_math` (`from`, `to`, `add_days`: days between dates, a weekday, a date some days ahead or back) | "How many days until Christmas?", "What weekday is 1 March?", "What's the date in 90 days?" |
 | `calculator` | `calculate` (`expression`: `+ - * / ^`, brackets, `15% of 80`, `80 + 15%`, `sqrt`, `round`...), `convert` (`value`, `from`, `to`: length, weight, volume, speed, temperature, time) | "What's 18% of 245?", "120 euros with 25% off?", "10 miles in km?" |
 
-- Without a context, the voice gets a short menu of these alone and asks the helper only when an answer needs a date or a number
+- Without a context or an [optional worker](../README.md#optional-tool-worker), the voice gets a short menu of these alone and asks the helper only when an answer needs a date or a number
   worked out. With a context, they are listed after your skills and tools.
 - `calculate` reads the expression as numbers and operators and refuses anything else: it never runs code.
-- The service owner turns them off with `BUILT_IN_TOOLS=` (empty). Then the voice's prompt without a context is exactly as before.
+- The service owner turns them off with `BUILT_IN_TOOLS=` (empty). This leaves any configured worker tools available.
 
 ### Low-level tools of your own
 
@@ -497,8 +516,8 @@ side already runs. Any server with the OpenAI Chat Completions API works.
 
 - The service decides where it may send requests: `HELPER_MODEL_URLS`, patterns with `*`. By default any `https` address, never plain
   `http`. A URL that is not allowed gets **403**. To use a model on your local network, the service's owner adds its address.
-- That model gets your skills, your tool results and what the person asked, so choose one you trust with them. The voice itself, and
-  everything the person says outside lookups, stay with the service's own model.
+- Choose a model you trust with your skills, tool definitions and [lookup data](#service-tools-and-caller-tools).
+  The helper model can also receive tool results. The service’s voice model still writes the spoken reply.
 - The service's own keys never go to your URL, and redirects are not followed.
 - The same registration with another key gets another context id, so nobody else uses your key.
 - The model is not warmed up in advance, which on a paid service would cost money. Its speed is what you measure on your side: a
@@ -525,6 +544,8 @@ only warns), stressed words, asking for facts, tool calls and time to first word
 with **fits**, **fits with warnings** or **does not fit**. `--layer 2` checks a model only for the helper.
 
 ### How long a lookup takes
+
+These measurements exclude worker startup and network requests.
 
 On the reference PC (Gemma 4 26B A4B), small talk starts as fast with a 15,000-character skill as without one, about 1 s. When facts are
 needed, they are spoken about 3 to 3.5 s after the question if your tools answer at once and return short results: these go straight

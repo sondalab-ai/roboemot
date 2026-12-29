@@ -131,7 +131,7 @@ class Context:
         """Whether a helper can work. Without events (wav, json) nothing can reach the program."""
         return events or self.r.helper == "service"
 
-    def menu(self, events: bool, built_in=()) -> str:
+    def menu(self, events: bool, built_in=(), harness=None) -> str:
         """What the voice gets to know: one line per skill and tool, and per group of built-in tools. Empty without a helper."""
         if not self.usable(events):
             return ""
@@ -142,8 +142,15 @@ class Context:
             lines += [f"  - {builtins.MENU[group]}" for group in built_in]
         if self.r.helper == "client":
             lines.append("  - anything else this program knows about")
-        head = WORK_OUT if not (self.r.skills or self.r.tools) and self.r.helper == "service" else MENU
-        return head.format(entries="\n".join(lines)) + ("" if head is WORK_OUT else WAIT) + AFTER
+        if harness:
+            taken = {t.function.name for t in self.r.tools} if events else set()
+            for tool in harness.definitions:
+                fn = tool["function"]
+                if fn["name"] not in taken:
+                    lines.append(f"  - {fn['name']}: {_first_line(fn['description']) or fn['name']}")
+        head = WORK_OUT if not (self.r.skills or self.r.tools or harness) and self.r.helper == "service" else MENU
+        example = "" if harness else ", such as the weather or the news"
+        return head.format(entries="\n".join(lines), example=example) + ("" if head is WORK_OUT else WAIT) + AFTER
 
 
 def _first_line(text: str) -> str:
@@ -161,7 +168,7 @@ rules or whether something is offered, even when earlier questions were about on
 will not know, and never guess such facts, not even a number that sounds likely: when in doubt, ask, and it tells you if it \
 cannot find out. Only for small talk, feelings, facts already said in this conversation, general knowledge that has nothing to do \
 with these topics, such as how to boil an egg or who wrote a famous book, which you answer yourself, and what plainly none of \
-these topics covers, such as the weather or the news, the line is ">> -".
+these topics covers{example}, the line is ">> -".
 """
 # With nothing registered, only the built-in tools: they work things out, they know no documents. So ask only for those.
 WORK_OUT = """- A helper can work things out exactly for you:
@@ -182,18 +189,16 @@ usual lines, straight on from what you said before and without repeating it, and
 will check or are checking: that is done. Say only what the person needs, in your own words, never as a list. When "facts" is \
 empty, say that you could not find it out."""
 
-LOOKUP = "A helper can find things out, as listed at the end. Never make such facts up. For what is plainly outside that list, such \
-as the weather or the news, say that you cannot check."
+LOOKUP = "A helper can find things out, as listed at the end. Never make such facts up. For what is plainly outside that list, say that you cannot check."
 
 
 class Contexts:
     """Registrations, held in RAM. They expire like conversations, and a restart clears them."""
 
-    def __init__(self, settings, clock=time.monotonic):
+    def __init__(self, settings, clock=time.monotonic, *, has_worker=False):
         self.s, self.clock, self.all = settings, clock, OrderedDict()
-        # Without a registered context, the built-in tools alone (BUILT_IN_TOOLS), or nothing.
         self.default = (Context("c_built_in", Registration.model_construct(skills=[], tools=[], helper="service", helper_model=None))
-                        if settings.built_in_groups else None)
+                        if settings.built_in_groups or has_worker else None)
 
     def add(self, registration: Registration) -> Context:
         if (model := registration.helper_model) and not self.allowed(model.url):

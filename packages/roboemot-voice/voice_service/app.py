@@ -29,6 +29,7 @@ from .activity import Activity
 from .brain import EMOTIONS, SOUNDS, Brain, BrainError, Passages, Reply, build_prompt, clock, remember
 from .config import Settings
 from .context import Character, Contexts, Registration
+from .harness import Harness
 from .health import Health
 from .helper import ASK, Calls, Helper, Tools, instructions
 from .live import Conversation, Refused
@@ -197,6 +198,10 @@ def is_local_url(url: str) -> bool:
 
 def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper_factory=Helper) -> FastAPI:
     s = settings or Settings()
+    harness = Harness(s.tool_config) if s.tool_config else None
+
+    def worker(context):
+        return harness.for_context(context) if harness and context else None
 
     @asynccontextmanager
     async def lifespan(app):
@@ -207,7 +212,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         app.state.brain = brain_factory(s)
         app.state.helper = helper_factory(s)
         app.state.memory = Memory(s)
-        app.state.contexts, app.state.calls = Contexts(s), Calls()
+        app.state.contexts, app.state.calls = Contexts(s, has_worker=bool(harness)), Calls()
         app.state.speech = await asyncio.get_running_loop().run_in_executor(
             app.state.gpu, speech_factory, s)
         try:
@@ -219,7 +224,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         warm(Session(0), app.state.profiles.current, menu_of(app.state.contexts.default, True))
         if app.state.contexts.default:
             chore(app.state.helper.warm(app.state.contexts.default, Tools(app.state.calls, "", [], s.tool_timeout,
-                                                                          built_in=s.built_in_groups)))
+                                                                          built_in=s.built_in_groups, harness=harness)))
         log.info("ready")
         yield
         for task in app.state.chores:
@@ -268,7 +273,7 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             raise HTTPException(404, UNKNOWN_CONTEXT) from None
 
     def menu_of(context, events: bool) -> str:
-        return context.menu(events, s.built_in_groups) if context else ""
+        return context.menu(events, s.built_in_groups, worker(context)) if context else ""
 
     def register(registration: Registration):
         try:
@@ -277,13 +282,16 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
             raise HTTPException(403, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        tools = Tools(app.state.calls, "", context.tools(), s.tool_timeout, built_in=s.built_in_groups)
+        tools = Tools(app.state.calls, "", context.tools(), s.tool_timeout, built_in=s.built_in_groups, harness=worker(context))
         chore(app.state.helper.warm(context, tools))
         app.state.activity.send({"type": "programs", **programs()})
         return context
 
     def llm_local(context) -> bool:
-        """Whether every language model a connection uses runs on this computer or the local network."""
+        """Network tools also prevent the robot from assuming the session stays local."""
+        active = worker(context)
+        if active and active.network:
+            return False
         urls = [s.llm_url, *([s.info_llm_url] if s.info_llm_url else [])]
         if context and context.r.helper_model:
             urls.append(context.r.helper_model.url)
@@ -652,7 +660,8 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         tools = Tools(app.state.calls, owner or job.id, client, s.tool_timeout,
                       cancelled and (lambda call_id: cancelled({"type": "tool_cancel", "call_id": call_id, "request_id": job.id})),
                       s.built_in_groups,
-                      lambda on, name, by, error=None: mark(job, "tool", on, name=name, by=by, error=error or None))
+                      lambda on, name, by, error=None: mark(job, "tool", on, name=name, by=by, error=error or None),
+                      harness=worker(context))
         before = earlier(session)
 
         def find_out(what: str):
@@ -1196,13 +1205,18 @@ def create_app(settings=None, speech_factory=Speech, brain_factory=Brain, helper
         if queue is None:
             raise HTTPException(503, "Too many dashboards are watching.", {"Retry-After": "10"})
         llm = await app.state.brain.check()
+        names = builtins.names(s.built_in_groups)
+        groups = list(s.built_in_groups)
+        if harness:
+            names.update(harness.options)
+            groups.append("worker")
 
         async def lines():
             try:
                 yield to_line({"type": "map", "listen": s.asr_model, "think": llm["model"] or s.llm_model,
                                "lookup": (s.info_llm_model or "default") if s.info_llm_url else None,
                                "speak": "Higgs TTS 3" if s.tts_engine == "higgs" else s.tts_model,
-                               "built_in": sorted(builtins.names(s.built_in_groups)), "built_in_groups": list(s.built_in_groups), **programs(),
+                               "built_in": sorted(names), "built_in_groups": groups, **programs(),
                                "running": len(app.state.health.running)})
                 for event in list(watching.recent):
                     yield to_line({**event, "past": True})

@@ -62,7 +62,8 @@ class Tools:
     """What one request may call: the built-in ones, and the program's own when events can reach it."""
 
     def __init__(self, calls: Calls, owner: str, client: list[dict], timeout: float, cancelled=None, built_in=("clock",),
-                 notify=None):
+                 notify=None, harness=None):
+        self.harness = harness
         self.calls, self.owner, self.client, self.timeout = calls, owner, client, timeout
         self.cancelled = cancelled or (lambda call_id: None)
         self.notify = notify or (lambda on, name, by, error=None: None)  # for the dashboard's diagram
@@ -70,11 +71,28 @@ class Tools:
         self.built_in = built_in  # groups from builtins.GROUPS. A program's tool of the same name wins
 
     def definitions(self) -> list[dict]:
-        return [*self.client, *(t for t in builtins.definitions(self.built_in) if t["function"]["name"] not in self.client_names)]
+        local = builtins.definitions(self.built_in)
+        if self.harness:
+            local.extend(self.harness.definitions)
+        return [*self.client, *(t for t in local if t["function"]["name"] not in self.client_names)]
+
+    async def run_worker(self, name: str, arguments):
+        error = True
+        self.notify(True, name, "built-in")
+        try:
+            content, error = await asyncio.wait_for(self.harness.run(name, arguments), self.timeout)
+            return {"type": "result", "content": content, "error": error}
+        except TimeoutError:
+            return {"type": "result", "content": "The tool did not answer in time.", "error": True}
+        finally:
+            self.notify(False, name, "built-in", error)
 
     async def run(self, name: str, arguments):
         """Yields events for the program, and last {"type": "result", "content", "error"}."""
         if name not in self.client_names:
+            if self.harness and name in self.harness.options:
+                yield await self.run_worker(name, arguments)
+                return
             known = name in builtins.names(self.built_in)
             self.notify(True, name if known else "unknown", "built-in")
             content, error = (builtins.run(name, arguments, datetime.now()) if known else (f"There is no tool called {name}.", True))
