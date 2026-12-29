@@ -13,10 +13,12 @@ language model of the conversation route understands the request and calls the m
 | Weather | "What's the weather tomorrow?", "Che tempo fa?" | No: an admin turns it on |
 | Radio | "Play some jazz", "Metti Radio Deejay", "Louder", "Stop the radio" | No: an admin turns it on |
 
+For web search, page reading, document search and MCP, see [Voice service tools](#voice-service-tools).
+
 ## Before you start
 
 - **A conversation route that can call tools.** Tools work only through a language model: a chat
-  route, or a realtime route (OpenAI realtime or Gemini Live). With no route reachable, the robot
+  route or a realtime route such as OpenAI realtime, Gemini Live or the voice service. With no route reachable, the robot
   says it cannot do that now. There is no offline understanding of commands.
 - **Pollen's cloud voice is not verified yet.** It is unknown whether Pollen's speech-to-speech
   server passes tool calls. If it does not, no tool works on that profile. Test it with "set a
@@ -44,6 +46,31 @@ language model of the conversation route understands the request and calls the m
 
 The Settings tab shows the same settings under the "Voice tools" group, including the advanced
 ones.
+
+## Voice service tools
+
+If you use `roboemot-voice`, you can give the voice access to the web or your documents.
+The robot's **Tools** tab controls robot actions. The voice service reads its own permissions file at startup.
+Everyone who uses that service can potentially access the tools you enable.
+
+| What you want | What to use |
+| --- | --- |
+| Search the web and read public HTTPS pages | [Public web configuration](../../packages/roboemot-voice/tools.web.json). No account or host list required. |
+| Read pages only on selected sites | [Restricted mode](../../packages/roboemot-voice/README.md#search-the-web). Web search stays off. |
+| Search local text files | [Document example](../../packages/roboemot-voice/tools.example.json). It searches the voice service README. |
+| Call a tool on a trusted MCP server | [Worker permissions](../../packages/roboemot-voice/README.md#configure-documents-and-mcp). Grant each function separately. |
+
+To try web search on macOS or Linux, start the service from the repository root.
+Set `LLM_URL` to your model server's OpenAI-compatible base URL, including `/v1`.
+
+```sh
+cd packages/roboemot-voice
+VOICE_TOOL_CONFIG="$PWD/tools.web.json" python3 roboemot.py --llm-url "$LLM_URL"
+```
+
+Open **Test → Type** in the voice dashboard. Ask “Search the web for Python documentation.”
+Check **Activity** for `web_search`. Ask the voice to read a specific HTTPS result to check `read_url`.
+A search can answer from snippets alone.
 
 ## Sleep
 
@@ -197,7 +224,8 @@ before you rely on it. After you edit `app.yaml` by hand, restart RoboEmot so it
 ## Turn a tool off
 
 - **Weather and radio:** switch them off in the Tools tab.
-- **Any tool, sleep and timers included:** remove its names from `conversation.llm_skills`
+- **Voice service tools** — restart the service without `VOICE_TOOL_CONFIG`. This leaves its clock and calculator available.
+- **Robot tools, sleep and timers included:** remove its names from `conversation.llm_skills`
   (Settings tab, Conversation). The model is then not offered that tool. The tool names are:
   - `go_to_sleep`
   - `timer_set`, `timer_cancel`, `reminder_set`, `reminder_cancel`, `schedule_list`
@@ -210,8 +238,12 @@ the model is not offered: ...`. Add the names, or reset the setting to its defau
 
 ## Privacy (SPEC 12)
 
-- Weather and radio are off until an admin turns them on with the PIN. They are the only tools
-  that use the internet.
+- Weather and radio are off until an admin turns them on with the PIN.
+- Voice service web search sends queries to Mwmbl or Brave. Page requests go to the requested sites.
+  Queries and MCP arguments may contain details from the conversation or documents.
+- Web search, page reading and MCP make the service report `llm_local: false` when available to a session.
+  With `privacy.pseudonyms_to_cloud` enabled, the robot refuses that connection before sending audio.
+  For local use, leave those tools off and use local models. You can still search local documents.
 - Weather sends only the coordinates and the number of days. The weather URLs are admin-only and
   must be https.
 - Radio connects only to the URLs on your station list. The station list is admin-only.
@@ -232,7 +264,8 @@ the model is not offered: ...`. Add the names, or reset the setting to its defau
 | Radio: "this robot's speaker cannot play music" | The robot platform has no media output | Radio needs a speaker that supports media (Reachy Mini does) |
 | The robot ignores you while music plays | You did not say its name | Start with its name: "Reachy, stop the radio" |
 | Reminders ring at the wrong hour | Wrong `circadian.timezone` | Set the zone in Settings, or reinstall with `--timezone` |
-| A new tool is never used | A saved `conversation.llm_skills` list hides it | See "Turn a tool off" |
+| Web search works in the voice dashboard but the robot refuses the connection | The robot requires a local session | See [Privacy](#privacy-spec-12) before enabling network tools. |
+| A new robot tool is never used | A saved `conversation.llm_skills` list hides it | See "Turn a tool off" |
 | "Too soon" in the Tools tab | Searches or test plays closer than 3 s apart (`webui.tools.min_interval_s`) | Wait a moment |
 
 ## For developers: add your own tool

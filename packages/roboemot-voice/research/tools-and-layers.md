@@ -14,10 +14,29 @@ reply. Written on 17 December 2026, approved the same day, and built in version 
 - **Layer 2, information,** then gets the full skills and tools. It can be the same model, another OpenAI-compatible server, or the program's own
   agent. It calls tools and returns plain content. It never speaks.
 - Layer 1 gets that content back and speaks it in its own tone, sentence by sentence.
-- Tools that belong to the program run in the program. The service sends a `tool_call` event and waits for a `tool_result`. Secrets and data
-  stay with the program.
+- Tools that belong to the program run in the program. The service sends a `tool_call` event and waits for a `tool_result`. Keep credentials in the program.
+  The voice and helper models may receive returned data.
 - **Speed** comes from llama.cpp's prompt cache. Each layer's prompt starts with a long part that stays the same, byte for byte. That part is
   read once.
+
+## Where tools run today
+
+Layer 2 chooses a function using the same model interface for all three paths.
+The [integration contract](../integration/SPEC.md#service-tools-and-caller-tools) defines which paths each caller can use.
+
+| Path | Example | Execution |
+|---|---|---|
+| Built-in | `date_math` | [Tools.run](../voice_service/helper.py) dispatches to [builtins.py](../voice_service/builtins.py). |
+| Worker | `web_search` | [Harness](../voice_service/harness.py) starts [tool_worker.py](../voice_service/tool_worker.py) for one call. |
+| Caller | `find_order` | The program receives `tool_call` and returns `tool_result` on the live connection or through HTTP. |
+
+The worker reuses the service helper. It needs no additional model or listening port.
+The service passes the selected tool's permissions and the model's arguments separately over stdin.
+For example, `search_documents` accepts a query. Only the operator's configuration supplies file paths.
+A timeout or cancelled lookup stops the child process. The remote endpoint may continue processing a request it received.
+
+The measurements below predate the worker. See [setup and privacy](../README.md#optional-tool-worker)
+and [worker tests](../tests/test_harness.py) for the current behavior.
 
 ## What the model server does with a repeated prompt
 
@@ -82,10 +101,10 @@ like conversations (`SESSION_MINUTES` after the last use), and a restart clears 
 - WebSocket: `"context": "c_3f9a..."` in the `hello`, or the same fields as above in `hello` itself (`skills`, `tools`, `helper`), which
   registers them. `ready` then carries the id.
 
-Without a context, nothing changes, word for word. The prompt stays the same, and so does the speed.
+Without a registered context, the service builds a menu from enabled built-ins and worker permissions.
 
-The URL of layer 2's model is a **server setting** (`INFO_LLM_URL`, `INFO_LLM_MODEL`, `INFO_LLM_API_KEY`, `INFO_LLM_EXTRA_JSON`). A program
-cannot choose an address, so the service can never be made to call one.
+The service selects the helper through `INFO_LLM_URL` or reuses the voice model. A caller can supply an allowed
+[helper model](../integration/SPEC.md#your-own-helper-model). That choice disables worker tools for its context.
 
 ## 2. Two layers
 
@@ -138,8 +157,8 @@ assistant/tool rounds ...
 It returns plain text. The service cuts it to `MAX_FACTS_CHARS` (2,000) before layer 1 gets it. Up to `MAX_TOOL_ROUNDS` (4) rounds of tool calls,
 then it must answer with what it has.
 
-`helper: "client"` skips that model. The program's own agent is layer 2. The service sends a `tool_call` for a built-in tool named `ask`, with
-`{"find_out", "said", "answer_in"}`, and the program answers with a `tool_result` holding the content. For the program this looks like any other
+`helper: "client"` skips that model. The program's own agent is layer 2. The service sends a `tool_call` for a delegated tool named `ask`, with
+`find_out`, `said`, `earlier`, `local_time` and `answer_in`, and the program answers with a `tool_result` holding the content. For the program this looks like any other
 tool, so there is only one mechanism.
 
 ### The flow
@@ -151,7 +170,7 @@ transcript --> layer 1 --+-- [tone] lines --------------------------------------
                          +-- [tone] a few words, only if natural --> spoken at once
                                    |
                                    v
-                              layer 2 <--> tool_call / tool_result (program or built in)
+                              layer 2 <--> built-in function, worker or caller tool
                                    |
                                    v  facts (plain text)
                          layer 1, second request:  same prompt + what it wrote + {"facts": ...}
@@ -196,19 +215,22 @@ Stream (`format=stream`) and WebSocket, in the same form:
 
 - WebSocket: `{"type": "tool_result", "call_id": "t1", "content": "...", "error": false}`. `content` is a string or any JSON value.
 - HTTP stream: `POST /v1/tool-result` with `{"request_id", "call_id", "content", "error"}`, the same key. 204, or 404 when nothing waits for it.
-- `format=wav` and `json` cannot send events. There, only built-in tools are offered, and the menu leaves out the program's tools.
+- `format=wav` and `json` cannot send events. The service helper can still use built-ins and worker tools.
 
 A result has to come within `TOOL_TIMEOUT` (20 s). After that, layer 2 is told the tool failed, and the answer says it could not be found out.
 At most 16 KB per result. Calls come one at a time, in the order the model made them.
 
-### Built in
+### Built-in and delegated tools
 
 | Tool | Does |
 |---|---|
 | `clock` | Date, time and weekday where the service runs, in English |
-| `ask` | Only with `helper: "client"`, see above |
+| `date_math` | Count days or calculate a date |
+| `calculate` | Evaluate an arithmetic expression |
+| `convert` | Convert units |
+| `ask` | Delegate the lookup to the caller with `helper: "client"` |
 
-Built-in tools run in the service and are never sent out. A program tool with the same name wins, so it can provide its own clock.
+Built-in functions run in the service. The helper can receive their results. A program tool with the same name wins, so it can provide its own clock.
 
 ## 4. Prioritised streaming
 
@@ -319,8 +341,8 @@ OpenAI-compatible server. The voice itself always stays on the service's model, 
 - **Why:** on this PC the GPU has no room for a second model, and the helper is only 1.5 to 3 s of a lookup. A program with a fast
   model of its own, in the cloud or on its own hardware, can use that instead, and it pays for it and decides what it trusts it with.
 - **Where requests may go** is the service owner's decision: `HELPER_MODEL_URLS`, comma-separated patterns, by default `https://*`.
-  Plain `http` (a local network, a model on the same computer) must be listed explicitly; anything else gets 403. A service that should
-  never call out sets it empty.
+  List plain `http` addresses explicitly. Other addresses get 403. An empty list blocks caller-selected models.
+  Worker permissions and the service’s own model addresses remain independent.
 - **Keys:** `api_key` is a `SecretStr`. It is sent only as `Authorization` to that URL, never logged, never in a response, held in RAM
   until the context expires. The helper's HTTP client has no default headers, so the service's own `LLM_API_KEY` or `INFO_LLM_API_KEY`
   never reaches the program's URL, and it does not follow redirects. The context id includes the key, so a program with another key
@@ -342,11 +364,10 @@ has four tools that the service runs itself, in two groups (`BUILT_IN_TOOLS`, de
   functions. Percentages are rewritten first: `15% of 80`, `80 + 15%`, `200 - 25%`, other `N%` as `N/100`. Long expressions, huge
   powers and results above 1e100 are refused. And `convert` for length, weight, volume, speed, temperature and time.
 
-**Without a registered context** the voice now gets a menu of these alone (`Contexts.default`), so every conversation can use them.
+**Without a registered context or worker**, the default menu lists only the enabled built-in groups (`Contexts.default`).
 The first try reused the topic menu, and with it Gemma sent general questions to the helper too ("how to boil an egg", "who wrote
-Romeo and Juliet"), because that menu says "when in doubt, ask". So a menu with no program entries uses its own short head
-(`WORK_OUT` in `context.py`): ask only when an answer needs a date or a number worked out, answer everything else yourself. That
-follows from the registration being empty, not from any topic.
+Romeo and Juliet"), because that menu says "when in doubt, ask". So a menu containing only built-ins uses its own short head
+(`WORK_OUT` in `context.py`): ask only when an answer needs a date or a number worked out, answer everything else yourself. The worker uses the broader topic menu.
 
 Checked on Gemma with `research/probe_builtins.py` (the real app, a stand-in voice, no context), three times each:
 

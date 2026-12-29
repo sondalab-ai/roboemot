@@ -9,7 +9,7 @@ Local building blocks for expressive, emotional interaction. Each part runs as i
 
 ## Voice service
 
-Send speech, get a spoken reply in the same language, with an emotion that fits. Everything runs locally.
+Send speech, get a spoken reply in the same language, with an emotion that fits. Speech processing runs locally. Your model and tool settings determine what leaves the computer.
 
     audio -> Kitten-ASR -> language model -> Higgs TTS 3 -> audio
              words,        what to say,      the reply, spoken
@@ -29,6 +29,9 @@ licence from its maker, and so does offering it to others as an API. See [Licenc
 - [Move it into a project](#move-it-into-a-project)
 - [API](#api)
 - [Tools and skills](#tools-and-skills)
+  - [Optional tool worker](#optional-tool-worker)
+  - [Search the web](#search-the-web)
+  - [Documents and MCP](#configure-documents-and-mcp)
 - [Settings](#settings)
 - [The language model](#the-language-model)
 - [How it works](#how-it-works)
@@ -311,6 +314,9 @@ the key out of the page.
 
 ## Tools and skills
 
+For web searches, page reading, local files or MCP, [configure the worker](#optional-tool-worker) on the voice service.
+It needs no client registration. For robot actions, see the [robot guide](../../docs/guides/voice-tools.md).
+
 Programs that use the service can give it their own **skills** (instructions and documents, in markdown) and **tools** (functions,
 as in the OpenAI API). Then the voice can answer questions about their data, while it stays in charge of how things are said.
 
@@ -323,8 +329,8 @@ Send that id as `X-Context-Id`, or as `"context"` in the live `hello`.
   handling stays the same. When an answer needs facts, it asks a **helper**, which gets the full skills and tools, calls the
   tools and returns plain facts. Meanwhile the voice says a few words only where a person would, otherwise a thinking sound fills
   the wait. Then it speaks the facts in its own tone.
-- **Your tools run in your program.** The service sends a `tool_call` event and waits for a `tool_result`, so data and secrets
-  stay with you. A clock is built in. With `"helper": "client"`, your own agent finds the facts instead of a model.
+- **Your tools run in your program.** The service sends a `tool_call` event and waits for a `tool_result`.
+  Keep credentials in your program. Return only data the voice may share. With `"helper": "client"`, your own agent finds the facts instead of a model.
 - **Exact dates and sums, built in.** The voice asks a built-in clock and calculator whenever an answer needs a count of days, a
   weekday, a sum, a percentage or a unit conversion, also without any registration. Programs can add low-level tools of their own
   the same way: section 11 of the spec shows how.
@@ -343,8 +349,87 @@ format, mood, misheard lines, not for me (whether it ignores speech that is not 
 words, asking for facts, tool calls and time to first words, and ends with **fits**, **fits with warnings** or **does not fit**. It takes a few minutes and needs no GPU memory for the voice.
 
 **Tests:** `python -m unittest discover tests`, with the service's own Python. They use a stand-in model and voice, so they need
-neither a graphics card nor a model, and take a few seconds. `pip install -r requirements-test.txt` is enough for them. The CI job
+neither a graphics card nor a model. Install `requirements-test.txt`. The loopback MCP test also needs the optional MCP SDK. The CI job
 `voice-service` runs them on every pull request.
+
+## Optional tool worker
+
+The worker is off by default. It runs one Python process per call and uses the existing helper model.
+It works with the dashboard, live sessions and HTTP replies, including WAV and JSON.
+The service starts and stops the worker. No separate daemon or model is required.
+
+To test local document search, run this command from the package directory on macOS or Linux.
+Set `LLM_URL` to your OpenAI-compatible server's base URL including `/v1`.
+
+```sh
+VOICE_TOOL_CONFIG="$PWD/tools.example.json" python3 roboemot.py --llm-url "$LLM_URL"
+```
+
+Ask the dashboard to search local documents for `TOOL_TIMEOUT`. Restart without `VOICE_TOOL_CONFIG` to disable the worker.
+Only grant tools that every caller may use. A caller's own tool takes precedence on event streams.
+Sessions with a caller-provided helper model or `helper: "client"` cannot use the worker.
+
+### Search the web
+
+Use the included public configuration to enable both web search and page reading without an account or a host list.
+
+```sh
+VOICE_TOOL_CONFIG="$PWD/tools.web.json" python3 roboemot.py --llm-url "$LLM_URL"
+```
+
+The file contains only `{"internet":"public"}`. Try asking the voice to search the web for Python documentation.
+Search sends the query to [Mwmbl](https://developer.mwmbl.org/). Its anonymous quota and search coverage are limited.
+Set `BRAVE_SEARCH_API_KEY` to use [Brave Search](https://api-dashboard.search.brave.com/app/documentation/web-search/get-started) instead. Brave may charge for requests.
+The worker never retries a query with a different provider.
+
+| Configuration | Web search | Page reading |
+|---|---|---|
+| `{"internet":"off"}` or omitted | Disabled | Disabled |
+| `{"internet":"public"}` | Enabled | Public HTTPS pages |
+| `{"internet":"restricted","read_hosts":["www.python.org"]}` | Disabled | Only the named HTTPS hosts |
+
+Search returns up to five results with titles, URLs and snippets. The helper can answer from those snippets.
+To check the page itself, ask the voice to read its HTTPS URL. Look for `web_search` and `read_url` in **Activity**.
+The model decides which tools to call. If the server lacks native tool calling, try `INFO_TOOLS=text`.
+
+### Configure documents and MCP
+
+The `internet` setting controls web search and page reading. Configured MCP endpoints have independent network access.
+The following example combines restricted reading with local documents and a trusted MCP tool.
+
+```json
+{
+  "internet": "restricted",
+  "read_hosts": ["www.python.org"],
+  "documents": ["notes.md"],
+  "mcp": [{
+    "url": "http://127.0.0.1:8081/mcp",
+    "function": {
+      "name": "catalog",
+      "description": "Find a catalog entry by item number.",
+      "parameters": {
+        "type": "object",
+        "properties": {"item": {"type": "string"}},
+        "required": ["item"],
+        "additionalProperties": false
+      }
+    }
+  }]
+}
+```
+
+- `read_url` accepts public HTTPS pages on port 443. Restricted mode also requires an exact match in `read_hosts`. Redirects are refused. The worker reads up to 1 MiB of UTF-8 HTML or plain text.
+- `documents` grants `search_documents` access to named UTF-8 files relative to the configuration file. It searches the first MiB of each file for a case-insensitive substring.
+- `mcp` grants individual tools on trusted Streamable HTTP servers. Match the server's function name and JSON schema. Use read-only tools. The worker sends no credentials.
+  For MCP only, install the SDK in a separate environment with `uv venv --python 3.12 $HOME/.venvs/voice-mcp` and `uv pip install --python $HOME/.venvs/voice-mcp/bin/python mcp==1.30.0`.
+  Add `"mcp_python": "/absolute/path/to/voice-mcp/bin/python"` at the top level. Otherwise MCP uses the service interpreter.
+
+Treat the permissions file as executable configuration. Protect it from changes by callers.
+The worker runs as the service user. Tool results can reach the configured models and callers.
+External tools may receive conversation details or document contents through model-generated arguments.
+Enabling web search, page reading or MCP makes live sessions report `llm_local: false` when the worker is available.
+The robot may refuse those sessions under its privacy settings.
+`TOOL_TIMEOUT` applies to each call. Cancelling the lookup task stops the worker. Disconnecting during a WAV or JSON request can leave it running until completion or timeout. A remote server may finish an operation it already received.
 
 ## Settings
 
@@ -376,10 +461,12 @@ startup. `roboemot.py` asks for the first few when they are not set.
 | `INFO_LLM_EXTRA_JSON` | `LLM_EXTRA_JSON` without `INFO_LLM_URL`, else `{}` | Extra request fields for the helper |
 | `INFO_TOOLS` | `native` | `text` describes tools in the prompt instead, for servers without tool calls |
 | `INFO_DIRECT_RESULTS` | `auto` | Short tool results go straight to the voice, without the helper writing them up first, which saves a request. `auto`: when no skill has documents to apply. `on` or `off` |
-| `BUILT_IN_TOOLS` | `clock,calculator` | Tools the service runs itself, in every conversation: exact dates (`clock`) and sums, percentages and units (`calculator`). Empty: none, and without a context the voice's prompt is as before |
+| `VOICE_TOOL_CONFIG` | empty | Path to the optional [tool permissions file](#optional-tool-worker) |
+| `BRAVE_SEARCH_API_KEY` | empty | Optional. Selects Brave instead of Mwmbl for public web searches |
+| `BUILT_IN_TOOLS` | `clock,calculator` | Tools available to the service-managed helper for exact dates (`clock`) and sums, percentages and units (`calculator`). Empty disables these two groups. Optional worker tools have separate permissions. |
 | `HELPER_MODEL_URLS` | `https://*` | Where a program may send its own helper's requests (`helper_model`): comma-separated patterns with `*`. Empty: nowhere. Add an `http://` address on your network explicitly |
 | `MAX_CONTEXT_CHARS` | `16000` | Skills and tool definitions of one context together |
-| `TOOL_TIMEOUT`, `MAX_TOOL_ROUNDS` | `20`, `4` | Seconds to wait for a program's tool result, and rounds of tool calls per answer |
+| `TOOL_TIMEOUT`, `MAX_TOOL_ROUNDS` | `20`, `4` | Seconds per program or worker call, and rounds of tool calls per answer |
 | `TTS_ENGINE` | `higgs` | `kitten` speaks with Kitten-TTS 2 instead |
 | `ASR_MODEL` | `KittenML/kitten-asr-small-enhanced` | Listening. `roboemot.py` sets it from `--hearing`. `KittenML/kitten-asr-medium-enhanced` mishears about four times less often and needs 2.5 GB more GPU memory |
 | `TTS_MODEL` | `KittenML/kitten-tts-2` | Only with `TTS_ENGINE=kitten` |
@@ -567,7 +654,10 @@ takes a minute or more, so give them a generous timeout.
 - Without HTTPS, traffic is not encrypted, the key included. Use [HTTPS](#https) on a network you do not fully trust.
 - Anyone with the key can continue or delete a conversation if they know its id. If clients share a key, use long
   random ids.
-- Transcripts are never logged, and the status page shows only timings, tones and errors. Nor are skills, tool arguments or tool results. They are sent to whatever `LLM_URL` points at, which keeps its own logs.
+- The service omits transcripts, skills, tool arguments and results from its logs. Voice and helper models may receive this data.
+  A lookup also sends the helper up to two earlier turns, including unrelated conversation. Check each provider’s logging policy.
+- [Worker permissions](#optional-tool-worker) apply across callers. Web and MCP requests may disclose conversation details.
+  A local model alone does not guarantee a local session.
 - Conversations stay in RAM, never on disk. They expire when idle, and a restart clears them.
 - Incoming files are opened only as plain audio. Playlist formats, which could make the decoder open other files or
   addresses, are refused.
@@ -612,6 +702,8 @@ If a request fails, the saved "audio" file holds the error text. Open it in a te
 
 | Problem | Likely cause |
 |---|---|
+| The worker never appears under **Activity** | Check `VOICE_TOOL_CONFIG` in the environment that starts the service. Restart after editing the file. |
+| Search works but a page fails | Use the final HTTPS URL. The reader rejects redirects, private addresses and unsupported content types. |
 | 502, "answered HTTP 401" | `LLM_API_KEY` is wrong or missing |
 | 502, "unreachable (ConnectError)" | The language model's server is not running, or `LLM_URL` is wrong |
 | 502, "unreachable (ReadTimeout)" | The model is slow. Raise `LLM_TIMEOUT` and check that thinking is off |
